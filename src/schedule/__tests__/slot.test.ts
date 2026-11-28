@@ -154,9 +154,11 @@ describe('scores over the queue', () => {
 
   it('same-day: false holds a card reviewed today until tomorrow; true, and the default, ask it again today', () => {
     // a, b, c reviewed this morning; the scheduler says all three are under the target again
-    const DECK_TODAY = DECK.replaceAll('last=2026-10-20T09:00:00Z', 'last=2026-11-10T09:00:00Z');
+    // this morning and an hour ago by the local clock NOW is read on (fixed UTC times were another day, or still to come, in another zone)
+    const ago = (h: number) => new Date(NOW.getTime() - h * 3600_000).toISOString().replace(/\.\d+Z$/, 'Z');
+    const DECK_TODAY = DECK.replaceAll('last=2026-10-20T09:00:00Z', `last=${ago(3)}`);
     const scores = (i: CardItem & { id: string; sched: { last?: string } }): Score | undefined =>
-      ['a', 'b'].includes(i.id) ? { last: i.sched.last!, recall: 0.5 } : i.id === 'c' ? { last: i.sched.last!, due: '2026-11-10T13:00:00Z' } : undefined;
+      ['a', 'b'].includes(i.id) ? { last: i.sched.last!, recall: 0.5 } : i.id === 'c' ? { last: i.sched.last!, due: ago(1) } : undefined;
     for (const [sameDay, due] of [[undefined, true], [true, true], [false, false]] as const) {
       const list = items(DECK_TODAY);
       applyScores(list, scores, ret, NOW, sameDay === undefined ? undefined : () => sameDay);

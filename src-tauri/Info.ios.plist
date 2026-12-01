@@ -41,5 +41,8 @@
 	<!-- the phone as a remote (milestone 90): the Mac's remote is on the local network -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>ilmi uses the local network to act as a remote for ilmi on your Mac.</string>
+	<!-- only the system's own encryption (https): exempt, so App Store Connect asks no export question per build -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>

@@ -59,5 +59,8 @@
 	<string>ilmi uses the camera to scan a pairing code shown by ilmi on another device.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>ilmi uses the local network to act as a remote for ilmi on your Mac.</string>
+	<!-- only the system's own encryption (https): exempt, so App Store Connect asks no export question per build -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>

@@ -19,19 +19,27 @@
 // and `clipLink` take their readers and writers as `LandFx`, so a test can
 // stub the disk.
 
+import { meta, parse, type Doc } from '../format/index.js';
 import { getCurrentWebview, type DragDropEvent } from '@tauri-apps/api/webview';
 import { open as pickFile } from '@tauri-apps/plugin-dialog';
-import { HTML_EXT, TEXT_EXT, deriveTitle, detect, isUrl, mapBook, mapPackage, stats, type Chapter, type ClipImage, type Mapped, type MappedBook, type MappedDeck } from '../import/index.js';
-import { NEW_NAMES, dirOf, isDoc, within, type ImportPdfSpec, type ImportSpec, type PdfChapterSpec, type TreeNode } from '../vault/index.js';
+import { HTML_EXT, TEXT_EXT, deriveTitle, detect, isUrl, titleFromFileName, mapBook, mapPackage, stats, type Chapter, type ClipImage, type Mapped, type MappedBook, type MappedDeck } from '../import/index.js';
+import { NEW_NAMES, dirOf, isDoc, within, type ImportDeckSpec, type ImportPdfSpec, type ImportSpec, type PdfChapterSpec, type TreeNode } from '../vault/index.js';
 import { importClipNode } from './clipping.js';
 import { APKG_EXT, EPUB_EXT, PDF_EXT, fetchReadable, fileName, readAnkiPackage, readDropped, readDroppedPdf, readEpub, type Fetched, type FetchedPdf } from './fetch.js';
 import { folderPaths } from './names.js';
 import { pageDropAt } from './pageImages.js';
 import { activeTab } from './panes.js';
 import { useApp } from './store.js';
-import { currentVault, importAnkiNode, importBookNode, importNode, importPdfBookNode, importPdfNode, note, openIntake, openNode, removeNode } from './vault.js';
+import { currentVault, importAnkiNode, importBookNode, importDeckNode, importNode, importPdfBookNode, importPdfNode, note, openIntake, openNode, removeNode } from './vault.js';
 
 // ── pure ─────────────────────────────────────────────────────────
+
+/** A text that is an ilmi deck as FORMAT.md writes one (`type: deck` in its front matter, a card or more), parsed; else null. */
+export function ilmiDeck(text: string): Doc | null {
+  if (!/^---\r?\n/.test(text)) return null;
+  const { doc } = parse(text);
+  return meta(doc).type === 'deck' && doc.blocks.some((b) => b.kind === 'card') ? doc : null;
+}
 
 export type FileKind = 'pdf' | 'epub' | 'apkg' | 'text' | 'html' | 'other';
 
@@ -138,6 +146,7 @@ export interface LandFx {
   importPdfBook(dir: string, spec: ImportPdfSpec & { chapters: PdfChapterSpec[] }): Promise<{ book: string; paths: string[] }>;
   importBook(dir: string, book: { title: string; chapters: Chapter[] }): Promise<{ book: string; folder: string; paths: string[] }>;
   importAnki(dir: string, decks: MappedDeck[]): Promise<string[]>;
+  importDeck(dir: string, spec: ImportDeckSpec): Promise<string>;
   importClip(dir: string, spec: ImportSpec, images: ClipImage[]): Promise<{ path: string }>;
   /** The vault's folders now, for `newFolders`. */
   folders(): Set<string>;
@@ -155,6 +164,7 @@ export const realFx: LandFx = {
   importPdfBook: importPdfBookNode,
   importBook: importBookNode,
   importAnki: importAnkiNode,
+  importDeck: importDeckNode,
   importClip: importClipNode,
   folders: () => new Set(folderPaths((currentVault()?.tree ?? []) as TreeNode[])),
   remove: removeNode,
@@ -206,6 +216,13 @@ export async function landFile(path: string, dir: string, fx: LandFx = realFx): 
     case 'text':
     case 'html': {
       const r = await fx.readText(path);
+      // an ilmi deck already (a file of a collection, one made elsewhere): it lands as it is, its schedules and tags kept
+      const own = kind === 'text' ? ilmiDeck(r.text) : null;
+      if (own) {
+        const title = (meta(own).title ?? titleFromFileName(fileName(path).replace(TEXT_EXT, ''))).trim() || NEW_NAMES.deck;
+        const deck = await fx.importDeck(dir, { title, doc: own });
+        return done(`${title}, ${plural(own.blocks.filter((b) => b.kind === 'card').length, 'card')}`, [deck], deck);
+      }
       if (decide(kind, { cards: kind === 'text' ? detect(r.text).cards : 0 }) === 'ask') return { kind: 'ask', path };
       const title = (r.title || deriveTitle(r.text) || NEW_NAMES.source).trim();
       const doc = await fx.importText(dir, { title, text: r.text });

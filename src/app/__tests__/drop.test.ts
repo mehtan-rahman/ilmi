@@ -7,12 +7,13 @@
 
 import type { DragDropEvent } from '@tauri-apps/api/webview';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { serialize } from '../../format/index.js';
 import type { Mapped, MappedBook } from '../../import/index.js';
 import { INTAKE, queueId } from '../names.js';
 import { activeTab, emptyPanes, openTab } from '../panes.js';
 import { useApp } from '../store.js';
 import {
-  clipLink, decide, dropRoutes, dropTarget, fileKind, hitAt, inEditable, landFile, landFiles, newFolders, onPaste, routeDrop, undoLanded, undoNotice, type LandFx,
+  clipLink, decide, dropRoutes, ilmiDeck, dropTarget, fileKind, hitAt, inEditable, landFile, landFiles, newFolders, onPaste, routeDrop, undoLanded, undoNotice, type LandFx,
 } from '../land.js';
 
 /** Stubs that record every write; the readers answer what the test says. */
@@ -39,6 +40,7 @@ function stubs(opts: { text?: string; title?: string; decks?: number; chapters?:
       const folder = `${dir ? `${dir}/` : ''}${book.title}`;
       return { book: `${folder}.md`, folder, paths: book.chapters.map((c) => `${folder}/${c.name}.md`) };
     },
+    importDeck: async (dir, spec) => { calls.push(`deck ${dir}|${spec.title}|${spec.doc.blocks.filter((b) => b.kind === 'card').length}|${serialize(spec.doc).includes('tag=nasara') ? 'tags' : 'no tags'}`); return `${dir ? `${dir}/` : ''}${spec.title}.md`; },
     importAnki: async (dir, ds) => { calls.push(`anki ${dir}|${ds.map((d) => d.title).join(',')}`); return ds.map((d) => `${dir ? `${dir}/` : ''}${d.title}.md`); },
     importClip: async (dir, spec) => { calls.push(`clip ${dir}|${spec.title}|${spec.url}`); return { path: `${dir ? `${dir}/` : ''}${spec.title}.md` }; },
     folders: () => new Set(['', 'books', 'papers', ...(opts.folders ?? [])]),
@@ -77,6 +79,23 @@ describe('where a drop lands', () => {
     expect(at('main p')).toBeNull();
     expect(hitAt(null)).toBeNull();
     document.body.innerHTML = '';
+  });
+});
+
+describe('an ilmi deck file', () => {
+  const DECK = '---\ntype: deck\ntitle: masadir\n---\n\nبَذَلَ\n?\nto spend\n<!-- sr tag=nasara -->\n\nبَسَطَ\n?\nto spread\n<!-- sr due=2026-12-01 st=review s=5 d=5 r=2 ivl=5 tag=nasara -->\n';
+  it('lands as it is, its cards, schedules and tags kept, without the card splitter', async () => {
+    const { fx, calls } = stubs({ text: DECK });
+    const out = await landFile('/x/safwa.md', 'arabic', fx);
+    expect(out.kind).toBe('landed');
+    expect(calls).toEqual(['deck arabic|masadir|2|tags']);
+    if (out.kind === 'landed') expect(out.landed.line).toBe('placed · masadir, 2 cards in arabic/');
+  });
+  it('is only a text whose front matter says deck and that holds a card', () => {
+    expect(ilmiDeck(DECK)).not.toBeNull();
+    expect(ilmiDeck(DECK.replace('type: deck', 'type: note'))).toBeNull();
+    expect(ilmiDeck('---\ntype: deck\n---\n\nprose only\n')).toBeNull();
+    expect(ilmiDeck('front :: back\n\nfront2 :: back2\n')).toBeNull();
   });
 });
 

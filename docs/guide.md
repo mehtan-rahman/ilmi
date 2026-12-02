@@ -155,6 +155,12 @@ choices. `Import…` and the menus' `import a file…` take the picker the same
 way, and an address pasted (⌘V) with no field or editor focused is clipped
 into the active tab's folder and opened.
 
+A Markdown file that is already an ilmi deck (`type: deck` in its front
+matter, as `FORMAT.md` writes one: a deck exported from another
+collection, or made by a script) lands as it is, its cards, their
+schedules and their tags kept, rather than going through the card
+splitter.
+
 A file can also be sent to ilmi from outside it. On an iPad or an iPhone,
 `share` on a PDF, an EPUB, an Anki package or a text or Markdown file (in
 Files, in Safari, wherever the system's share sheet comes up) has ilmi in

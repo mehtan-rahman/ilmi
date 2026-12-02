@@ -29,7 +29,22 @@ export const SR_SPECS: AttrSpec<CardSchedule>[] = [
   { key: 'sus', prop: 'suspended', parse: (v) => parseBool(v), format: () => '1' },
   // `link=<id>`: the card with that `^id` is the same fact, one schedule between them (§6.2, links)
   { key: 'link', prop: 'link', parse: (v) => (/^[A-Za-z0-9_-]+$/.test(v) ? v : null), format: (x) => String(x) },
+  // `tag=a,b`: the card's tags (§6.2); one not in the grammar is dropped, a line with none left drops the attribute
+  { key: 'tag', prop: 'tags', parse: (v) => { const t = parseTags(v); return t.length ? t : null; }, format: (x) => (x as string[]).join(',') },
 ];
+
+/** A tag: letters and digits of any script, `_`, `-`, `/`, `.`; what the deck browser's `#tag` finds. */
+export const TAG = /^[\p{L}\p{N}_\-/.]+$/u;
+
+/** Tags as `tag=` holds them (commas between) or as typed (spaces or commas, a `#` before each allowed): the valid ones, each once, in order. */
+export function parseTags(text: string): string[] {
+  const out: string[] = [];
+  for (const raw of text.split(/[\s,]+/)) {
+    const t = raw.replace(/^#+/, '');
+    if (t && TAG.test(t) && !out.includes(t)) out.push(t);
+  }
+  return out;
+}
 
 // ── line classifiers ─────────────────────────────────────────────
 
@@ -343,12 +358,14 @@ function attach(prev: Block | undefined, adjacent: boolean, tag: string, rest: s
     if (cardForm(prev.text) !== 'bidir') warn('a reverse schedule on a card that is not bidir');
     // a link joins bare lines: the reverse keeps its own schedule
     if (sched.link !== undefined) { warn('"link" on a reverse line is ignored'); delete sched.link; }
+    if (sched.tags !== undefined) { warn('"tag" on a reverse line is ignored'); delete sched.tags; }
     if (prev.reverse) warn('card has two reverse schedules; later wins');
     prev.reverse = sched;
   } else {
     // a priority belongs to the card, on its bare line
     if (sched.pri !== undefined) { warn(`"pri" on a group line is ignored`); delete sched.pri; }
     if (sched.link !== undefined) { warn(`"link" on a group line is ignored`); delete sched.link; }
+    if (sched.tags !== undefined) { warn(`"tag" on a group line is ignored`); delete sched.tags; }
     const blanks = prev.blanks ?? {};
     if (blanks[key]) warn(`group c${key} has two schedules; later wins`);
     blanks[key] = sched;

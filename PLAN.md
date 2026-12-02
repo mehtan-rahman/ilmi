@@ -10185,3 +10185,18 @@ the card's line says `practice · not scheduled`, the header `<deck> · practice
 reviews written). **Checks:** `study.test.ts` (the shuffle), `session-returns.test.ts` (nothing written, again until
 good); `ILMI_SMOKE=practice` on the Mac: 27 ok, 3 shots (the deck bar, the grades, the end), every file of the
 collection unchanged after the session.
+
+### [x] 93. Tags on cards
+Asked by the user: "a way to tag any items (cards, decks, folders, notes, etc.) or perhaps we should just limit it to
+cards in a deck rn", for a deck made from a book's tables (a verb's category and bab, a word's topic). Cards only, for
+now. Notes: one place for a tag, the card's bare `sr` line, `tag=a,b` (FORMAT.md §6.2), beside `pri` and `link`: the
+file says it, it syncs and merges as that line does, grading (`fromFsrs`), a link's shared state (`withState`) and
+`reset` carry it, a blank's first line does not take it from the bare line (`gradeItem`), and an `sr r` or `sr cN`
+line's is dropped with a diagnostic. A tag is letters and digits of any script, `_ - / .`; two that fold alike are one.
+The deck browser: a row shows its `#tags`; the search finds `#tag` (each tag is in the row's hay); a row of tag chips
+under the form and state chips, each with its count, most used first, remembered with the view (`DeckView.tags`, any
+chip on lets a row through); the selection's `tag…` takes `a b -c` (on, on, off), one write per file, undone as the
+other bulk actions are. Narrowed by the search or a chip, `study` and `practice` take the cards in view (the count
+too). Anki's note tags come across (`a::b` written `a/b`); a card whose bare line holds only tags is not counted as
+scheduled. **Checks:** `tags.test.ts` (format, carried, rows, search, chips, counts, the bulk action, a blank's line,
+Anki), `deck-browser.test.ts`, `anki.test.ts`.

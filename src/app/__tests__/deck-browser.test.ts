@@ -139,7 +139,7 @@ describe('chips', () => {
     const rows = german();
     expect(countLabel(filterRows(rows, '', view({ states: ['due'] })).length, rows.length)).toBe('6 of 7');
     expect(countLabel(7, 7)).toBe('7');
-    expect(cleanView({ forms: ['qa', 'nope'], states: ['due', 1], sort: 'interval' })).toEqual({ forms: ['qa'], states: ['due'], sort: 'interval' });
+    expect(cleanView({ forms: ['qa', 'nope'], states: ['due', 1], sort: 'interval' })).toEqual({ forms: ['qa'], states: ['due'], tags: [], sort: 'interval' });
     expect(cleanView('junk')).toEqual(DEFAULT_VIEW);
   });
 });
@@ -412,7 +412,7 @@ describe('the lens', () => {
     await act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', metaKey: true, bubbles: true, cancelable: true })); });
     expect(selected()).toEqual(keys);
     expect(host.querySelector('.db-sel')?.textContent).toBe('7 selected');
-    expect(Array.from(host.querySelectorAll('.db-actions button')).map((b) => b.textContent)).toEqual(['move to…', 'delete', 'suspend', 'reset', 'set priority', 'study these']);
+    expect(Array.from(host.querySelectorAll('.db-actions button')).map((b) => b.textContent)).toEqual(['move to…', 'delete', 'suspend', 'reset', 'set priority', 'tag…', 'study these']);
   });
 
   it('the chips and the sort are remembered for the deck', async () => {
@@ -422,7 +422,32 @@ describe('the lens', () => {
     expect(host.querySelector('.deck-bar .db-count')?.textContent).toBe('5 of 7');
     const sort = host.querySelector<HTMLSelectElement>('.db-sort')!;
     await act(() => { sort.value = 'created'; sort.dispatchEvent(new Event('change', { bubbles: true })); });
-    expect(calls.at(-1)).toBe(`view ${DECK} {"forms":[],"states":["review"],"sort":"created"}`);
+    expect(calls.at(-1)).toBe(`view ${DECK} {"forms":[],"states":["review"],"tags":[],"sort":"created"}`);
     expect(rowEls()[0]!.dataset.key).toBe(`${DECK}#5`);
+  });
+  it('tags: each row shows its own, a chip per tag narrows the list, and study takes what is in view', async () => {
+    await vault.update(DECK, (d) => {
+      const cards = d.blocks.filter((b): b is Card => b.kind === 'card');
+      cards[0]!.sched = { ...cards[0]!.sched, tags: ['verben', 'a1'] };
+      cards[1]!.sched = { ...cards[1]!.sched, tags: ['verben'] };
+    });
+    await mount(DECK);
+    const chips = () => Array.from(host.querySelectorAll<HTMLElement>('.db-tags .chip'));
+    expect(chips().map((c) => c.textContent)).toEqual(['#verben 2', '#a1 1']);
+    expect(rowEls()[0]!.querySelector('.dr-tags')?.textContent).toBe('#verben #a1');
+    expect(rowEls()[2]!.querySelector('.dr-tags')).toBeNull();
+    await click(chips()[0]!);
+    expect(rowEls()).toHaveLength(2);
+    expect(host.querySelector('.deck-bar .db-count')?.textContent).toBe('2 of 7');
+    expect(calls.at(-1)).toBe(`view ${DECK} {"forms":[],"states":[],"tags":["verben"],"sort":"order"}`);
+    // practice counts the cards in view, not the deck's
+    await click(host.querySelector<HTMLInputElement>('.ds-practice input')!);
+    expect(host.querySelector('.ds-study .ds-n')?.textContent).toBe('2');
+    await click(chips()[0]!);
+    expect(host.querySelector('.ds-study .ds-n')?.textContent).toBe('7');
+    // the selection's `tag…` opens its field
+    await click(rowEls()[3]!);
+    await click(host.querySelector('.db-actions button[data-act="tag"]')!);
+    expect(host.querySelector('.db-actions input.db-tag')).not.toBeNull();
   });
 });

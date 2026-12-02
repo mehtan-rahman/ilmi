@@ -757,6 +757,15 @@ asks each card once. `practice · not scheduled` on a deck (or the palette's
 `practice…`) is reps for an exam: every card, shuffled, nothing written to the
 schedule, and a card you miss comes back until you get it.
 
+Cards can carry tags. Select cards in a deck and press `tag…`, then type
+the tags, separated by spaces (`nasara sahih`); `-nasara` takes one off. A
+deck's tags are listed as chips under its search, each with how many cards
+carry it. A chip, or `#nasara` in the search, narrows the list to those
+cards, and `study` or `practice` then takes the cards in view, so a tag
+is a part of a deck to drill on its own. Tags are written on the card's
+schedule line (`tag=nasara,sahih`), so they sync and survive grading and
+`reset`. Cards imported from Anki keep their notes' tags.
+
 A card never tested comes up answered the first time, to learn, with one
 choice, `got it`; its test waits at the session's end. `got it` is
 remembered in the collection: leave the queue, close the app, or pick up

@@ -1207,11 +1207,21 @@ most one of each; a duplicate key is resolved later-wins with a diagnostic.
 | `pri`   | int 0–100              |                   | the card's own priority, over the document's (§3) |
 | `sus`   | bool, written `1`      |                   | suspended: out of the queue, the session, and the counts |
 | `link`  | id `[A-Za-z0-9_-]+`    |                   | the card with that `^id` tests the same fact: one schedule for both (below) |
+| `tag`   | tags, `,` between      |                   | the card's tags (below) |
 
 Every attribute is optional. A card with no `sr` line at all is a new card,
 due now; so is a card whose bare line carries only `pri`. `pri` belongs to the
 card, so it sits on the bare line only: on an `sr cN` line it is dropped with
 a diagnostic. Grading rewrites the schedule and carries `pri` across.
+
+**Tags.** `tag=nasara,sahih` on a card's bare line gives the card its tags. A
+tag is letters and digits of any script, `_`, `-`, `/` and `.` (`a/b` for a
+hierarchy; no spaces, no commas); one that is not is dropped with a
+diagnostic, and a `tag=` left with none is dropped whole. Like `pri`, tags are
+the card's: on an `sr r` or `sr cN` line they are dropped with a diagnostic,
+and grading, a link's shared state and a reset carry them across. A card
+whose bare line carries only `tag` is a new card, due now. Two tags that
+fold alike (§ the deck search's fold: case and marks) are one tag to the app.
 `sus=1` suspends: on the bare line the whole card, on an `sr cN` line that
 group alone. A suspended card or group keeps every other attribute and is
 left out of the queue, any session, and the queue's counts until the app

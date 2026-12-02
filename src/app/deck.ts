@@ -45,7 +45,9 @@ export interface DeckRow extends CardRef {
   isDue: boolean;
   /** The card's own priority, else its document's. */
   pri: number;
-  /** Front and back, folded, for the search. */
+  /** The card's tags, as written (`tag=`). */
+  tags: string[];
+  /** Front and back, folded, and each tag as `#tag`, for the search. */
   hay: string;
   /**
    * A both-ways card's back-to-front direction, beside the row's own
@@ -81,7 +83,7 @@ export function docRows(path: string, doc: Doc, now: Date, from = 0): DeckRow[] 
     const row: DeckRow = {
       key: `${path}#${block}`, path, block, text: b.text, form: f.form, pos: from + out.length,
       state: st === 'relearning' ? 'learning' : st, dueAt, suspended, isDue: !suspended && dueAt <= now,
-      pri: b.sched?.pri ?? docPri, hay: fold(faceText(b.text)),
+      pri: b.sched?.pri ?? docPri, tags: b.sched?.tags ?? [], hay: fold([faceText(b.text), ...(b.sched?.tags ?? []).map((t) => `#${t}`)].join(' ')),
     };
     if (b.id !== undefined) row.id = b.id;
     if (sched) row.sched = sched;
@@ -149,17 +151,20 @@ export function docTargets(tree: TreeNode[], order: Order): { path: string; dept
 export interface DeckView {
   forms: CardForm[];
   states: StateChip[];
+  /** Tag chips: a row with any of them (folded, so a chip holds however a tag is cased or voweled). */
+  tags: string[];
   sort: DeckSort;
 }
 
-export const DEFAULT_VIEW: DeckView = { forms: [], states: [], sort: 'order' };
+export const DEFAULT_VIEW: DeckView = { forms: [], states: [], tags: [], sort: 'order' };
 
 /** A remembered view as read from `.ilmi/state.json`: anything unknown dropped. */
 export function cleanView(raw: unknown): DeckView {
   const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const list = <T extends string>(v: unknown, ok: readonly T[]): T[] => (Array.isArray(v) ? v.filter((x): x is T => ok.includes(x as T)) : []);
   const sort = SORTS.some(([s]) => s === o.sort) ? (o.sort as DeckSort) : 'order';
-  return { forms: list(o.forms, FORM_CHIPS.map(([f]) => f)), states: list(o.states, STATE_CHIPS), sort };
+  const tags = Array.isArray(o.tags) ? o.tags.filter((t): t is string => typeof t === 'string' && t !== '') : [];
+  return { forms: list(o.forms, FORM_CHIPS.map(([f]) => f)), states: list(o.states, STATE_CHIPS), tags, sort };
 }
 
 export function cleanViews(raw: unknown): Record<string, DeckView> {
@@ -171,13 +176,26 @@ export function cleanViews(raw: unknown): Record<string, DeckView> {
 const stateMatch = (r: DeckRow, s: StateChip): boolean =>
   s === 'suspended' ? r.suspended : !r.suspended && (s === 'due' ? r.isDue : r.state === s);
 
-/** The rows the search and the chips let through: every word of the search in either face; any chip of a kind. */
+/** The rows the search and the chips let through: every word of the search in either face or a tag (`#tag`); any chip of a kind. */
 export function filterRows(rows: DeckRow[], q: string, view: DeckView): DeckRow[] {
   const words = fold(q).split(/\s+/).filter(Boolean);
+  const tags = new Set(view.tags.map(fold));
   return rows.filter((r) =>
     words.every((w) => r.hay.includes(w))
     && (!view.forms.length || view.forms.includes(r.form))
-    && (!view.states.length || view.states.some((s) => stateMatch(r, s))));
+    && (!view.states.length || view.states.some((s) => stateMatch(r, s)))
+    && (!tags.size || r.tags.some((t) => tags.has(fold(t)))));
+}
+
+/** Every tag over the rows, each once (folded alike, the first spelling met), with how many rows carry it; most used first, then by name. */
+export function tagCounts(rows: readonly DeckRow[]): [string, number][] {
+  const seen = new Map<string, [string, number]>();
+  for (const r of rows) for (const t of r.tags) {
+    const k = fold(t);
+    const e = seen.get(k);
+    if (e) e[1]++; else seen.set(k, [t, 1]);
+  }
+  return [...seen.values()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
 const never = Number.POSITIVE_INFINITY;
@@ -324,6 +342,8 @@ export type BulkAction =
   | { kind: 'reset' }
   /** A card's own priority; null goes back to the document's. */
   | { kind: 'pri'; pri: number | null }
+  /** Tags put on and taken off (folded alike: `Nasara` takes off `nasara`); a card left with none loses the attribute. */
+  | { kind: 'tag'; add: string[]; remove: string[] }
   | { kind: 'move'; to: string };
 
 /** What a bulk action needs of a vault: the cache's read and the one write. */
@@ -356,10 +376,10 @@ export function changeCard(card: Card, action: BulkAction): void {
       for (const s of Object.values(card.blanks ?? {})) delete s.suspended;
       break;
     case 'reset': {
-      // the schedule goes, both directions'; what is the card's and not the scheduler's (priority, suspension, link) stays
+      // the schedule goes, both directions'; what is the card's and not the scheduler's (priority, suspension, link, tags) stays
       const keep = (s: CardSchedule | undefined): CardSchedule | undefined =>
-        s?.pri !== undefined || s?.suspended || s?.link !== undefined
-          ? { ...(s.pri !== undefined ? { pri: s.pri } : {}), ...(s.suspended ? { suspended: true as const } : {}), ...(s.link !== undefined ? { link: s.link } : {}) }
+        s?.pri !== undefined || s?.suspended || s?.link !== undefined || s?.tags?.length
+          ? { ...(s.pri !== undefined ? { pri: s.pri } : {}), ...(s.suspended ? { suspended: true as const } : {}), ...(s.link !== undefined ? { link: s.link } : {}), ...(s.tags?.length ? { tags: s.tags } : {}) }
           : undefined;
       const bare = keep(card.sched);
       const rev = keep(card.reverse);
@@ -374,6 +394,14 @@ export function changeCard(card: Card, action: BulkAction): void {
       if (action.pri === null) { if (card.sched) delete card.sched.pri; }
       else card.sched = { ...card.sched, pri: action.pri };
       break;
+    case 'tag': {
+      const off = new Set([...action.remove, ...action.add].map(fold));
+      const kept = (card.sched?.tags ?? []).filter((t) => !off.has(fold(t)));
+      const tags = [...kept, ...action.add];
+      if (tags.length) card.sched = { ...card.sched, tags };
+      else if (card.sched) delete card.sched.tags;
+      break;
+    }
     default:
       break;
   }
@@ -485,7 +513,7 @@ export async function restoreCards(store: CardStore, snaps: readonly Snapshot[],
 }
 
 const VERB: Record<BulkAction['kind'], string> = {
-  delete: 'deleted', suspend: 'suspended', unsuspend: 'unsuspended', reset: 'reset', pri: 'priority', move: 'moved',
+  delete: 'deleted', suspend: 'suspended', unsuspend: 'unsuspended', reset: 'reset', pri: 'priority', tag: 'tagged', move: 'moved',
 };
 
 /** The notice's line: `suspended · 3 cards`, `priority 20 · 2 cards`, `moved · 1 card to german · A1`. */
@@ -493,5 +521,6 @@ export function bulkLine(action: BulkAction, n: number, toTitle?: string): strin
   const what = `${n} card${n === 1 ? '' : 's'}`;
   if (action.kind === 'pri') return `${VERB.pri} ${action.pri ?? 'of the document'} · ${what}`;
   if (action.kind === 'move') return `${VERB.move} · ${what} to ${toTitle ?? action.to}`;
+  if (action.kind === 'tag') return [...action.add.map((t) => `#${t}`), ...action.remove.map((t) => `−#${t}`)].join(' ') + ` · ${what}`;
   return `${VERB[action.kind]} · ${what}`;
 }

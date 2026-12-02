@@ -9,7 +9,7 @@
 // in the list, never by its being in the DOM.
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
-import { PRI_DEFAULT, PRI_MAX, PRI_MIN, cardFields, meta, parsePri, type Card, type CardForm } from '../format/index.js';
+import { PRI_DEFAULT, PRI_MAX, PRI_MIN, cardFields, meta, parsePri, parseTags, type Card, type CardForm } from '../format/index.js';
 import type { Dir } from '../reader/index.js';
 import { FaceField, pressIntoFace } from './FaceField.js';
 import { whenToDate } from '../schedule/index.js';
@@ -18,7 +18,7 @@ import { revealIndex } from './chrome.js';
 import { asks, facesText, planEdit, switchForm, type Faces } from './cardEdit.js';
 import {
   CARD_FORMS, DEFAULT_VIEW, FORM_CHIPS, NO_SELECTION, SORTS, STATE_CHIPS, clickSelect, countLabel, deckRows, docTargets, docsUnder, filterRows, fold,
-  findCard, followSelection, rowFinder, selectAll, selectedRows, sortRows, type BulkAction, type CardRef, type DeckRow, type DeckSort, type DeckView, type Selection, type StateChip,
+  findCard, followSelection, rowFinder, selectAll, selectedRows, sortRows, tagCounts, type BulkAction, type CardRef, type DeckRow, type DeckSort, type DeckView, type Selection, type StateChip,
 } from './deck.js';
 import { bulkCards, newCardAt, studyDeck } from './deckOps.js';
 import { FORM_LABEL, dueWhen, fmtDays, pathLabel, dueTone } from './items.js';
@@ -333,6 +333,7 @@ const Row = memo(function Row({ r, selected, cursor, menu, multi, now, hooks, ac
           <span className="dr-front" dir={f.frontDir} dangerouslySetInnerHTML={{ __html: f.front }} />
           {f.back && <span className="dr-back" dir={f.backDir} dangerouslySetInnerHTML={{ __html: f.back }} />}
           {multi && <span className="dr-path">{pathLabel(r.path)}</span>}
+          {r.tags.length > 0 && <span className="dr-tags" dir="auto">{r.tags.map((t) => `#${t}`).join(' ')}</span>}
         </span>
         {r.reverse && !r.suspended ? (
           // both ways: each direction's due on a line of its own, front to back first
@@ -586,8 +587,9 @@ export function DeckBrowser({ home, active }: BrowserProps) {
   const [practice, setPractice] = useState(false);
   const [similar, setSimilar] = useState(false);
   const [menu, setMenu] = useState<RowMenu | null>(null);
-  const [bulkMenu, setBulkMenu] = useState<'move' | 'pri' | 'reset' | null>(null);
+  const [bulkMenu, setBulkMenu] = useState<'move' | 'pri' | 'tag' | 'reset' | null>(null);
   const [priText, setPriText] = useState('');
+  const [tagText, setTagText] = useState('');
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<RowsHandle | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -772,6 +774,8 @@ export function DeckBrowser({ home, active }: BrowserProps) {
   /** A row edited: the card view on its document's cards, at this one (`CardPane.tsx`). */
   const editIn = (r: DeckRow) => openCards(r.path, r.block, r.id);
 
+  // narrowed by the search or a chip, `study` and `practice` take the cards in view
+  const narrowed = shown.length < rows.length;
   const study = (only?: ReadonlySet<string>) => {
     studyDeck(home, { ...(practice ? { practice } : { cram }), ...(only ? { only } : {}) });
   };
@@ -875,14 +879,15 @@ export function DeckBrowser({ home, active }: BrowserProps) {
 
   const editingNew = editing;
   const [allSuspended, anySuspended] = useMemo(() => [chosen.length > 0 && chosen.every((r) => r.suspended), chosen.some((r) => r.suspended)], [chosen]);
-  const [due, notSuspended] = useMemo(() => [rows.filter((r) => r.isDue).length, rows.filter((r) => !r.suspended).length], [rows]);
+  const [due, notSuspended] = useMemo(() => [shown.filter((r) => r.isDue).length, shown.filter((r) => !r.suspended).length], [shown]);
+  const tags = useMemo(() => tagCounts(rows), [rows]);
   const menuRow = menu ? rowOf.get(menu.key) : undefined;
   const targets = bulkMenu === 'move' || menu?.sub ? docTargets(tree, order) : [];
 
   return (
     <div className="deck-browser" ref={top}>
       <div className="deck-study">
-        <button type="button" className="ds-study" data-able={rows.length ? '1' : '0'} onClick={() => study()}>
+        <button type="button" className="ds-study" data-able={shown.length ? '1' : '0'} onClick={() => study(narrowed ? new Set(shown.map((r) => r.key)) : undefined)}>
           {practice ? 'practice' : 'study'} <span className="ds-n">{cram || practice ? notSuspended : due}</span>
         </button>
         {!practice && (
@@ -928,6 +933,13 @@ export function DeckBrowser({ home, active }: BrowserProps) {
           <span className="chip-gap" />
           <button type="button" className="chip" data-on={similar ? '1' : '0'} data-chip="similar" title="cards that seem to test the same fact" onClick={() => { setSimilar(!similar); setSelecting(false); setSel(NO_SELECTION); }}>similar</button>
         </div>
+        {tags.length > 0 && (
+          <div className="db-row db-chips db-tags">
+            {tags.map(([t, n]) => (
+              <button key={t} type="button" className="chip" dir="auto" data-on={view.tags.includes(t) ? '1' : '0'} data-tag={t} onClick={() => setView({ tags: toggle(view.tags, t) })}>#{t} <span className="chip-n">{n}</span></button>
+            ))}
+          </div>
+        )}
         {!similar && (chosen.length > 0 || selecting) && (
           <div className="db-row db-actions" data-selecting={selecting ? '1' : undefined}>
             <span className="db-sel">{chosen.length} selected</span>
@@ -960,6 +972,32 @@ export function DeckBrowser({ home, active }: BrowserProps) {
               />
             ) : (
               <button type="button" data-act="pri" onClick={() => { setPriText(''); setBulkMenu('pri'); }}>set priority</button>
+            )}
+            {bulkMenu === 'tag' ? (
+              <input
+                className="db-tag"
+                autoFocus
+                dir="auto"
+                placeholder="tags · -tag takes one off"
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                value={tagText}
+                onChange={(e) => setTagText(e.target.value)}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === 'Escape') { e.preventDefault(); setBulkMenu(null); }
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  const words = tagText.split(/[\s,]+/).filter(Boolean);
+                  const add = parseTags(words.filter((w) => !w.startsWith('-')).join(' '));
+                  const remove = parseTags(words.filter((w) => w.startsWith('-')).map((w) => w.slice(1)).join(' '));
+                  if (!add.length && !remove.length) return;
+                  run(chosen.map(refOf), { kind: 'tag', add, remove });
+                }}
+              />
+            ) : (
+              <button type="button" data-act="tag" onClick={() => { setTagText(''); setBulkMenu('tag'); }}>tag…</button>
             )}
             <button type="button" data-act="study" onClick={() => study(new Set(chosen.map((r) => r.key)))}>{practice ? 'practice these' : 'study these'}</button>
             {selecting && <button type="button" data-act="done" onClick={() => { setSelecting(false); setBulkMenu(null); setSel(NO_SELECTION); }}>done</button>}

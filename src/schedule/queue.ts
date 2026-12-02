@@ -668,7 +668,11 @@ export function gradeItem(doc: Doc, item: CardItem, rating: Grade, now: Date, op
   const prev = from(own === null ? card.sched : card.blanks?.[own] ?? card.sched);
   const next = leeched(prev, capped(grade(prev, rating, now, params), group));
   if (own === null) card.sched = next;
-  else card.blanks = { ...card.blanks, [own]: next };
+  else {
+    // a blank's first line starts from the bare line's state; the tags stay the card's, on the bare line
+    delete next.tags;
+    card.blanks = { ...card.blanks, [own]: next };
+  }
   opts.report?.({ id: card.id, ...(own === null ? {} : { key: `c${own}` }), ...(prev ? { prev } : {}), next });
   return next;
 }

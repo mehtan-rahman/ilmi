@@ -115,7 +115,10 @@
 }
 .deck-bar .db-actions button:hover { color: var(--fg-1); text-decoration: underline; text-underline-offset: 3px; }
 .deck-bar .db-actions button.asking { color: var(--danger); }
-.deck-bar .db-pri {
+/* a deck's tags: as many as it has, a few lines at most, the rest a scroll away */
+.deck-bar .db-tags { max-height: 4.6em; overflow-y: auto; row-gap: 0; }
+.deck-bar .chip .chip-n { color: var(--fg-3); font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
+.deck-bar .db-pri, .deck-bar .db-tag {
   width: 70px;
   border: 0;
   border-bottom: 1px solid var(--accent);
@@ -125,6 +128,7 @@
   font-size: var(--t-xs);
   outline: none;
 }
+.deck-bar .db-tag { width: 180px; }
 .deck-bar .db-move {
   position: absolute;
   top: 100%;
@@ -158,6 +162,7 @@
 .deck-row .dr-front { color: var(--fg-1); }
 .deck-row .dr-back { color: var(--fg-4); }
 .deck-row .dr-path { font-size: var(--t-xs); color: var(--fg-4); }
+.deck-row .dr-tags { font-size: var(--t-xs); color: var(--fg-3); }
 .deck-row .dr-when { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-size: var(--t-xs); font-weight: 500; color: var(--fg-4); padding-top: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .deck-row .dr-dir { color: var(--fg-4); font-weight: 400; margin-right: 2px; }
 .deck-row .dw, .same-pair .dr-due { display: inline-block; }

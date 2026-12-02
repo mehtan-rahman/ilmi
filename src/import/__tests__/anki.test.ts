@@ -201,9 +201,9 @@ describe('mapPackage', () => {
       '---', 'type: deck', '---', '',
       // the two cards with an Anki history land with an id, so their log lines name them
       `What is the capital of France? :: Paris ^${ankiId(1_700_000_000_100)}`,
-      `<!-- sr due=${due1} st=review s=30 d=5 r=7 l=1 ivl=30 last=${addDays(due1, -30)} -->`, '',
+      `<!-- sr due=${due1} st=review s=30 d=5 r=7 l=1 ivl=30 last=${addDays(due1, -30)} tag=geo -->`, '',
       `der Vorsatz ::: resolution; intention ^${ankiId(1_700_000_000_101)}`,
-      `<!-- sr due=${due2} st=review s=45 d=6 r=9 l=0 ivl=45 last=${addDays(due2, -45)} -->`,
+      `<!-- sr due=${due2} st=review s=45 d=6 r=9 l=0 ivl=45 last=${addDays(due2, -45)} tag=german -->`,
       `<!-- sr r due=${due3} st=review s=20 d=8 r=4 l=3 ivl=20 last=${addDays(due3, -20)} -->`, '',
     ].join('\n'));
     const back = parse(text);
@@ -211,22 +211,24 @@ describe('mapPackage', () => {
     expect(cardsOf(text).map((c) => cardForm(c.text))).toEqual(['qa', 'bidir']);
   });
 
-  it('writes the Science deck: the cloze with its c1 line only, the learning card bare', () => {
+  it('writes the Science deck: the cloze with its c1 line only, the learning card bare but for its tags', () => {
     const doc = m.decks[1]!.doc;
     const text = serialize(doc);
     const due = addDays(DAY0, 100);
     expect(text).toBe([
       '---', 'type: deck', '---', '',
       'The {{c1::mitochondrion}} is the {{c2::powerhouse}} of the cell.',
+      '<!-- sr tag=bio -->',
       `<!-- sr c1 due=${due} st=review s=10 d=8 r=3 l=2 ivl=10 last=${addDays(due, -10)} -->`, '',
-      'Which planet is nearest the sun? :: Mercury', '',
+      'Which planet is nearest the sun? :: Mercury',
+      '<!-- sr tag=astro -->', '',
     ].join('\n'));
     const back = parse(text);
     expect(back.diagnostics).toEqual([]);
     const cards = cardsOf(text);
     expect(cards.map((c) => cardForm(c.text))).toEqual(['cloze', 'qa']);
     expect(Object.keys(cards[0]!.blanks ?? {})).toEqual(['1']);
-    expect(cards[1]!.sched).toBeUndefined();
+    expect(cards[1]!.sched).toEqual({ tags: ['astro'] });
   });
 
   it('brings the revlog: each answer a review-log line on the line it belongs to (milestone 42)', () => {

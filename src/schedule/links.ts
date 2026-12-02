@@ -22,7 +22,7 @@ export function bareLined(card: Card): boolean {
   return !('n' in g) || card.blanks?.[g.n] === undefined;
 }
 
-/** The scheduler's attributes: what a link shares and a merge carries. The rest (`pri`, `sus`, `link`, unknown ones) stays the card's. */
+/** The scheduler's attributes: what a link shares and a merge carries. The rest (`pri`, `sus`, `link`, `tag`, unknown ones) stays the card's. */
 const STATE_KEYS = ['due', 'state', 'stability', 'difficulty', 'reps', 'lapses', 'steps', 'ivl', 'last', 'grade', 'seen'] as const;
 
 /**
@@ -36,6 +36,7 @@ export function withState(from: CardSchedule | undefined, to: CardSchedule | und
   if (to?.pri !== undefined) out.pri = to.pri;
   if (to?.suspended) out.suspended = true;
   if (to?.link !== undefined) out.link = to.link;
+  if (to?.tags?.length) out.tags = to.tags;
   if (to?.extra?.length) out.extra = to.extra;
   return Object.keys(out).length ? out : undefined;
 }

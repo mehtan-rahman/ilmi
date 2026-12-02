@@ -37,6 +37,11 @@ export interface CardSchedule {
    * one schedule, one shown a day (FORMAT.md §6.2, *links*). Only on the bare line.
    */
   link?: string;
+  /**
+   * `tag=<a>,<b>`: the card's tags, as written (FORMAT.md §6.2). Only on the bare line. A tag is letters, digits,
+   * `_`, `-`, `/` and `.`, any script; the deck browser lists them as chips and finds `#tag`.
+   */
+  tags?: string[];
   extra?: Extra;
 }
 

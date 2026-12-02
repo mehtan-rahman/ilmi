@@ -6,7 +6,7 @@
 // the way `seedOf` does for SuperMemo. What the format lacks is dropped and
 // counted, never guessed at.
 
-import { blanks, type Card, type CardSchedule, type Doc, type Review, type SrState } from '../format/index.js';
+import { blanks, parseTags, type Card, type CardSchedule, type Doc, type Review, type SrState } from '../format/index.js';
 import { addDays, dayOf, instantOf } from '../schedule/dates.js';
 import { fileName } from '../vault/paths.js';
 import { cardText, deckDoc, noDropped, reduceCell, type Dropped } from './cards.js';
@@ -212,7 +212,13 @@ export function cardOf(note: AnkiNote, nt: AnkiNotetype, cards: AnkiCard[], day0
 
 // ── the package ──────────────────────────────────────────────────
 
-const hasProgress = (c: Card): boolean => !!c.sched || !!c.reverse || !!c.blanks;
+/** A card with a review or a schedule of its own: a bare line holding only tags is none. */
+const hasProgress = (c: Card): boolean => (!!c.sched && Object.keys(c.sched).some((k) => k !== 'tags')) || !!c.reverse || !!c.blanks;
+
+/** A note's tags as the card's (`tag=`): Anki's `a::b` hierarchy written `a/b`, what is no tag dropped. */
+export function ankiTags(tags: readonly string[]): string[] {
+  return parseTags(tags.map((t) => t.replace(/::/g, '/')).join(' '));
+}
 
 /** The id a card with history lands with, so its reviews can name it: the note's, in base 36. */
 export const ankiId = (note: number): string => `anki-${note.toString(36)}`;
@@ -272,6 +278,8 @@ export function mapPackage(pkg: AnkiPackage): Mapped {
       const r = note && nt ? cardOf(note, nt, cs, day0, dropped) : null;
       if (!r) { dropped.notes++; continue; }
       if (r.other) other++;
+      const tags = ankiTags(note!.tags);
+      if (tags.length) r.card.sched = { ...r.card.sched, tags };
       // a card with history gets an id now, so its log lines name it
       const lines = [...r.keys].flatMap(([cid, key]) => reviewsOf(revlog.get(cid) ?? [], ankiId(nid), key));
       if (lines.length) { r.card.id = ankiId(nid); reviews.push(...lines); }

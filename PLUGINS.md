@@ -29,9 +29,9 @@ plugin's files change on disk (it is then reloaded, with a notice). The
 types are in [`plugins/ilmi.d.ts`](plugins/ilmi.d.ts); `api` is `4`. A plugin
 whose `plugin.json` says `1`, `2` or `3` runs as it did: 2 only added
 `scheduler` and `cache`, 3 `ui.pickFile`, a settings row that does something
-(`s.action`), `scheduler.history` and `cache.device`, and 4 `ui.panel` and
-`ui.showPanel`. One that says a later number than the app's is refused with
-a notice.
+(`s.action`), `scheduler.history` and `cache.device`, and 4 `ui.panel`,
+`ui.showPanel` and `files`. One that says a later number than the app's is
+refused with a notice.
 
 ```
 ilmi.version, ilmi.api, ilmi.manifest
@@ -56,6 +56,7 @@ ilmi.scheduler.register({ id, name, recall? | next?, preview?, curve?, prepare?,
 ilmi.scheduler.history()                             the review log, whoever schedules
 ilmi.cache.get(key) put(key, bytes) remove(key)      bytes on this device, outside the collection
 ilmi.cache.device.get(key) put(key, bytes) remove(key)   the same, for every collection on the device
+ilmi.files.get(key) put(key, bytes) remove(key)      bytes in the collection, synced (api 4)
 ilmi.format.parse serialize cardForm cardFields setField meta
 ilmi.onDeactivate(fn)
 ```
@@ -199,6 +200,14 @@ covers. 64 MB a plugin at most. `ilmi.cache.device` is the same for the
 device and no one collection, with 64 MB of its own: what every collection
 shares and none of them made, a model's weights loaded once from a picked
 file.
+
+`ilmi.files` keeps bytes in the collection, in the plugin's own folder
+(`.ilmi/plugins/<id>/files/<key>`): they sync to every device and go out
+with an export, as a PDF does, and a device that keeps only what it has
+opened fetches them on the first `get`. A key is a file name (letters,
+digits, `.`, `_`, `-`). It is for what the plugin needs on every device and
+the user brought once, so a model's weights picked on one device reach the
+rest. A file written there does not reload the plugin.
 
 ## Writing one
 

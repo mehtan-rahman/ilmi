@@ -25,6 +25,9 @@ export const PLUGIN_FILES = [MANIFEST, MAIN, STYLE, DATA] as const;
 /** The cue's own verbs; an action cannot take their keys. */
 export const RESERVED_ACTION_KEYS = ['e', 'm'];
 const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
+/** A plugin's synced files (`ilmi.files`), under its folder. */
+const FILES_DIR = 'files';
+const FILE_KEY_RE = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
 /** How long after the last change to a plugin's files it is reloaded. */
 const RELOAD_DELAY = 400;
 /** How long the runtime's own writes are ignored when the watcher echoes them. */
@@ -729,6 +732,8 @@ export class PluginHost {
       if (!rel.startsWith(`${PLUGINS_DIR}/`)) continue;
       const [id, ...rest] = rel.slice(PLUGINS_DIR.length + 1).split('/');
       if (!id) continue;
+      // the plugin's own synced files are its business, not its code
+      if (rest[0] === FILES_DIR) continue;
       if (rest.join('/') === DATA) this.schedule(`${id}/${DATA}`, () => this.reloadData(id));
       else this.schedule(id, () => this.checkReload(id));
     }
@@ -995,6 +1000,33 @@ export class PluginHost {
       remove: async (key) => { live(); await this.bridge.cache?.remove(id, key, device); },
     });
 
+    const fileOf = (key: string) => {
+      if (!FILE_KEY_RE.test(key)) throw new Error(`${key}: a file's key is a name of letters, digits, ., _ and -`);
+      return `${this.folderOf(id)}/${FILES_DIR}/${key}`;
+    };
+    const files: A.CacheKeys = {
+      get: async (key) => {
+        live();
+        const abs = this.abs(fileOf(key));
+        const st = await this.vault.fs.stat(abs);
+        return st && !st.isDir ? this.vault.fs.readBytes(abs) : null;
+      },
+      put: async (key, bytes) => {
+        live();
+        if (!(bytes instanceof Uint8Array)) throw new Error('a file keeps bytes (a Uint8Array)');
+        const rel = fileOf(key);
+        this.quiet.set(rel, Date.now() + QUIET_MS);
+        await this.vault.fs.mkdir(this.abs(dirOf(rel)));
+        await this.vault.fs.writeBytes(this.abs(rel), bytes);
+      },
+      remove: async (key) => {
+        live();
+        const rel = fileOf(key);
+        this.quiet.set(rel, Date.now() + QUIET_MS);
+        await this.vault.fs.remove(this.abs(rel)).catch(() => {});
+      },
+    };
+
     return {
       version: this.bridge.version,
       api: API,
@@ -1045,6 +1077,7 @@ export class PluginHost {
         history: () => { live(); return this.bridge.scheduler?.history?.() ?? []; },
       },
       cache: { ...cache(false), device: cache(true) },
+      files,
       format,
       onDeactivate: (fn) => keep(fn),
     };

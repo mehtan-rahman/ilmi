@@ -1,8 +1,8 @@
 // The plugin API, version 4 (1; 2 added the scheduler slot and the cache; 3
 // a settings row that does something, a picked file's bytes, the review log
 // for a plugin that is not scheduling, and a cache for the device; 4 a panel
-// in the inspector's place; a plugin written for an earlier one runs as it
-// did): what `activate(ilmi)` is handed. Types only;
+// in the inspector's place and synced files of its own; a plugin written
+// for an earlier one runs as it did): what `activate(ilmi)` is handed. Types only;
 // this file is copied verbatim to `plugins/ilmi.d.ts` by `npm run plugins`,
 // so a plugin's TypeScript sees the same names the app does. Everything a
 // plugin can do through this handle, the app does through the same
@@ -461,6 +461,12 @@ export interface Ilmi {
   scheduler: SchedulerApi;
   /** Since api 2. */
   cache: CacheApi;
+  /**
+   * Bytes in the collection, in the plugin's own folder (`.ilmi/plugins/<id>/files/<key>`): synced to every
+   * device with it, and exported with it. For what the plugin needs everywhere and the user brought once (a
+   * model's weights). A key is a file name: letters, digits, `.`, `_`, `-`. Since api 4.
+   */
+  files: CacheKeys;
   format: Format;
   /** Runs when the plugin is turned off, the vault closes, or the plugin reloads. */
   onDeactivate(fn: () => void): Dispose;

@@ -479,6 +479,30 @@ describe('a plugin\'s scheduler', () => {
     expect([...kept.keys()]).toEqual(['device:model/w']);
   });
 
+  it('a plugin keeps synced files in its own folder in the collection, and writing one does not reload it', async () => {
+    await addPlugin(fs, 'weights', `module.exports.activate = async (ilmi) => {
+      ilmi.ui.notice('up');
+      const none = await ilmi.files.get('w.bin');
+      await ilmi.files.put('w.bin', new Uint8Array([0, 255, 7]));
+      const back = await ilmi.files.get('w.bin');
+      await ilmi.files.put('gone', new Uint8Array([9]));
+      await ilmi.files.remove('gone');
+      ilmi.ui.notice(String(none) + ' then ' + Array.from(back).join(',') + ' then ' + String(await ilmi.files.get('gone')));
+      for (const bad of ['../x', 'a/b', '']) { try { await ilmi.files.put(bad, new Uint8Array([1])); } catch (e) { ilmi.ui.notice(e.message); } }
+      try { await ilmi.files.put('t', 'abc'); } catch (e) { ilmi.ui.notice(e.message); }
+    };`, { api: 4 });
+    await enable(fs, ['weights']);
+    await host.start();
+    // one arriving from another device is no reason to reload either
+    await fs.put(`${ROOT}/.ilmi/plugins/weights/files/other.bin`, 'x');
+    await vault.changed([`${ROOT}/.ilmi/plugins/weights/files/other.bin`]);
+    await sleep(900);
+    const name = ': a file\'s key is a name of letters, digits, ., _ and -';
+    expect(bridge.notices).toEqual(['up', 'null then 0,255,7 then null', `../x${name}`, `a/b${name}`, name, 'a file keeps bytes (a Uint8Array)']);
+    expect(Array.from(await fs.readBytes(`${ROOT}/.ilmi/plugins/weights/files/w.bin`))).toEqual([0, 255, 7]);
+    expect(kept.size).toBe(0);
+  });
+
   it('a plugin reads the review log whole without being the scheduler in use, in the order `prepare` has it', async () => {
     await addPlugin(fs, 'reader', `module.exports.activate = (ilmi) => {
       ilmi.commands.add({ id: 'count', name: 'reader: count', run: () => { const h = ilmi.scheduler.history(); ilmi.ui.notice(h.length + ': ' + h.map((r) => r.card + '@' + r.at.slice(8, 10)).join(' ')); } });

@@ -1079,6 +1079,13 @@ and fills the rows; `clone…` or `join…` then makes the collection, or
 `connect` joins the open one to it. An iPhone's or an iPad's settings have
 `scan a code` in that row, filling the rows the same way.
 
+A token the remote stops accepting (expired, or replaced) is renewed the
+same way. On the Mac, put the new token in the settings' `token` field; on
+an iPhone or an iPad whose collection already syncs, `scan a code` beside
+`pair a device` reads the Mac's code and takes its token, then syncs. Only a
+code for the same remote is taken: a scan never points a collection
+elsewhere.
+
 ### On an iPad
 
 The same app runs on an iPad, beside the Mac rather than instead of it. Its

@@ -28,7 +28,7 @@ import { keepOf, storageReady } from './storage.js';
 import { open as pickDirectory } from '@tauri-apps/plugin-dialog';
 import { currentVault, openVault, setBudget, setClipDir } from './vault.js';
 import { Glyph } from './icons.js';
-import { PairButton, PairCode, PairField } from './PairRows.js';
+import { PairButton, PairCode, PairField, RenewButton } from './PairRows.js';
 
 const THEME_LABEL: Record<Theme, string> = { light: 'light', dark: 'dark', eink: 'e-ink' };
 
@@ -136,6 +136,7 @@ function SyncRows() {
         {pairs && (
           <div className="tw-seg">
             <PairButton open={pairing} onToggle={() => setPairing((on) => !on)} />
+            {mobile && <RenewButton url={settings.url} />}
           </div>
         )}
       </div>

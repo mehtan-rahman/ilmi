@@ -9,7 +9,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NUDGE_SERVER } from '../nudge.js';
-import { BROKEN_CODE, NEWER_CODE, NOT_A_CODE, PAIR_PREFIX, QR_QUIET, decodePairing, encodePairing, pairingOf, qrMatrix, qrPath, storageOfPairing, type Pairing, type StoragePairing } from '../pair.js';
+import { BROKEN_CODE, NEWER_CODE, NOT_A_CODE, NOT_GIT_CODE, OTHER_REMOTE, PAIR_PREFIX, renewFromPairing, sameRemote, QR_QUIET, decodePairing, encodePairing, pairingOf, qrMatrix, qrPath, storageOfPairing, type Pairing, type StoragePairing } from '../pair.js';
 import { NO_STORAGE, saveStorage } from '../storage.js';
 import { useApp } from '../store.js';
 import { SYNC_OFF, saveSettings } from '../sync.js';
@@ -266,5 +266,23 @@ describe('scan a code, on a device\'s welcome', () => {
     expect(q('.welcome-join .tw-seg button[data-active="1"]')!.textContent).toBe('dropbox');
     expect(Array.from(host.querySelectorAll<HTMLInputElement>('.welcome-join input')).map((i) => i.value)).toEqual(['madeupappkey', 'notes']);
     expect(q('.welcome-join .welcome-problem')!.textContent).toBe('sign in to finish, then join');
+  });
+});
+
+describe('a code renews the token of a collection that syncs', () => {
+  it('takes the same remote however it is written', () => {
+    expect(sameRemote('https://github.com/Someone/Notes.git', 'https://github.com/someone/notes/')).toBe(true);
+    expect(sameRemote('https://github.com/someone/notes', 'https://github.com/someone/other')).toBe(false);
+    expect(sameRemote('', '')).toBe(false);
+  });
+  it('refuses a code for another remote or for a storage, and says nothing of the token', async () => {
+    const g = GIT as Extract<Pairing, { kind: 'git' }>;
+    await expect(renewFromPairing(GIT, 'https://git.example.invalid/someone/other.git')).rejects.toThrow(OTHER_REMOTE);
+    await expect(renewFromPairing(S3, g.url)).rejects.toThrow(NOT_GIT_CODE);
+    await expect(renewFromPairing(GIT, 'https://git.example.invalid/someone/other.git')).rejects.not.toThrow(TOKEN);
+  });
+  it('renews for the same remote', async () => {
+    const g = GIT as Extract<Pairing, { kind: 'git' }>;
+    await expect(renewFromPairing(GIT, g.url.replace(/\.git$/, ''))).resolves.toBe('token renewed · synced');
   });
 });

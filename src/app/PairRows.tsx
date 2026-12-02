@@ -8,7 +8,7 @@
 
 import { useMemo, useState } from 'react';
 import { notify } from './land.js';
-import { QR_QUIET, decodePairing, encodePairing, fillFromPairing, pairingOf, qrMatrix, qrPath, type Pairing } from './pair.js';
+import { QR_QUIET, decodePairing, encodePairing, fillFromPairing, pairingOf, qrMatrix, qrPath, renewFromPairing, type Pairing } from './pair.js';
 import { scanCode } from './scan.js';
 import { useApp } from './store.js';
 
@@ -74,6 +74,22 @@ export function PairCode() {
 /** `pair a device`, pressed again `hide code`: the button beside a sync that is on. */
 export function PairButton({ open, onToggle }: { open: boolean; onToggle(): void }) {
   return <button type="button" data-act="pair" data-active={open ? '1' : '0'} onClick={onToggle}>{open ? 'hide code' : 'pair a device'}</button>;
+}
+
+/**
+ * `scan a code` beside a sync that is on, on an iPhone or an iPad: a code from another device that syncs the
+ * same remote renews this one's token (`renewFromPairing`), so a token refused is fixed without typing one.
+ */
+export function RenewButton({ url }: { url: string }) {
+  const [busy, setBusy] = useState(false);
+  const scan = () => {
+    setBusy(true);
+    scanCode()
+      .then(async (code) => { if (code !== null) notify(await renewFromPairing(decodePairing(code), url)); })
+      .catch((e: unknown) => notify(said(e)))
+      .finally(() => setBusy(false));
+  };
+  return <button type="button" data-act="renew" disabled={busy} onClick={scan}>scan a code</button>;
 }
 
 /**

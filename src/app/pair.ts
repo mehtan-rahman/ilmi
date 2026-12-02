@@ -22,7 +22,8 @@ import { NUDGE_SERVER } from './nudge.js';
 import { vaultName } from './recents.js';
 import { joinCollection, setStorage } from './crdt.js';
 import { NO_STORAGE, signsIn, storageOf, type StorageKind, type StorageSettings } from './storage.js';
-import { cloneCollection, saveSettings, setNudgeServer, setRemote, settingsOf } from './sync.js';
+import { useApp } from './store.js';
+import { cloneCollection, saveSettings, setNudgeServer, setRemote, settingsOf, syncNow } from './sync.js';
 
 export const PAIR_PREFIX = 'ilmi-pair:';
 export const PAIR_VERSION = 1;
@@ -230,4 +231,27 @@ export async function fillFromPairing(p: Pairing, mobile: boolean): Promise<stri
   for (const f of STORAGE_FIELDS[p.kind]) part[f] = (p as StoragePairing).fields[f] ?? '';
   setStorage(part);
   return needsSignIn(p) ? 'code read · sign in, then connect or join…' : 'code read · connect, or join… for a new collection';
+}
+
+/** A remote's address as two codes compare it: no trailing slash or `.git`, any case (GitHub's paths are not cased). */
+export const sameRemote = (a: string, b: string): boolean => {
+  const bare = (u: string) => u.trim().replace(/\/+$/, '').replace(/\.git$/, '').toLowerCase();
+  return bare(a) !== '' && bare(a) === bare(b);
+};
+export const OTHER_REMOTE = 'this code is for another remote · it can only renew the token of the remote this collection syncs with';
+export const NOT_GIT_CODE = 'this code is for a storage · this collection syncs by a remote';
+
+/**
+ * In the settings of a collection that already syncs by a remote: a code from a device that syncs it too gives
+ * this one its token (a new one, when the old was refused) and nudge, and syncs. A code for any other remote, or
+ * for a storage, is refused: the collection is never pointed elsewhere by a scan.
+ */
+export async function renewFromPairing(p: Pairing, url: string): Promise<string> {
+  if (p.kind !== 'git') throw new Error(NOT_GIT_CODE);
+  const g = p as GitPairing;
+  if (!sameRemote(g.url, url)) throw new Error(OTHER_REMOTE);
+  await setRemote(url, g.token);
+  setNudgeServer(g.nudge);
+  await syncNow();
+  return useApp.getState().sync.offline ? 'token renewed · offline, it syncs when the remote is reached' : 'token renewed · synced';
 }

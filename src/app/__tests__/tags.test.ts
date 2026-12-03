@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { parse, parseTags, serialize, type Card } from '../../format/index.js';
 import { grade } from '../../schedule/index.js';
 import { withState } from '../../schedule/links.js';
-import { DEFAULT_VIEW, bulkLine, changeCard, cleanView, deckRows, filterRows, tagCounts } from '../deck.js';
+import { DEFAULT_VIEW, bulkLine, changeCard, cleanView, deckRows, filterRows, shownTags, tagCounts } from '../deck.js';
 
 const NOW = new Date('2026-12-02T12:00:00Z');
 const cardOf = (text: string): Card => parse(text).doc.blocks.find((b): b is Card => b.kind === 'card')!;
@@ -117,5 +117,15 @@ describe('an Anki note’s tags', () => {
   it('become the card’s, the hierarchy written with a slash', async () => {
     const { ankiTags } = await import('../../import/anki.js');
     expect(ankiTags(['Chapter::1', 'leech', 'what?'])).toEqual(['Chapter/1', 'leech']);
+  });
+});
+
+describe('many tags', () => {
+  const tags: [string, number][] = Array.from({ length: 14 }, (_, i) => [`t${i}`, 20 - i]);
+  it('shows the most used and how many more; open, all; a chip on beyond them stays', () => {
+    expect(shownTags(tags, [], false, 10)).toEqual({ list: tags.slice(0, 10), hidden: 4 });
+    expect(shownTags(tags, ['T12'], false, 10)).toEqual({ list: [...tags.slice(0, 10), tags[12]!], hidden: 3 });
+    expect(shownTags(tags, [], true, 10)).toEqual({ list: tags, hidden: 0 });
+    expect(shownTags(tags.slice(0, 4), [], false, 10).hidden).toBe(0);
   });
 });

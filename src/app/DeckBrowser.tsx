@@ -18,7 +18,7 @@ import { revealIndex } from './chrome.js';
 import { asks, facesText, planEdit, switchForm, type Faces } from './cardEdit.js';
 import {
   CARD_FORMS, DEFAULT_VIEW, FORM_CHIPS, NO_SELECTION, SORTS, STATE_CHIPS, clickSelect, countLabel, deckRows, docTargets, docsUnder, filterRows, fold,
-  findCard, followSelection, rowFinder, selectAll, selectedRows, sortRows, tagCounts, type BulkAction, type CardRef, type DeckRow, type DeckSort, type DeckView, type Selection, type StateChip,
+  findCard, followSelection, rowFinder, selectAll, selectedRows, shownTags, sortRows, tagCounts, type BulkAction, type CardRef, type DeckRow, type DeckSort, type DeckView, type Selection, type StateChip,
 } from './deck.js';
 import { bulkCards, newCardAt, studyDeck } from './deckOps.js';
 import { FORM_LABEL, dueWhen, fmtDays, pathLabel, dueTone } from './items.js';
@@ -547,6 +547,8 @@ interface DeckMemory {
   /** The average height of the rows measured, for those that are not. */
   guess: number;
   draft: Faces | null;
+  /** Every tag chip shown, not only the most used. */
+  tagsOpen?: boolean;
 }
 const memories = new Map<string, DeckMemory>();
 function memoryOf(root: string | null, home: string): DeckMemory {
@@ -590,6 +592,8 @@ export function DeckBrowser({ home, active }: BrowserProps) {
   const [bulkMenu, setBulkMenu] = useState<'move' | 'pri' | 'tag' | 'reset' | null>(null);
   const [priText, setPriText] = useState('');
   const [tagText, setTagText] = useState('');
+  // every tag chip, or the most used (`+ n more`); kept for the deck while the app is open
+  const [tagsOpen, setTagsOpen] = useState(mem.tagsOpen ?? false);
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<RowsHandle | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -934,10 +938,15 @@ export function DeckBrowser({ home, active }: BrowserProps) {
           <button type="button" className="chip" data-on={similar ? '1' : '0'} data-chip="similar" title="cards that seem to test the same fact" onClick={() => { setSimilar(!similar); setSelecting(false); setSel(NO_SELECTION); }}>similar</button>
         </div>
         {tags.length > 0 && (
-          <div className="db-row db-chips db-tags">
-            {tags.map(([t, n]) => (
+          <div className="db-row db-chips db-tags" data-open={tagsOpen ? '1' : '0'}>
+            {shownTags(tags, view.tags, tagsOpen).list.map(([t, n]) => (
               <button key={t} type="button" className="chip" dir="auto" data-on={view.tags.includes(t) ? '1' : '0'} data-tag={t} onClick={() => setView({ tags: toggle(view.tags, t) })}>#{t} <span className="chip-n">{n}</span></button>
             ))}
+            {(tagsOpen || shownTags(tags, view.tags, false).hidden > 0) && (
+              <button type="button" className="chip chip-more" data-act="tags-more" onClick={() => { mem.tagsOpen = !tagsOpen; setTagsOpen(!tagsOpen); }}>
+                {tagsOpen ? 'fewer' : `+ ${shownTags(tags, view.tags, false).hidden} more`}
+              </button>
+            )}
           </div>
         )}
         {!similar && (chosen.length > 0 || selecting) && (

@@ -116,7 +116,8 @@
 .deck-bar .db-actions button:hover { color: var(--fg-1); text-decoration: underline; text-underline-offset: 3px; }
 .deck-bar .db-actions button.asking { color: var(--danger); }
 /* a deck's tags: as many as it has, a few lines at most, the rest a scroll away */
-.deck-bar .db-tags { max-height: 4.6em; overflow-y: auto; row-gap: 0; }
+.deck-bar .db-tags { row-gap: 0; }
+.deck-bar .chip.chip-more { color: var(--fg-2); }
 .deck-bar .chip .chip-n { color: var(--fg-3); font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
 .deck-bar .db-pri, .deck-bar .db-tag {
   width: 70px;

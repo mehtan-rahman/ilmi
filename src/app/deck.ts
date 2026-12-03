@@ -187,6 +187,20 @@ export function filterRows(rows: DeckRow[], q: string, view: DeckView): DeckRow[
     && (!tags.size || r.tags.some((t) => tags.has(fold(t)))));
 }
 
+/** How many tag chips a deck shows before `+ n more`. */
+export const TAGS_SHOWN = 10;
+
+/**
+ * The tag chips in view: all of them when open; else the first `limit` (most used first) and any chip that is on
+ * beyond them, so a chip on never hides. `hidden` is how many `+ n more` would bring.
+ */
+export function shownTags(tags: readonly [string, number][], on: readonly string[], open: boolean, limit = TAGS_SHOWN): { list: [string, number][]; hidden: number } {
+  if (open || tags.length <= limit) return { list: [...tags], hidden: 0 };
+  const onSet = new Set(on.map(fold));
+  const list = tags.filter(([t], i) => i < limit || onSet.has(fold(t)));
+  return { list, hidden: tags.length - list.length };
+}
+
 /** Every tag over the rows, each once (folded alike, the first spelling met), with how many rows carry it; most used first, then by name. */
 export function tagCounts(rows: readonly DeckRow[]): [string, number][] {
   const seen = new Map<string, [string, number]>();

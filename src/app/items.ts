@@ -115,20 +115,26 @@ export function fmtDays(d: number): string {
   return `${Math.round(d / 365)}y`;
 }
 
-/** How far out a schedule puts the card: minutes while in learning steps, else days. */
+/**
+ * Under an hour away, a button says `soon`: a learning step's minutes are
+ * not a time to keep but "again later in this sitting", and how much later
+ * depends on the cards between. An hour or more, in hours.
+ */
+export const SOON = 'soon';
+const withinDay = (m: number): string => (m < 60 ? SOON : `${Math.round(m / 60)}h`);
+
+/** How far out a schedule puts the card: `soon` or hours while in learning steps, else days. */
 export function gapLabel(next: CardSchedule, now: Date): string {
   if (next.ivl && next.ivl >= 1) return fmtDays(next.ivl);
   const ms = next.due ? whenToDate(next.due).getTime() - now.getTime() : 0;
-  return `${Math.max(1, Math.round(ms / 60000))}m`;
+  return withinDay(Math.round(ms / 60000));
 }
 
-/** How far off a due is, as a grade's button says it: minutes and hours within a day, then days (`fmtDays`). For a scheduler's own dates (`schedule/slot.ts`). */
+/** How far off a due is, as a grade's button says it: `soon` within the hour, hours within a day, then days (`fmtDays`). For a scheduler's own dates (`schedule/slot.ts`). */
 export function gapOfDue(due: string, now: Date): string {
   if (due.length === 10) return fmtDays(Math.max(1, Math.round((dayStart(due).getTime() - dayStart(dayOf(now)).getTime()) / 86400000)));
-  const m = Math.max(1, Math.round((whenToDate(due).getTime() - now.getTime()) / 60000));
-  if (m < 60) return `${m}m`;
-  if (m < 1440) return `${Math.round(m / 60)}h`;
-  return fmtDays(m / 1440);
+  const m = Math.round((whenToDate(due).getTime() - now.getTime()) / 60000);
+  return m < 1440 ? withinDay(m) : fmtDays(m / 1440);
 }
 
 /** What each of the four grades would schedule, for the buttons; under an exam ahead, as the grade will write it (`capForExam`). */

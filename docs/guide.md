@@ -758,7 +758,9 @@ walks it; each element offers the same choices, ⏎ next, `p` later, `d`
 dismiss. A card graded into its learning steps (`again`, or a new card
 graded `good`: due in minutes, not days) comes back before the session ends,
 once everything else has had its turn, and again until a grade moves it out
-of today; the count grows by one each time. A deck studied ahead (`cram`)
+of today; the count grows by one each time. Its button says `soon`, as any
+grade does that brings a card back within the hour; an hour or more says
+hours, then days. A deck studied ahead (`cram`)
 asks each card once. `practice · not scheduled` on a deck (or the palette's
 `practice…`) is reps for an exam: every card, shuffled, nothing written to the
 schedule, and a card you miss comes back until you get it.

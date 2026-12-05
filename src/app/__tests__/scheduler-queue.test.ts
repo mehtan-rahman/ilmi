@@ -163,7 +163,7 @@ describe('the queue under the scheduler slot', () => {
     await act(async () => { root.render(createElement(Probe)); });
     await act(async () => { await settled(); });
     // hard, good, easy: a half-life of eight days, 1.2 days to 0.9. again puts the card in its steps, which are the app's
-    expect(gaps).toEqual({ 1: '10m', 2: '1d', 3: '1d', 4: '1d' });
+    expect(gaps).toEqual({ 1: 'soon', 2: '1d', 3: '1d', 4: '1d' });
     // a card that is the built in's has no words from here
     const fresh = cards().find((i) => i.id === undefined)!;
     let none: Record<Grade, string> | undefined = { 1: 'x', 2: 'x', 3: 'x', 4: 'x' };
@@ -171,7 +171,7 @@ describe('the queue under the scheduler slot', () => {
     await act(async () => { root.render(createElement(Other)); });
     expect(none).toBeUndefined();
     await act(async () => { root.unmount(); });
-    expect(gapOfDue('2026-11-10T12:07:00Z', now())).toBe('7m');
+    expect(gapOfDue('2026-11-10T12:07:00Z', now())).toBe('soon');
     expect(gapOfDue('2026-11-13', now())).toBe('3d');
     expect(gapOfDue('2027-03-10T12:00:00Z', now())).toBe('4mo');
   });

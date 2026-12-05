@@ -12,7 +12,7 @@ import { advanceRead, advanceWrite, gradeItem, queue, sameItem, type CardItem, t
 import { nodeFs } from '../../vault/node-fs.js';
 import { Vault } from '../../vault/index.js';
 import {
-  cleanBudget, dayLabel, dueLabel, dueToday, firstWords, gapLabels, intervalLabel, isFresh, kindTag, ownBlank, paceWords, pathLabel, refLine, sessionItems, snippetOf, sourceLabel, doneLine,
+  cleanBudget, dayLabel, dueLabel, dueToday, firstWords, gapLabels, gapOfDue, intervalLabel, isFresh, kindTag, ownBlank, paceWords, pathLabel, refLine, sessionItems, snippetOf, sourceLabel, doneLine,
 } from '../items.js';
 import { INTAKE, SESSION, queueId, queueScope, tabKindOf, titleOf } from '../names.js';
 
@@ -80,13 +80,21 @@ describe('labels', () => {
 
   it('says what each grade would schedule', () => {
     const fresh = gapLabels(undefined, NOW);
-    expect(fresh[1]).toBe('1m');
-    expect(fresh[3]).toBe('10m');
+    // a learning step's minutes say `soon`: later in this sitting
+    expect(fresh[1]).toBe('soon');
+    expect(fresh[3]).toBe('soon');
     expect(fresh[4]).toMatch(/^\d+d$/);
     const seasoned = gapLabels({ due: '2026-05-27', state: 'review', stability: 22, difficulty: 3.8, reps: 9, lapses: 0, ivl: 22, last: '2026-05-05T08:00:00Z' }, NOW);
-    expect(seasoned[1]).toMatch(/m$/);
+    expect(seasoned[1]).toBe('soon');
     expect(seasoned[2]).toMatch(/d$/);
     expect(seasoned[4]).toMatch(/d|mo$/);
+  });
+
+  it('says soon under an hour, hours within a day, days past it', () => {
+    const at = (m: number) => new Date(NOW.getTime() + m * 60000).toISOString();
+    expect([0, 1, 10, 59].map((m) => gapOfDue(at(m), NOW))).toEqual(['soon', 'soon', 'soon', 'soon']);
+    expect([60, 90, 600].map((m) => gapOfDue(at(m), NOW))).toEqual(['1h', '2h', '10h']);
+    expect(gapOfDue(at(3 * 1440), NOW)).toBe('3d');
   });
 
   it('knows which blanks an item tests', () => {

@@ -14,7 +14,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { parse } from '../../format/index.js';
 import { docItems, isDue, type QueueItem } from '../../schedule/index.js';
 import { setClockDay, appNow } from '../clock.js';
-import { NO_SIEVE, cleanSieve, matchesEntry, toggleEntry, withEntry, entryParts, sieveTree, sieved, tagEntry, walkOf, type Sieve } from '../items.js';
+import { NO_SIEVE, cleanSieve, matchesEntry, nextSieve, withEntry, entryParts, sieveTree, sieved, tagEntry, walkOf, type Sieve } from '../items.js';
 import { emptyPanes, openTab } from '../panes.js';
 import { useApp, type DocInfo } from '../store.js';
 
@@ -91,7 +91,8 @@ const onChips = () => Array.from(host.querySelectorAll<HTMLElement>('.sieve-on')
 const rows = () => Array.from(host.querySelectorAll<HTMLElement>('.qlist li:not(.fold)'));
 const legend = () => host.querySelector('.legend')?.textContent;
 const press = (e: string) => act(async () => { row(e).click(); });
-const leaveOut = (e: string) => act(async () => { row(e).querySelector<HTMLElement>('.sv-out')!.click(); });
+/** Twice round: left out. */
+const leaveOut = async (e: string) => { await press(e); await press(e); };
 const field = () => host.querySelector<HTMLInputElement>('.sieve-pop .sv-field')!;
 const type = (text: string) => act(async () => {
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
@@ -127,7 +128,7 @@ describe('the sieve, as a model', () => {
     expect(matchesEntry(write, 'arabic/safwa.md #Blood')).toBe(false);
   });
 
-  it('only keeps what matches one, not drops what matches one; a row pressed keeps only it, its − leaves it out, each again lets it be', () => {
+  it('only keeps what matches one, not drops what matches one; a press goes off → only → not → off', () => {
     const paths = (s: Sieve) => sieved(queue, s).map((i) => i.path);
     expect(sieved(queue, NO_SIEVE)).toBe(queue);
     expect(new Set(paths({ only: ['bio.md'], not: [] }))).toEqual(new Set(['bio.md']));
@@ -135,13 +136,9 @@ describe('the sieve, as a model', () => {
     // only a tag: its cards alone, and of them not the مزيد
     expect(sieved(queue, { only: ['#صحيح'], not: ['#مزيد'] }).map((i) => i.kind === 'card' && i.text.slice(0, 5))).toEqual(['كَتَب']);
     let s = NO_SIEVE;
-    s = toggleEntry(s, '#نصر', 'only'); expect(s).toEqual({ only: ['#نصر'], not: [] });
-    s = toggleEntry(s, '#نصر', 'only'); expect(s).toEqual(NO_SIEVE);
-    s = toggleEntry(s, '#نصر', 'not'); expect(s).toEqual({ only: [], not: ['#نصر'] });
-    // from left out, kept only: in one list at most
-    s = toggleEntry(s, '#نصر', 'only'); expect(s).toEqual({ only: ['#نصر'], not: [] });
-    s = toggleEntry(s, '#نصر', 'not'); expect(s).toEqual({ only: [], not: ['#نصر'] });
-    s = toggleEntry(s, '#نصر', 'not'); expect(s).toEqual(NO_SIEVE);
+    s = nextSieve(s, '#نصر'); expect(s).toEqual({ only: ['#نصر'], not: [] });
+    s = nextSieve(s, '#نصر'); expect(s).toEqual({ only: [], not: ['#نصر'] });
+    s = nextSieve(s, '#نصر'); expect(s).toEqual(NO_SIEVE);
     expect(withEntry({ only: ['a.md'], not: ['#x'] }, '#x', 'off')).toEqual({ only: ['a.md'], not: [] });
   });
 
@@ -194,29 +191,27 @@ describe('the sieve in the queue', () => {
     expect(listed()).toEqual(['safwa3', 'biology3', 'reading1']);
   });
 
-  it('a tag pressed under its deck: that deck\'s cards with it; its −: all but those; again, back', async () => {
+  it('a tag pressed under its deck: that deck\'s cards with it; again, all but those; again, off; the hover says what is next', async () => {
     await mount();
     await openList();
     await drop('arabic/safwa.md');
     await press('arabic/safwa.md #نصر');
     expect(useApp.getState().queueSieve).toEqual({ only: ['arabic/safwa.md #نصر'], not: [] });
     expect(row('arabic/safwa.md #نصر').querySelector('.sv-mark')!.textContent).toBe('✓');
+    expect(row('arabic/safwa.md #نصر').title).toBe('leave it out');
     expect(rows()).toHaveLength(2);
     expect(onChips()).toEqual(['only:safwa #نصر']);
     expect(word()!.dataset.on).toBe('1');
     // the counts stay the day's, so another can be weighed
     expect(said(row('bio.md'))).toBe('biology3');
-    // pressed again: no longer
     await press('arabic/safwa.md #نصر');
-    expect(rows()).toHaveLength(7);
-    expect(onChips()).toEqual([]);
-    await leaveOut('arabic/safwa.md #نصر');
     expect(row('arabic/safwa.md #نصر').dataset.on).toBe('not');
-    expect(row('arabic/safwa.md #نصر').querySelector('.sv-mark')!.textContent).toBe('');
-    expect(row('arabic/safwa.md #نصر').querySelector('.sv-out')!.getAttribute('title')).toBe('let it back');
+    expect(row('arabic/safwa.md #نصر').querySelector('.sv-mark')!.textContent).toBe('−');
+    expect(row('arabic/safwa.md #نصر').title).toBe('let it back');
     expect(rows()).toHaveLength(5);
     expect(onChips()).toEqual(['not:not safwa #نصر']);
-    await leaveOut('arabic/safwa.md #نصر');
+    await press('arabic/safwa.md #نصر');
+    expect(row('arabic/safwa.md #نصر').title).toBe('only this');
     expect(rows()).toHaveLength(7);
     expect(onChips()).toEqual([]);
     expect(legend()).toBe('7 due, in priority order');
@@ -226,7 +221,7 @@ describe('the sieve in the queue', () => {
     await mount();
     await act(async () => { useApp.setState({ queueSieve: { only: [], not: ['arabic/safwa.md #مزيد'] } }); });
     await openList();
-    expect(listed()).toContain('#مزيد1');
+    expect(listed()).toContain('−#مزيد1');
     expect(row('arabic/safwa.md #مزيد').dataset.on).toBe('not');
     expect(row('arabic/safwa.md').querySelector('.sv-drop')!.getAttribute('data-down')).toBe('1');
   });
@@ -241,8 +236,8 @@ describe('the sieve in the queue', () => {
     await keyIn('ArrowDown');
     await keyIn('Enter');
     expect(useApp.getState().queueSieve).toEqual({ only: ['bio.md #Blood'], not: [] });
-    // ⇧⏎ leaves it out instead
-    await act(async () => { field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true })); });
+    // again: left out
+    await keyIn('Enter');
     expect(useApp.getState().queueSieve).toEqual({ only: [], not: ['bio.md #Blood'] });
     // ⏎ in the list never entered the queue
     expect(useApp.getState().session).toBeNull();
@@ -289,7 +284,7 @@ describe('the sieve in the queue', () => {
     await act(async () => { useApp.setState({ queueSieve: { only: [], not: ['#gone'] } }); });
     expect(onChips()).toEqual(['not:not #gone']);
     await openList();
-    expect(said(row('#gone'))).toBe('#gone0');
+    expect(said(row('#gone'))).toBe('−#gone0');
     expect(row('#gone').dataset.on).toBe('not');
   });
 

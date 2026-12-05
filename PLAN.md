@@ -10232,4 +10232,7 @@ states to explain. A row pressed keeps only it or no longer (`toggleEntry(…, '
 shown under the pointer, on a row left out (lit) and always under a finger, leaves it out or lets it back (⇧⏎ from the
 field). `nextSieve` gave way to `withEntry` and `toggleEntry`; the foot holds `clear` alone, and only when something
 is on.
+Then (the user: "wait i think we can still do the cycle thing"): the press round is back (`nextSieve`: off → only → not
+→ off; ⏎ the same), the row's `−` button and ⇧⏎ gone; the state is the mark on the left (✓, −, a left-out name dimmed)
+and the hover says what the next press does (`only this`, `leave it out`, `let it back`). No hint line in the list.
 

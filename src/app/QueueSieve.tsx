@@ -4,8 +4,8 @@
 // off. The word opens a list under it: the day's decks, each with how many it
 // has today, and under a deck whose cards are tagged a `▸` that drops its tags
 // down, each with its count in that deck. A row pressed (⏎ on the lit one)
-// keeps only that (✓), pressed again no longer; its `−` (⇧⏎) leaves it out,
-// again lets it back. A tag there is that deck's cards with it. A
+// goes round: only (✓) → left out (−) → off. A tag there is that deck's cards
+// with it. A
 // field on top narrows the list as typed, a deck by its name, a tag by its own
 // (its deck opened to show it). ↓ ↑ move, → opens a deck and ← closes it,
 // Escape or a press elsewhere closes the list. The focus stays in the field,
@@ -13,7 +13,7 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { fold } from '../format/index.js';
-import { entryParts, sieveOn, sieveState, toggleEntry, withEntry, type Sieve, type SieveDeck } from './items.js';
+import { entryParts, nextSieve, sieveOn, sieveState, withEntry, type Sieve, type SieveDeck } from './items.js';
 import { Glyph } from './icons.js';
 
 interface Props {
@@ -27,8 +27,9 @@ interface Props {
   touch: boolean;
 }
 
-// what is kept is marked; what is left out says so by its − at the row's end, lit
-const MARK = { only: '✓', not: '', off: '' } as const;
+const MARK = { only: '✓', not: '−', off: '' } as const;
+/** What the next press does, on hover. */
+const NEXT = { off: 'only this', only: 'leave it out', not: 'let it back' } as const;
 
 /**
  * An entry's name in a left-to-right line, each word isolated so a right-to-left one keeps its place, a tag's `#` on
@@ -89,7 +90,7 @@ export function QueueSieve({ sieve, tree, title, set, touch }: Props) {
     setDown(new Set(tree.filter((d) => d.tags.some(([e]) => on.includes(e))).map((d) => d.entry)));
   }, [open, touch]);
 
-  const press = (e: string, which: 'only' | 'not' = 'only') => set(toggleEntry(sieve, e, which));
+  const press = (e: string) => set(nextSieve(sieve, e));
   const drop = (deck: string, to?: boolean) => setDown((was) => {
     const next = new Set(was);
     if (to ?? !was.has(deck)) next.add(deck); else next.delete(deck);
@@ -102,7 +103,7 @@ export function QueueSieve({ sieve, tree, title, set, touch }: Props) {
     if (ev.key === 'Escape') { own(); setOpen(false); }
     else if (ev.key === 'ArrowDown') { own(); setLit((l) => Math.min(rows.length - 1, l + 1)); }
     else if (ev.key === 'ArrowUp') { own(); setLit((l) => Math.max(0, l - 1)); }
-    else if (ev.key === 'Enter') { own(); if (r) press(r.entry, ev.shiftKey ? 'not' : 'only'); }
+    else if (ev.key === 'Enter') { own(); if (r) press(r.entry); }
     // → drops a deck's tags down, ← takes them up (from a tag, its deck's, the light going back to the deck); in the
     // field's text, only with nothing typed
     else if (ev.key === 'ArrowRight' && !q && r && !r.nested && r.tags) { own(); drop(r.deck, true); }
@@ -135,7 +136,7 @@ export function QueueSieve({ sieve, tree, title, set, touch }: Props) {
               const isDown = !r.nested && (down.has(r.deck) || (!!q && rows[i + 1]?.nested === true));
               return (
                 <div
-                  key={`${r.nested ? 't' : 'd'}:${r.entry}`} role="option" aria-selected={st !== 'off'} className="sv-row" data-sieve={r.entry} data-on={st} data-lit={i === lit ? '1' : '0'} data-nested={r.nested ? '1' : '0'}
+                  key={`${r.nested ? 't' : 'd'}:${r.entry}`} role="option" aria-selected={st !== 'off'} className="sv-row" data-sieve={r.entry} data-on={st} data-lit={i === lit ? '1' : '0'} data-nested={r.nested ? '1' : '0'} title={NEXT[st]}
                   onMouseDown={(ev) => ev.preventDefault()} onMouseEnter={() => setLit(i)} onClick={() => press(r.entry)}
                 >
                   {!r.nested && (
@@ -147,7 +148,6 @@ export function QueueSieve({ sieve, tree, title, set, touch }: Props) {
                   <span className="sv-mark">{MARK[st]}</span>
                   <span className="sv-name"><Label entry={r.entry} title={title} bare={r.nested} /></span>
                   <span className="sv-n">{r.n}</span>
-                  <span className="sv-out" role="button" data-act="sieve-out" aria-label={st === 'not' ? 'let it back' : 'leave it out'} title={st === 'not' ? 'let it back' : 'leave it out'} onClick={(ev) => { ev.stopPropagation(); press(r.entry, 'not'); }}>−</span>
                 </div>
               );
             })}

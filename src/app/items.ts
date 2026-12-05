@@ -423,8 +423,8 @@ export function withEntry(s: Sieve, entry: string, to: 'only' | 'not' | 'off'): 
   return { only, not };
 }
 
-/** `only` (a row pressed) or `not` (its −) pressed: on if it was not that, off if it was. */
-export const toggleEntry = (s: Sieve, entry: string, which: 'only' | 'not'): Sieve => withEntry(s, entry, sieveState(s, entry) === which ? 'off' : which);
+/** An entry pressed: off → only → not → off. */
+export const nextSieve = (s: Sieve, entry: string): Sieve => withEntry(s, entry, ({ off: 'only', only: 'not', not: 'off' } as const)[sieveState(s, entry)]);
 
 /** A sieve as stored (`.ilmi/state.json`): lists of strings, each once; anything else is none. */
 export function cleanSieve(x: unknown): Sieve {

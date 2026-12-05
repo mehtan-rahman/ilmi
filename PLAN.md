@@ -10213,3 +10213,11 @@ a press round off → only → not → off, ten shown and `+ n more` (the deck b
 day no longer has shown at 0 so nothing sieves out of sight, `clear`; the legend says what is on. **Checks:**
 `queue-sieve.test.ts` (an entry matched, only and not, the press round, as stored, the chips and counts, the row, ⏎,
 an absent entry, `+ n more`).
+Then (the user: "Having all the options for tags feels a little cluttered"): the row of chips gave way to one word,
+`filter`, at the end of the focus's line (`QueueSieve.tsx`), and after it only what is on, a chip each with × (`not
+#tag` said, not struck through, which an Arabic word does not survive). The word opens a list: a field narrowing it as
+typed (folded), decks then tags with their counts, ✓ and − for where each stands, a press round as before, ⏎ ↓ ↑ in the
+field (the focus stays there, so no key reaches the queue), Escape or a press elsewhere closing, `clear` at its foot. A
+tag's `#` is drawn outside the isolated word so it sits on the left of an Arabic one. No word when there is nothing to
+choose between (one deck, no tags) and none on. Seen in headless Chromium at 760 and 390 wide over the app's CSS.
+

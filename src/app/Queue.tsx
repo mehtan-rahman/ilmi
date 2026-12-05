@@ -12,7 +12,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { PRI_DEFAULT, cardFields } from '../format/index.js';
 import { counts, dayOf, examKey, inScope, overflow, type ExamAt, type QueueItem } from '../schedule/index.js';
-import { FOCUSES, FOCUS_EMPTY, QUEUE_EMPTY, nextSieve, sieveChips, sieveOn, sieveState, sieveWords, sieved, focusOf, inFocus, nextFocus, nextLook, nextUp, dayLabel, dueWhen, examName, examWhen, forExam, glyphOf, intervalLabel, isFresh, kindTag, markOf, paceWords, snippetOf, standing, dueTone } from './items.js';
+import { FOCUSES, FOCUS_EMPTY, QUEUE_EMPTY, sieveChips, sieveOn, sieved, focusOf, inFocus, nextFocus, nextLook, nextUp, dayLabel, dueWhen, examName, examWhen, forExam, glyphOf, intervalLabel, isFresh, kindTag, markOf, paceWords, snippetOf, standing, dueTone } from './items.js';
 import { docTitle, pathParts, plainMath } from './chromeText.js';
 import { MathText } from './MathText.js';
 import type { DocInfo } from './store.js';
@@ -22,7 +22,7 @@ import { clozeHTML, faceDir, richHTML } from './Reader.js';
 import { dirAttr } from '../reader/index.js';
 import { useApp } from './store.js';
 import { currentVault, openCard, openNode, openSession, postponeRest, refreshQueue, setFocus, setSieve, startSession, unlogReading } from './vault.js';
-import { TAGS_SHOWN, shownTags } from './deck.js';
+import { QueueSieve } from './QueueSieve.js';
 import { actWithNotice, actionWords, atEndOf, putBackDoc, twoLines, type DocAction } from './Session.js';
 import { failed, notify } from './land.js';
 import { passageOf, putPassage } from './passages.js';
@@ -178,7 +178,6 @@ export function Queue({ scope, active }: Props) {
   const sieve = useApp((s) => s.queueSieve);
   const sieving = scope === 'today' && sieveOn(sieve);
   const all = useMemo(() => (sieving ? sieved(whole, sieve) : whole), [whole, sieve, sieving]);
-  const [sieveOpen, setSieveOpen] = useState(false);
   const docs = useApp((s) => s.docs);
   const log = useApp((s) => s.log);
   const budget = useApp((s) => s.budget);
@@ -202,8 +201,8 @@ export function Queue({ scope, active }: Props) {
   for (const i of toward) tally[focusOf(i)]++;
   const items = focus === 'all' ? toward : toward.filter((i) => inFocus(i, focus));
   // what the day can be sieved by: its documents and its cards' tags, each with how many of the focus it has, the sieve
-  // aside; an entry on that the day no longer has shows too, at 0, so nothing sieves out of sight. A row only when there
-  // is a choice: two or more, or one on
+  // aside; an entry on that the day no longer has is listed too, at 0, so nothing sieves out of sight. `filter` only
+  // when there is a choice: two or more, or one on
   const chips = useMemo(() => {
     if (scope !== 'today') return [];
     const day = whole.filter((i) => inScope(i, 'today', now) && inFocus(i, focus));
@@ -212,7 +211,6 @@ export function Queue({ scope, active }: Props) {
     return list;
   }, [whole, sieve, focus, scope, Math.floor(now.getTime() / 60_000)]);
   const chipName = (e: string) => (e.startsWith('#') || e.endsWith('/') ? e : docTitle(e, docs));
-  const shownChips = shownTags(chips, [...sieve.only, ...sieve.not], sieveOpen, TAGS_SHOWN);
   // the fold: where the day's budget ends; under it, the backlog (due before today) can be postponed. The budget is the whole day's: narrowed, the list has no fold
   // (unless the tweak keeps a focus to the budget: then the fold is where the day's falls among the focus's rows)
   const dayFold = scope === 'today' && filter === null && budget > 0 && toward.length > budget;
@@ -357,7 +355,6 @@ export function Queue({ scope, active }: Props) {
       )}
     </ol>
   ), [all, docs, budget, by, focusBudget, examFilter, phone, focus, cursor, rows, scope, minute]);
-  const sieveTitle: Record<'only' | 'not' | 'off', string> = { off: 'keep only this', only: 'only this · press to leave it out', not: 'left out · press to let it back' };
 
   return (
     <div className="queue">
@@ -368,32 +365,19 @@ export function Queue({ scope, active }: Props) {
         </h1>
         {scope === 'today' && (
           <div className="legend">
-            <b>{items.length}</b> due, {focus !== 'all' && <span className="legend-focus">{focus} only, </span>}{sieving && <bdi className="legend-sieve">{sieveWords(sieve, chipName)}, </bdi>}in priority order
+            <b>{items.length}</b> due, {focus !== 'all' && <span className="legend-focus">{focus} only, </span>}in priority order
           </div>
         )}
         {scope === 'today' && (
-          <div className="focus-row" role="group" aria-label="focus" data-focus={focus}>
-            {FOCUSES.map((f) => (
-              <button key={f} type="button" data-focus={f} data-on={focus === f ? '1' : '0'} data-none={tally[f] ? '0' : '1'} aria-pressed={focus === f} title={f === 'all' ? 'everything due, every kind mixed' : `only what there is to ${f}`} onClick={() => { setCursor(0); setFocus(f); }}>
-                {f}<span className="focus-n">{tally[f]}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {scope === 'today' && (chips.length > 1 || sieving) && (
-          <div className="sieve-row" role="group" aria-label="decks and tags">
-            {shownChips.list.map(([e, k]) => {
-              const st = sieveState(sieve, e);
-              return (
-                <button key={e} type="button" data-sieve={e} data-on={st} data-none={k ? '0' : '1'} aria-pressed={st !== 'off'} title={sieveTitle[st]} onClick={() => { setCursor(0); setSieve(nextSieve(sieve, e)); }}>
-                  <bdi>{chipName(e)}</bdi><span className="focus-n">{k}</span>
+          <div className="focus-line">
+            <div className="focus-row" role="group" aria-label="focus" data-focus={focus}>
+              {FOCUSES.map((f) => (
+                <button key={f} type="button" data-focus={f} data-on={focus === f ? '1' : '0'} data-none={tally[f] ? '0' : '1'} aria-pressed={focus === f} title={f === 'all' ? 'everything due, every kind mixed' : `only what there is to ${f}`} onClick={() => { setCursor(0); setFocus(f); }}>
+                  {f}<span className="focus-n">{tally[f]}</span>
                 </button>
-              );
-            })}
-            {(shownChips.hidden > 0 || (sieveOpen && chips.length > TAGS_SHOWN)) && (
-              <button type="button" className="sieve-more" data-act="sieve-more" onClick={() => setSieveOpen(!sieveOpen)}>{sieveOpen ? 'fewer' : `+ ${shownChips.hidden} more`}</button>
-            )}
-            {sieving && <button type="button" className="sieve-clear" data-act="sieve-clear" onClick={() => { setCursor(0); setSieve({ only: [], not: [] }); }}>clear</button>}
+              ))}
+            </div>
+            {(chips.length > 1 || sieving) && <QueueSieve sieve={sieve} chips={chips} name={chipName} touch={phone} set={(x) => { setCursor(0); setSieve(x); }} />}
           </div>
         )}
         {scope === 'today' && items.length > 0 && (

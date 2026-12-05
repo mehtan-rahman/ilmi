@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 // The day sieved by deck and tag (items.ts's `Sieve`): two decks and a
 // source, some cards tagged. The model (an entry matched, only and not,
-// round by a press, as stored, the chips with their counts) and the queue's
-// row: a chip pressed keeps that alone, again leaves it out, again lets it
-// back; the legend says so, ⏎ walks the day as sieved, an entry the day no
-// longer has still shows, `+ n more` past ten.
+// round by a press, as stored, the entries with their counts) and the
+// queue's one word, `filter`: the list it opens (decks, then tags, narrowed as
+// typed, the keys its own), a row pressed going round only → not → off, what
+// is on shown after the word with × to take it off, ⏎ walking the day as
+// sieved, an entry the day no longer has still listed, closed by Escape or a
+// press elsewhere.
 
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -12,7 +14,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { parse } from '../../format/index.js';
 import { docItems, isDue, type QueueItem } from '../../schedule/index.js';
 import { setClockDay, appNow } from '../clock.js';
-import { NO_SIEVE, cleanSieve, matchesEntry, nextSieve, sieveChips, sieveWords, sieved, walkOf, type Sieve } from '../items.js';
+import { NO_SIEVE, cleanSieve, matchesEntry, nextSieve, sieveChips, sieved, walkOf, type Sieve } from '../items.js';
 import { emptyPanes, openTab } from '../panes.js';
 import { useApp, type DocInfo } from '../store.js';
 
@@ -78,11 +80,22 @@ async function mount() {
   await act(async () => { root!.render(createElement(Queue, { scope: 'today', active: true })); });
 }
 afterEach(() => { if (root) { act(() => root!.unmount()); host.remove(); root = null; } });
-const chip = (e: string) => host.querySelector<HTMLButtonElement>(`.sieve-row button[data-sieve="${e}"]`)!;
-const chips = () => Array.from(host.querySelectorAll<HTMLButtonElement>('.sieve-row button[data-sieve]')).map((b) => b.textContent);
+const word = () => host.querySelector<HTMLButtonElement>('.sieve-word');
+const openList = () => act(async () => { word()!.click(); });
+const listed = () => Array.from(host.querySelectorAll<HTMLElement>('.sieve-pop .sv-row')).map((b) => b.textContent);
+const heads = () => Array.from(host.querySelectorAll<HTMLElement>('.sieve-pop .sv-head')).map((b) => b.textContent);
+const row = (e: string) => host.querySelector<HTMLButtonElement>(`.sieve-pop .sv-row[data-sieve="${e}"]`)!;
+const onChips = () => Array.from(host.querySelectorAll<HTMLElement>('.sieve-on')).map((c) => `${c.dataset.on}:${c.querySelector('.sieve-label')!.textContent}`);
 const rows = () => Array.from(host.querySelectorAll<HTMLElement>('.qlist li:not(.fold)'));
 const legend = () => host.querySelector('.legend')?.textContent;
-const press = (e: string) => act(async () => { chip(e).click(); });
+const press = (e: string) => act(async () => { row(e).click(); });
+const field = () => host.querySelector<HTMLInputElement>('.sieve-pop .sv-field')!;
+const type = (text: string) => act(async () => {
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  set.call(field(), text);
+  field().dispatchEvent(new Event('input', { bubbles: true }));
+});
+const keyIn = (k: string) => act(async () => { field().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); });
 
 describe('the sieve, as a model', () => {
   it('an entry: a document, a folder, a card\'s tag folded; every item of a card carries its tags', () => {
@@ -110,7 +123,6 @@ describe('the sieve, as a model', () => {
     s = nextSieve(s, '#نصر'); expect(s).toEqual({ only: ['#نصر'], not: [] });
     s = nextSieve(s, '#نصر'); expect(s).toEqual({ only: [], not: ['#نصر'] });
     s = nextSieve(s, '#نصر'); expect(s).toEqual(NO_SIEVE);
-    expect(sieveWords({ only: ['#a', 'bio.md'], not: ['#c'] }, (e) => (e === 'bio.md' ? 'biology' : e))).toBe('only #a, biology · not #c');
   });
 
   it('as stored: lists of strings, once each, an entry in only not also in not; anything else none', () => {
@@ -133,65 +145,98 @@ describe('the sieve, as a model', () => {
 });
 
 describe('the sieve in the queue', () => {
-  it('a chip pressed: that alone, the legend saying so; again: all but that; again: everything', async () => {
+  it('one word, `filter`, at the end of the focus line; nothing listed until it is pressed', async () => {
     await mount();
-    expect(chips()).toEqual(['safwa3', 'biology3', 'reading1', '#صحيح2', '#مجرد2', '#نصر2', '#Blood1', '#أجوف1', '#إفعال1', '#مزيد1']);
+    expect(word()?.textContent).toBe('filter');
+    expect(word()!.dataset.on).toBe('0');
+    expect(host.querySelector('.focus-line .focus-row + .sieve')).not.toBeNull();
+    // the focus's own row is only its four words
+    expect(host.querySelectorAll('.focus-row button')).toHaveLength(4);
+    expect(host.querySelector('.sieve-pop')).toBeNull();
+    expect(onChips()).toEqual([]);
     expect(rows()).toHaveLength(7);
-    await press('#نصر');
-    expect(useApp.getState().queueSieve).toEqual({ only: ['#نصر'], not: [] });
-    expect(chip('#نصر').dataset.on).toBe('only');
-    expect(rows()).toHaveLength(2);
-    expect(legend()).toBe('2 due, only #نصر, in priority order');
-    // the counts stay the day's, so another chip can be weighed
-    expect(chip('bio.md').textContent).toBe('biology3');
-    await press('#نصر');
-    expect(chip('#نصر').dataset.on).toBe('not');
-    expect(rows()).toHaveLength(5);
-    expect(legend()).toBe('5 due, not #نصر, in priority order');
-    await press('#نصر');
-    expect(chip('#نصر').dataset.on).toBe('off');
-    expect(rows()).toHaveLength(7);
-    expect(host.querySelector('.sieve-clear')).toBeNull();
   });
 
-  it('decks and tags together; ⏎ walks what shows; clear lets everything back', async () => {
+  it('the list: decks, then tags, each with its count today; a row pressed goes round, the list staying open', async () => {
     await mount();
+    await openList();
+    expect(heads()).toEqual(['decks', 'tags']);
+    expect(listed()).toEqual(['safwa3', 'biology3', 'reading1', '#صحيح2', '#مجرد2', '#نصر2', '#Blood1', '#أجوف1', '#إفعال1', '#مزيد1']);
+    await press('#نصر');
+    expect(useApp.getState().queueSieve).toEqual({ only: ['#نصر'], not: [] });
+    expect(row('#نصر').dataset.on).toBe('only');
+    expect(row('#نصر').querySelector('.sv-mark')!.textContent).toBe('✓');
+    expect(rows()).toHaveLength(2);
+    expect(onChips()).toEqual(['only:#نصر']);
+    expect(word()!.dataset.on).toBe('1');
+    // the counts stay the day's, so another can be weighed
+    expect(row('bio.md').textContent).toBe('biology3');
+    await press('#نصر');
+    expect(row('#نصر').dataset.on).toBe('not');
+    expect(row('#نصر').querySelector('.sv-mark')!.textContent).toBe('−');
+    expect(rows()).toHaveLength(5);
+    expect(onChips()).toEqual(['not:not #نصر']);
+    await press('#نصر');
+    expect(row('#نصر').dataset.on).toBe('off');
+    expect(rows()).toHaveLength(7);
+    expect(onChips()).toEqual([]);
+    // the legend is the count's, as it was
+    expect(legend()).toBe('7 due, in priority order');
+  });
+
+  it('typed: narrowed, marks folded; ↓ ⏎ goes round the lit row; Escape closes, and no key reaches the queue', async () => {
+    await mount();
+    await openList();
+    await type('مزيد');
+    expect(listed()).toEqual(['#مزيد1']);
+    await type('BLOOD');
+    expect(listed()).toEqual(['#Blood1']);
+    await type('');
+    await keyIn('ArrowDown');
+    await keyIn('Enter');
+    expect(useApp.getState().queueSieve).toEqual({ only: ['bio.md'], not: [] });
+    // ⏎ in the list never entered the queue
+    expect(useApp.getState().session).toBeNull();
+    await type('nothing like it');
+    expect(host.querySelector('.sv-none')?.textContent).toBe('nothing by that name today');
+    await keyIn('Escape');
+    expect(host.querySelector('.sieve-pop')).toBeNull();
+  });
+
+  it('what is on, after the word: × takes it off; clear in the list lets everything back; ⏎ walks what shows', async () => {
+    await mount();
+    await openList();
     await press('arabic/safwa.md');
     await press('#مزيد'); await press('#مزيد');
     expect(useApp.getState().queueSieve).toEqual({ only: ['arabic/safwa.md'], not: ['#مزيد'] });
+    expect(onChips()).toEqual(['only:safwa', 'not:not #مزيد']);
     expect(rows()).toHaveLength(2);
-    expect(legend()).toBe('2 due, only safwa · not #مزيد, in priority order');
+    // a press elsewhere closes the list
+    await act(async () => { document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); });
+    expect(host.querySelector('.sieve-pop')).toBeNull();
     await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
     const walked = useApp.getState().session?.items ?? [];
     expect(walked).toHaveLength(2);
     expect(walked.every((i) => i.path === 'arabic/safwa.md' && !matchesEntry(i, '#مزيد'))).toBe(true);
-    await act(async () => { host.querySelector<HTMLButtonElement>('.sieve-clear')!.click(); });
+    await act(async () => { host.querySelector<HTMLButtonElement>('.sieve-on[data-sieve="#مزيد"] .sieve-off')!.click(); });
+    expect(useApp.getState().queueSieve).toEqual({ only: ['arabic/safwa.md'], not: [] });
+    await openList();
+    await act(async () => { host.querySelector<HTMLButtonElement>('.sv-clear')!.click(); });
     expect(useApp.getState().queueSieve).toEqual(NO_SIEVE);
     expect(rows()).toHaveLength(7);
   });
 
-  it('an entry on that the day no longer has still shows, at 0, so nothing sieves out of sight', async () => {
+  it('an entry on that the day no longer has is still shown and listed, at 0, so nothing sieves out of sight', async () => {
     await mount();
     await act(async () => { useApp.setState({ queueSieve: { only: [], not: ['#gone'] } }); });
-    expect(chip('#gone').textContent).toBe('#gone0');
-    expect(chip('#gone').dataset.on).toBe('not');
+    expect(onChips()).toEqual(['not:not #gone']);
+    await openList();
+    expect(row('#gone').textContent).toBe('−#gone0');
   });
 
-  it('past ten chips: `+ n more`, then `fewer`; a chip that is on always shows', async () => {
+  it('with nothing to choose between (one deck, no tags) there is no word', async () => {
     await mount();
-    expect(chips()).toHaveLength(10);
-    expect(host.querySelector('.sieve-more')).toBeNull();
-    // eleven entries: one more tag
-    await act(async () => { useApp.setState({ queue: queue.map((i) => (i.kind === 'card' && i.text.includes('ATP') ? { ...i, tags: ['cell'] } : i)) }); });
-    expect(chips()).toHaveLength(10);
-    const more = host.querySelector<HTMLButtonElement>('.sieve-more')!;
-    expect(more.textContent).toBe('+ 1 more');
-    await act(async () => { more.click(); });
-    expect(chips()).toHaveLength(11);
-    expect(host.querySelector('.sieve-more')!.textContent).toBe('fewer');
-    await press('#cell');
-    await act(async () => { host.querySelector<HTMLButtonElement>('.sieve-more')!.click(); });
-    expect(chips().some((c) => c?.startsWith('#cell'))).toBe(true);
-    expect(chip('#cell').dataset.on).toBe('only');
+    await act(async () => { useApp.setState({ queue: queue.filter((i) => i.path === 'notes.md') }); });
+    expect(word()).toBeNull();
   });
 });

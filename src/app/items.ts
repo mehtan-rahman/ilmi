@@ -440,11 +440,6 @@ export function sieveChips(items: readonly QueueItem[]): [string, number][] {
   return [...[...docs].sort(by), ...[...tags.values()].sort(by)];
 }
 
-/** A sieve in words, each entry by `name`: `only #a, b · not #c`. */
-export function sieveWords(s: Sieve, name: (entry: string) => string): string {
-  return [s.only.length ? `only ${s.only.map(name).join(', ')}` : '', s.not.length ? `not ${s.not.map(name).join(', ')}` : ''].filter(Boolean).join(' · ');
-}
-
 /** A budget as stored: a whole number of elements, 0 for none. */
 export function cleanBudget(n: unknown): number {
   return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;

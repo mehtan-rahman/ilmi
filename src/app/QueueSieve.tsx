@@ -1,50 +1,76 @@
 // The day sieved by deck and tag (items.ts's `Sieve`), as the queue shows it:
 // one quiet word, `filter`, at the end of the focus row, and after it only
-// what is on, a small chip each (`safwa ×`, `not #مزيد ×`), × taking it off.
-// The word opens a list under it: a field (`deck or #tag`) that narrows it
-// as typed, the day's documents then its cards' tags, each with how many it
-// has today, a mark for where it stands (✓ only, − not). A row pressed (or ⏎
-// on the lit one) goes round: only → not → off. ↓ ↑ move, Escape or a press
-// elsewhere closes. The focus stays in the field, so no key reaches the queue
-// behind it.
+// what is on, a small chip each (`safwa ×`, `not safwa #مزيد ×`), × taking it
+// off. The word opens a list under it: the day's decks, each with how many it
+// has today, and under a deck whose cards are tagged a `▸` that drops its tags
+// down, each with its count in that deck. A row pressed (or ⏎ on the lit one)
+// goes round: only → not → off; a tag there is that deck's cards with it. A
+// field on top narrows the list as typed, a deck by its name, a tag by its own
+// (its deck opened to show it). ↓ ↑ move, → opens a deck and ← closes it,
+// Escape or a press elsewhere closes the list. The focus stays in the field,
+// so no key reaches the queue behind it.
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { fold } from '../format/index.js';
-import { nextSieve, sieveOn, sieveState, type Sieve } from './items.js';
+import { entryParts, nextSieve, sieveOn, sieveState, type Sieve, type SieveDeck } from './items.js';
+import { Glyph } from './icons.js';
 
 interface Props {
   sieve: Sieve;
-  /** What the day can be sieved by, with its counts (`sieveChips`), an entry on that the day no longer has at 0. */
-  chips: [string, number][];
-  name: (entry: string) => string;
+  /** What the day can be sieved by (`sieveTree`), with the entries on that it no longer has. */
+  tree: SieveDeck[];
+  /** A deck's (or folder's) name, by its path. */
+  title: (where: string) => string;
   set: (s: Sieve) => void;
   /** A phone: the field is not focused on opening, so the keyboard does not cover the list. */
   touch: boolean;
 }
 
 const MARK = { only: '✓', not: '−', off: '' } as const;
-
-/** An entry's name in a left-to-right line: a tag's `#` kept on the left of a right-to-left word, the word isolated. */
-function Label({ entry, name }: { entry: string; name: (e: string) => string }) {
-  return entry.startsWith('#') ? <>#<bdi>{entry.slice(1)}</bdi></> : <bdi>{name(entry)}</bdi>;
-}
 const SAYS = { only: 'only this · press to leave it out', not: 'left out · press to let it back', off: 'keep only this' } as const;
 
-export function QueueSieve({ sieve, chips, name, set, touch }: Props) {
+/**
+ * An entry's name in a left-to-right line, each word isolated so a right-to-left one keeps its place, a tag's `#` on
+ * its left: `safwa`, `#نصر`, `safwa #نصر`; under its deck (`bare`), a tag alone.
+ */
+function Label({ entry, title, bare = false }: { entry: string; title: (w: string) => string; bare?: boolean }) {
+  const { where, tag } = entryParts(entry);
+  return (
+    <>
+      {where !== undefined && !(bare && tag !== undefined) && <bdi>{title(where)}</bdi>}
+      {where !== undefined && tag !== undefined && !bare && ' '}
+      {tag !== undefined && <>#<bdi>{tag}</bdi></>}
+    </>
+  );
+}
+
+interface Row { entry: string; n: number; deck: string; tags: number; nested: boolean }
+
+export function QueueSieve({ sieve, tree, title, set, touch }: Props) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const [lit, setLit] = useState(0);
+  // the decks dropped down; a deck with a tag on starts open, so what is on is in view
+  const [down, setDown] = useState<Set<string>>(new Set());
   const box = useRef<HTMLSpanElement>(null);
   const field = useRef<HTMLInputElement>(null);
 
-  // the list: what the field's words are in (folded, as the deck's search folds), documents first, then tags
-  const list = useMemo(() => {
+  // the rows: each deck, and under it its tags when it is dropped down; typed, a deck by its name (its tags as ever)
+  // and a tag by its own (its deck shown, dropped down to it)
+  const rows = useMemo(() => {
     const words = fold(q.trim()).split(/\s+/).filter(Boolean);
-    return chips.filter(([e]) => { const hay = fold(`${name(e)} ${e}`); return words.every((w) => hay.includes(w)); });
-  }, [chips, q, name]);
-  const docs = list.filter(([e]) => !e.startsWith('#'));
-  const tags = list.filter(([e]) => e.startsWith('#'));
-  const rows = [...docs, ...tags];
+    const has = (text: string) => { const hay = fold(text); return words.every((w) => hay.includes(w)); };
+    const out: Row[] = [];
+    for (const d of tree) {
+      const deckHit = !words.length || has(`${title(entryParts(d.entry).where ?? '')} ${d.entry}`);
+      const tagHits = words.length ? d.tags.filter(([e]) => has(`#${entryParts(e).tag ?? ''}`)) : [];
+      if (!deckHit && !tagHits.length) continue;
+      out.push({ entry: d.entry, n: d.n, deck: d.entry, tags: d.tags.length, nested: false });
+      const shown = down.has(d.entry) ? d.tags : tagHits;
+      for (const [e, n] of shown) out.push({ entry: e, n, deck: d.entry, tags: 0, nested: true });
+    }
+    return out;
+  }, [tree, q, title, down]);
 
   useEffect(() => { setLit((l) => Math.min(l, Math.max(0, rows.length - 1))); }, [rows.length]);
   // a press anywhere else closes it
@@ -54,30 +80,39 @@ export function QueueSieve({ sieve, chips, name, set, touch }: Props) {
     document.addEventListener('pointerdown', away, true);
     return () => document.removeEventListener('pointerdown', away, true);
   }, [open]);
-  useEffect(() => { if (open && !touch) field.current?.focus(); if (!open) setQ(''); }, [open, touch]);
+  useEffect(() => {
+    if (open && !touch) field.current?.focus();
+    if (!open) { setQ(''); return; }
+    // opened: the decks with a tag of theirs on are dropped down
+    const on = [...sieve.only, ...sieve.not];
+    setDown(new Set(tree.filter((d) => d.tags.some(([e]) => on.includes(e))).map((d) => d.entry)));
+  }, [open, touch]);
 
   const press = (e: string) => set(nextSieve(sieve, e));
+  const drop = (deck: string, to?: boolean) => setDown((was) => {
+    const next = new Set(was);
+    if (to ?? !was.has(deck)) next.add(deck); else next.delete(deck);
+    return next;
+  });
   const keys = (ev: KeyboardEvent<HTMLInputElement>) => {
     // the list's keys are its own: none reaches the queue (⏎ there would enter it)
-    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); setOpen(false); }
-    else if (ev.key === 'ArrowDown') { ev.preventDefault(); ev.stopPropagation(); setLit((l) => Math.min(rows.length - 1, l + 1)); }
-    else if (ev.key === 'ArrowUp') { ev.preventDefault(); ev.stopPropagation(); setLit((l) => Math.max(0, l - 1)); }
-    else if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); const r = rows[lit]; if (r) press(r[0]); }
+    const r = rows[lit];
+    const own = () => { ev.preventDefault(); ev.stopPropagation(); };
+    if (ev.key === 'Escape') { own(); setOpen(false); }
+    else if (ev.key === 'ArrowDown') { own(); setLit((l) => Math.min(rows.length - 1, l + 1)); }
+    else if (ev.key === 'ArrowUp') { own(); setLit((l) => Math.max(0, l - 1)); }
+    else if (ev.key === 'Enter') { own(); if (r) press(r.entry); }
+    // → drops a deck's tags down, ← takes them up (from a tag, its deck's, the light going back to the deck); in the
+    // field's text, only with nothing typed
+    else if (ev.key === 'ArrowRight' && !q && r && !r.nested && r.tags) { own(); drop(r.deck, true); }
+    else if (ev.key === 'ArrowLeft' && !q && r && (r.nested || down.has(r.deck))) {
+      own();
+      drop(r.deck, false);
+      setLit(rows.findIndex((x) => x.entry === r.deck && !x.nested));
+    }
   };
 
   const on = [...sieve.only, ...sieve.not];
-  const row = ([e, n]: [string, number], i: number) => {
-    const st = sieveState(sieve, e);
-    return (
-      <button
-        key={e} type="button" tabIndex={-1} className="sv-row" data-sieve={e} data-on={st} data-lit={i === lit ? '1' : '0'} title={SAYS[st]}
-        onMouseDown={(ev) => ev.preventDefault()} onMouseEnter={() => setLit(i)} onClick={() => press(e)}
-      >
-        <span className="sv-mark">{MARK[st]}</span><span className="sv-name"><Label entry={e} name={name} /></span><span className="sv-n">{n}</span>
-      </button>
-    );
-  };
-
   return (
     <span className="sieve" ref={box}>
       <button type="button" className="sieve-word" data-act="sieve" data-on={sieveOn(sieve) ? '1' : '0'} aria-expanded={open} title="only some decks or tags, or all but some" onClick={() => setOpen(!open)}>filter</button>
@@ -85,20 +120,36 @@ export function QueueSieve({ sieve, chips, name, set, touch }: Props) {
         const st = sieveState(sieve, e);
         return (
           <span key={e} className="sieve-on" data-sieve={e} data-on={st}>
-            <span className="sieve-label">{st === 'not' && <span className="sv-not">not </span>}<Label entry={e} name={name} /></span>
-            <button type="button" className="sieve-off" aria-label={`take ${name(e)} off`} title="take it off" onClick={() => set({ only: sieve.only.filter((x) => x !== e), not: sieve.not.filter((x) => x !== e) })}>×</button>
+            <span className="sieve-label">{st === 'not' && <span className="sv-not">not </span>}<Label entry={e} title={title} /></span>
+            <button type="button" className="sieve-off" aria-label="take it off" title="take it off" onClick={() => set({ only: sieve.only.filter((x) => x !== e), not: sieve.not.filter((x) => x !== e) })}>×</button>
           </span>
         );
       })}
       {open && (
         <div className="sieve-pop" role="dialog" aria-label="filter the day">
           <input ref={field} className="sv-field" value={q} placeholder="deck or #tag" spellCheck={false} autoCapitalize="off" autoCorrect="off" onChange={(ev) => { setQ(ev.target.value); setLit(0); }} onKeyDown={keys} />
-          <div className="sv-list">
-            {docs.length > 0 && <div className="sv-head">decks</div>}
-            {docs.map((c, i) => row(c, i))}
-            {tags.length > 0 && <div className="sv-head">tags</div>}
-            {tags.map((c, i) => row(c, docs.length + i))}
-            {rows.length === 0 && <div className="sv-none">{chips.length ? 'nothing by that name today' : 'nothing due today'}</div>}
+          <div className="sv-list" role="listbox">
+            {rows.map((r, i) => {
+              const st = sieveState(sieve, r.entry);
+              const isDown = !r.nested && (down.has(r.deck) || (!!q && rows[i + 1]?.nested === true));
+              return (
+                <div
+                  key={`${r.nested ? 't' : 'd'}:${r.entry}`} role="option" aria-selected={st !== 'off'} className="sv-row" data-sieve={r.entry} data-on={st} data-lit={i === lit ? '1' : '0'} data-nested={r.nested ? '1' : '0'} title={SAYS[st]}
+                  onMouseDown={(ev) => ev.preventDefault()} onMouseEnter={() => setLit(i)} onClick={() => press(r.entry)}
+                >
+                  {!r.nested && (
+                    <span
+                      className="sv-drop" data-act="sieve-drop" data-down={isDown ? '1' : '0'} data-none={r.tags ? '0' : '1'} aria-label={r.tags ? (isDown ? 'hide its tags' : 'its tags') : undefined}
+                      onClick={(ev) => { ev.stopPropagation(); if (r.tags) drop(r.deck); }}
+                    >{r.tags > 0 && <Glyph g={isDown ? '▾' : '▸'} />}</span>
+                  )}
+                  <span className="sv-mark">{MARK[st]}</span>
+                  <span className="sv-name"><Label entry={r.entry} title={title} bare={r.nested} /></span>
+                  <span className="sv-n">{r.n}</span>
+                </div>
+              );
+            })}
+            {rows.length === 0 && <div className="sv-none">{tree.length ? 'nothing by that name today' : 'nothing due today'}</div>}
           </div>
           <div className="sv-foot">
             <span className="sv-hint">press: only · again: all but · again: off</span>

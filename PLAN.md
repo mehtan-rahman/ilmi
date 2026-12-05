@@ -10220,4 +10220,11 @@ typed (folded), decks then tags with their counts, ✓ and − for where each st
 field (the focus stays there, so no key reaches the queue), Escape or a press elsewhere closing, `clear` at its foot. A
 tag's `#` is drawn outside the isolated word so it sits on the left of an Arabic one. No word when there is nothing to
 choose between (one deck, no tags) and none on. Seen in headless Chromium at 760 and 390 wide over the app's CSS.
+Then (the user: "could we have tags drop down from decks?"): the list is the decks alone, a deck whose cards are tagged
+with the tree's chevron dropping its tags down under it, each counted within the deck, and a tag pressed there is an
+entry of its own, `path #tag` (`tagEntry`; `entryParts` reads it, the last ` #` being where the tag starts since a tag
+holds no `#`): that deck's cards with it. The tags' own section is gone; a bare `#tag` still matches anywhere, so a
+sieve kept from before still works, and is listed as a row of its own. Typed, a tag is found by its name with its
+deck shown over it; → and ← drop a deck down and lift it; a deck with a tag of its own on opens dropped down.
+`sieveTree` (was `sieveChips`) builds the list, entries on that the day lacks placed under their deck or after.
 

@@ -2,11 +2,11 @@
 // The day sieved by deck and tag (items.ts's `Sieve`): two decks and a
 // source, some cards tagged. The model (an entry matched, only and not,
 // round by a press, as stored, the entries with their counts) and the
-// queue's one word, `filter`: the list it opens (decks, then tags, narrowed as
-// typed, the keys its own), a row pressed going round only → not → off, what
-// is on shown after the word with × to take it off, ⏎ walking the day as
-// sieved, an entry the day no longer has still listed, closed by Escape or a
-// press elsewhere.
+// queue's one word, `filter`: the list it opens (the decks, each dropping its
+// own tags down, narrowed as typed, the keys its own), a row pressed going
+// round only → not → off, what is on shown after the word with × to take it
+// off, ⏎ walking the day as sieved, an entry the day no longer has still
+// listed, closed by Escape or a press elsewhere.
 
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -14,7 +14,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { parse } from '../../format/index.js';
 import { docItems, isDue, type QueueItem } from '../../schedule/index.js';
 import { setClockDay, appNow } from '../clock.js';
-import { NO_SIEVE, cleanSieve, matchesEntry, nextSieve, sieveChips, sieved, walkOf, type Sieve } from '../items.js';
+import { NO_SIEVE, cleanSieve, matchesEntry, nextSieve, entryParts, sieveTree, sieved, tagEntry, walkOf, type Sieve } from '../items.js';
 import { emptyPanes, openTab } from '../panes.js';
 import { useApp, type DocInfo } from '../store.js';
 
@@ -82,8 +82,10 @@ async function mount() {
 afterEach(() => { if (root) { act(() => root!.unmount()); host.remove(); root = null; } });
 const word = () => host.querySelector<HTMLButtonElement>('.sieve-word');
 const openList = () => act(async () => { word()!.click(); });
-const listed = () => Array.from(host.querySelectorAll<HTMLElement>('.sieve-pop .sv-row')).map((b) => b.textContent);
-const heads = () => Array.from(host.querySelectorAll<HTMLElement>('.sieve-pop .sv-head')).map((b) => b.textContent);
+/** A row as read: its mark, its name and its count (the chevron aside). */
+const said = (b: HTMLElement) => ['.sv-mark', '.sv-name', '.sv-n'].map((c) => b.querySelector(c)?.textContent ?? '').join('');
+const listed = () => Array.from(host.querySelectorAll<HTMLElement>('.sieve-pop .sv-row')).map(said);
+const drop = (e: string) => act(async () => { row(e).querySelector<HTMLElement>('.sv-drop')!.click(); });
 const row = (e: string) => host.querySelector<HTMLButtonElement>(`.sieve-pop .sv-row[data-sieve="${e}"]`)!;
 const onChips = () => Array.from(host.querySelectorAll<HTMLElement>('.sieve-on')).map((c) => `${c.dataset.on}:${c.querySelector('.sieve-label')!.textContent}`);
 const rows = () => Array.from(host.querySelectorAll<HTMLElement>('.qlist li:not(.fold)'));
@@ -112,6 +114,18 @@ describe('the sieve, as a model', () => {
     expect(queue.filter((i) => i.kind !== 'card').some((i) => matchesEntry(i, '#نصر'))).toBe(false);
   });
 
+  it('a tag within a deck: that deck\'s cards with it; the last ` #` is where the tag starts', () => {
+    expect(entryParts('#نصر')).toEqual({ tag: 'نصر' });
+    expect(entryParts('arabic/safwa.md')).toEqual({ where: 'arabic/safwa.md' });
+    expect(entryParts('a b/c #d.md #نصر')).toEqual({ where: 'a b/c #d.md', tag: 'نصر' });
+    expect(tagEntry('arabic/safwa.md', 'نصر')).toBe('arabic/safwa.md #نصر');
+    const write = queue.find((i) => i.kind === 'card' && i.text.includes('كَتَبَ'))!;
+    expect(matchesEntry(write, 'arabic/safwa.md #نصر')).toBe(true);
+    expect(matchesEntry(write, 'arabic/ #نصر')).toBe(true);
+    expect(matchesEntry(write, 'bio.md #نصر')).toBe(false);
+    expect(matchesEntry(write, 'arabic/safwa.md #Blood')).toBe(false);
+  });
+
   it('only keeps what matches one, not drops what matches one; a press goes off → only → not → off', () => {
     const paths = (s: Sieve) => sieved(queue, s).map((i) => i.path);
     expect(sieved(queue, NO_SIEVE)).toBe(queue);
@@ -131,11 +145,16 @@ describe('the sieve, as a model', () => {
     expect(cleanSieve(undefined)).toEqual(NO_SIEVE);
   });
 
-  it('the chips: the documents, most items first, then the tags, most used first, each with its count', () => {
-    expect(sieveChips(queue)).toEqual([
-      ['arabic/safwa.md', 3], ['bio.md', 3], ['notes.md', 1],
-      ['#صحيح', 2], ['#مجرد', 2], ['#نصر', 2], ['#Blood', 1], ['#أجوف', 1], ['#إفعال', 1], ['#مزيد', 1],
+  it('the tree: the decks, most items first, each with its cards\' tags within it, most used first, with counts', () => {
+    expect(sieveTree(queue)).toEqual([
+      { entry: 'arabic/safwa.md', n: 3, tags: [['arabic/safwa.md #صحيح', 2], ['arabic/safwa.md #مجرد', 2], ['arabic/safwa.md #نصر', 2], ['arabic/safwa.md #أجوف', 1], ['arabic/safwa.md #إفعال', 1], ['arabic/safwa.md #مزيد', 1]] },
+      { entry: 'bio.md', n: 3, tags: [['bio.md #Blood', 1]] },
+      { entry: 'notes.md', n: 1, tags: [] },
     ]);
+    // an entry on the day no longer has: under its deck when that is listed, else a row of its own
+    const t = sieveTree(queue, { only: ['bio.md #gone'], not: ['#old', 'old.md'] });
+    expect(t.find((d) => d.entry === 'bio.md')!.tags).toEqual([['bio.md #Blood', 1], ['bio.md #gone', 0]]);
+    expect(t.slice(3)).toEqual([{ entry: '#old', n: 0, tags: [] }, { entry: 'old.md', n: 0, tags: [] }]);
   });
 
   it('⏎ walks the day as sieved', () => {
@@ -157,46 +176,68 @@ describe('the sieve in the queue', () => {
     expect(rows()).toHaveLength(7);
   });
 
-  it('the list: decks, then tags, each with its count today; a row pressed goes round, the list staying open', async () => {
+  it('the list: the decks with their counts; ▸ drops a deck\'s tags down under it, without pressing the deck', async () => {
     await mount();
     await openList();
-    expect(heads()).toEqual(['decks', 'tags']);
-    expect(listed()).toEqual(['safwa3', 'biology3', 'reading1', '#صحيح2', '#مجرد2', '#نصر2', '#Blood1', '#أجوف1', '#إفعال1', '#مزيد1']);
-    await press('#نصر');
-    expect(useApp.getState().queueSieve).toEqual({ only: ['#نصر'], not: [] });
-    expect(row('#نصر').dataset.on).toBe('only');
-    expect(row('#نصر').querySelector('.sv-mark')!.textContent).toBe('✓');
+    expect(listed()).toEqual(['safwa3', 'biology3', 'reading1']);
+    await drop('arabic/safwa.md');
+    expect(useApp.getState().queueSieve).toEqual(NO_SIEVE);
+    expect(listed()).toEqual(['safwa3', '#صحيح2', '#مجرد2', '#نصر2', '#أجوف1', '#إفعال1', '#مزيد1', 'biology3', 'reading1']);
+    expect(row('arabic/safwa.md #نصر').dataset.nested).toBe('1');
+    await drop('arabic/safwa.md');
+    expect(listed()).toEqual(['safwa3', 'biology3', 'reading1']);
+  });
+
+  it('a tag pressed under its deck: that deck\'s cards with it; again, all but those; again, off', async () => {
+    await mount();
+    await openList();
+    await drop('arabic/safwa.md');
+    await press('arabic/safwa.md #نصر');
+    expect(useApp.getState().queueSieve).toEqual({ only: ['arabic/safwa.md #نصر'], not: [] });
+    expect(row('arabic/safwa.md #نصر').querySelector('.sv-mark')!.textContent).toBe('✓');
     expect(rows()).toHaveLength(2);
-    expect(onChips()).toEqual(['only:#نصر']);
+    expect(onChips()).toEqual(['only:safwa #نصر']);
     expect(word()!.dataset.on).toBe('1');
     // the counts stay the day's, so another can be weighed
-    expect(row('bio.md').textContent).toBe('biology3');
-    await press('#نصر');
-    expect(row('#نصر').dataset.on).toBe('not');
-    expect(row('#نصر').querySelector('.sv-mark')!.textContent).toBe('−');
+    expect(said(row('bio.md'))).toBe('biology3');
+    await press('arabic/safwa.md #نصر');
+    expect(row('arabic/safwa.md #نصر').querySelector('.sv-mark')!.textContent).toBe('−');
     expect(rows()).toHaveLength(5);
-    expect(onChips()).toEqual(['not:not #نصر']);
-    await press('#نصر');
-    expect(row('#نصر').dataset.on).toBe('off');
+    expect(onChips()).toEqual(['not:not safwa #نصر']);
+    await press('arabic/safwa.md #نصر');
     expect(rows()).toHaveLength(7);
     expect(onChips()).toEqual([]);
-    // the legend is the count's, as it was
     expect(legend()).toBe('7 due, in priority order');
   });
 
-  it('typed: narrowed, marks folded; ↓ ⏎ goes round the lit row; Escape closes, and no key reaches the queue', async () => {
+  it('opened again, a deck with a tag of its own on is dropped down, so what is on is in view', async () => {
+    await mount();
+    await act(async () => { useApp.setState({ queueSieve: { only: [], not: ['arabic/safwa.md #مزيد'] } }); });
+    await openList();
+    expect(listed()).toContain('−#مزيد1');
+    expect(row('arabic/safwa.md').querySelector('.sv-drop')!.getAttribute('data-down')).toBe('1');
+  });
+
+  it('typed: a deck by its name, a tag by its own with its deck shown over it; → ← drop and lift; ⏎ presses; Escape closes', async () => {
     await mount();
     await openList();
     await type('مزيد');
-    expect(listed()).toEqual(['#مزيد1']);
+    expect(listed()).toEqual(['safwa3', '#مزيد1']);
     await type('BLOOD');
-    expect(listed()).toEqual(['#Blood1']);
-    await type('');
+    expect(listed()).toEqual(['biology3', '#Blood1']);
     await keyIn('ArrowDown');
     await keyIn('Enter');
-    expect(useApp.getState().queueSieve).toEqual({ only: ['bio.md'], not: [] });
+    expect(useApp.getState().queueSieve).toEqual({ only: ['bio.md #Blood'], not: [] });
     // ⏎ in the list never entered the queue
     expect(useApp.getState().session).toBeNull();
+    await type('');
+    // the lit row is the first: → drops safwa down, ← lifts it
+    await keyIn('ArrowUp'); await keyIn('ArrowUp');
+    await keyIn('ArrowRight');
+    expect(listed()).toHaveLength(3 + 6);
+    await keyIn('ArrowDown');
+    await keyIn('ArrowLeft');
+    expect(listed()).toEqual(['safwa3', 'biology3', 'reading1']);
     await type('nothing like it');
     expect(host.querySelector('.sv-none')?.textContent).toBe('nothing by that name today');
     await keyIn('Escape');
@@ -207,9 +248,10 @@ describe('the sieve in the queue', () => {
     await mount();
     await openList();
     await press('arabic/safwa.md');
-    await press('#مزيد'); await press('#مزيد');
-    expect(useApp.getState().queueSieve).toEqual({ only: ['arabic/safwa.md'], not: ['#مزيد'] });
-    expect(onChips()).toEqual(['only:safwa', 'not:not #مزيد']);
+    await drop('arabic/safwa.md');
+    await press('arabic/safwa.md #مزيد'); await press('arabic/safwa.md #مزيد');
+    expect(useApp.getState().queueSieve).toEqual({ only: ['arabic/safwa.md'], not: ['arabic/safwa.md #مزيد'] });
+    expect(onChips()).toEqual(['only:safwa', 'not:not safwa #مزيد']);
     expect(rows()).toHaveLength(2);
     // a press elsewhere closes the list
     await act(async () => { document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); });
@@ -218,7 +260,7 @@ describe('the sieve in the queue', () => {
     const walked = useApp.getState().session?.items ?? [];
     expect(walked).toHaveLength(2);
     expect(walked.every((i) => i.path === 'arabic/safwa.md' && !matchesEntry(i, '#مزيد'))).toBe(true);
-    await act(async () => { host.querySelector<HTMLButtonElement>('.sieve-on[data-sieve="#مزيد"] .sieve-off')!.click(); });
+    await act(async () => { host.querySelector<HTMLButtonElement>('.sieve-on[data-sieve="arabic/safwa.md #مزيد"] .sieve-off')!.click(); });
     expect(useApp.getState().queueSieve).toEqual({ only: ['arabic/safwa.md'], not: [] });
     await openList();
     await act(async () => { host.querySelector<HTMLButtonElement>('.sv-clear')!.click(); });
@@ -231,7 +273,7 @@ describe('the sieve in the queue', () => {
     await act(async () => { useApp.setState({ queueSieve: { only: [], not: ['#gone'] } }); });
     expect(onChips()).toEqual(['not:not #gone']);
     await openList();
-    expect(row('#gone').textContent).toBe('−#gone0');
+    expect(said(row('#gone'))).toBe('−#gone0');
   });
 
   it('with nothing to choose between (one deck, no tags) there is no word', async () => {

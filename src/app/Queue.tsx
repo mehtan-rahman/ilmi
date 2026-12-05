@@ -12,7 +12,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { PRI_DEFAULT, cardFields } from '../format/index.js';
 import { counts, dayOf, examKey, inScope, overflow, type ExamAt, type QueueItem } from '../schedule/index.js';
-import { FOCUSES, FOCUS_EMPTY, QUEUE_EMPTY, sieveChips, sieveOn, sieved, focusOf, inFocus, nextFocus, nextLook, nextUp, dayLabel, dueWhen, examName, examWhen, forExam, glyphOf, intervalLabel, isFresh, kindTag, markOf, paceWords, snippetOf, standing, dueTone } from './items.js';
+import { FOCUSES, FOCUS_EMPTY, QUEUE_EMPTY, sieveTree, sieveOn, sieved, focusOf, inFocus, nextFocus, nextLook, nextUp, dayLabel, dueWhen, examName, examWhen, forExam, glyphOf, intervalLabel, isFresh, kindTag, markOf, paceWords, snippetOf, standing, dueTone } from './items.js';
 import { docTitle, pathParts, plainMath } from './chromeText.js';
 import { MathText } from './MathText.js';
 import type { DocInfo } from './store.js';
@@ -200,17 +200,14 @@ export function Queue({ scope, active }: Props) {
   const tally = { all: toward.length, recall: 0, read: 0, write: 0 };
   for (const i of toward) tally[focusOf(i)]++;
   const items = focus === 'all' ? toward : toward.filter((i) => inFocus(i, focus));
-  // what the day can be sieved by: its documents and its cards' tags, each with how many of the focus it has, the sieve
-  // aside; an entry on that the day no longer has is listed too, at 0, so nothing sieves out of sight. `filter` only
-  // when there is a choice: two or more, or one on
-  const chips = useMemo(() => {
+  // what the day can be sieved by: its documents, each with its cards' tags, with how many of the focus each has, the
+  // sieve aside; an entry on that the day no longer has is listed too, at 0, so nothing sieves out of sight. `filter`
+  // only when there is a choice: two decks or more, a deck's tags, or one on
+  const tree = useMemo(() => {
     if (scope !== 'today') return [];
-    const day = whole.filter((i) => inScope(i, 'today', now) && inFocus(i, focus));
-    const list = sieveChips(day);
-    for (const e of [...sieve.only, ...sieve.not]) if (!list.some(([k]) => k === e)) list.push([e, 0]);
-    return list;
+    return sieveTree(whole.filter((i) => inScope(i, 'today', now) && inFocus(i, focus)), sieve);
   }, [whole, sieve, focus, scope, Math.floor(now.getTime() / 60_000)]);
-  const chipName = (e: string) => (e.startsWith('#') || e.endsWith('/') ? e : docTitle(e, docs));
+  const deckTitle = useMemo(() => (where: string) => (where.endsWith('/') ? where : docTitle(where, docs)), [docs]);
   // the fold: where the day's budget ends; under it, the backlog (due before today) can be postponed. The budget is the whole day's: narrowed, the list has no fold
   // (unless the tweak keeps a focus to the budget: then the fold is where the day's falls among the focus's rows)
   const dayFold = scope === 'today' && filter === null && budget > 0 && toward.length > budget;
@@ -377,7 +374,7 @@ export function Queue({ scope, active }: Props) {
                 </button>
               ))}
             </div>
-            {(chips.length > 1 || sieving) && <QueueSieve sieve={sieve} chips={chips} name={chipName} touch={phone} set={(x) => { setCursor(0); setSieve(x); }} />}
+            {(tree.length > 1 || tree.some((d) => d.tags.length > 0) || sieving) && <QueueSieve sieve={sieve} tree={tree} title={deckTitle} touch={phone} set={(x) => { setCursor(0); setSieve(x); }} />}
           </div>
         )}
         {scope === 'today' && items.length > 0 && (

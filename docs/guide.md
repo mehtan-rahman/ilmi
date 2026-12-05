@@ -802,18 +802,20 @@ narrowed list then folds where the day's does, and ⏎ walks only what is
 above the fold of that kind.
 
 At the end of the focus's line, `filter` narrows the day by deck and tag.
-It opens a list: the decks with something due today, then the tags of the
-cards due, each with how many, and a field on top to find one by name
-(`deck or #tag`; ↓ ↑ and ⏎ work in it). A row pressed keeps only that (✓);
-pressed again it leaves that out (−); a third press lets it back. Several
-on keep what matches any of them, less what any left-out one matches, so
-`safwa` on and `#مزيد` left out is that deck's cards that are not مزيد. A
-tag on keeps cards only, since reading and drafts have no tags. What is on
-shows after the word as small chips (`safwa ×`, `not #مزيد ×`), × taking one
-off; `clear` in the list lets everything back. The filtered day is the day:
-the budget folds it, and ⏎, a row pressed, the phone's button and the
-remote all walk only that. Like the focus, the filter is this device's,
-kept per collection and never synced.
+It opens a list of the decks with something due today, each with how
+many. A deck whose cards are tagged has a ▸ that drops its tags down under
+it, each with its count in that deck. A row pressed keeps only that (✓);
+pressed again it leaves that out (−); a third press lets it back. A tag
+pressed under its deck is that deck's cards with the tag. Several on keep
+what matches any of them, less what any left-out one matches, so `safwa` on
+and its `#مزيد` left out is that deck's cards that are not مزيد. A field on
+top finds a deck by its name or a tag by its own, opening its deck to show
+it (`deck or #tag`; ↓ ↑ and ⏎ work in it, → opens a deck and ← closes it).
+What is on shows after the word as small chips (`safwa ×`,
+`not safwa #مزيد ×`), × taking one off; `clear` in the list lets everything
+back. The filtered day is the day: the budget folds it, and ⏎, a row
+pressed, the phone's button and the remote all walk only that. Like the
+focus, the filter is this device's, kept per collection and never synced.
 
 ### The scheduler
 

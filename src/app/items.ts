@@ -372,22 +372,34 @@ export function walkOf(items: QueueItem[], now: Date, budget: number, only: stri
 /**
  * The day sieved by deck and tag, on this device: `only` keeps what matches
  * one of its entries (none, everything), `not` drops what matches one. An
- * entry is a document's path, a folder's (ending `/`, all under it), or a
- * card's tag as `#tag`, folded as the deck's search folds (case, marks). What
- * is not a card has no tags, so `only #tag` is cards alone. The queue, ⏎, a
- * row pressed, the phone's button and the remote walk the day as sieved.
+ * entry is a document's path, a folder's (ending `/`, all under it), a card's
+ * tag as `#tag` (anywhere), or a tag within a document, `path #tag` (a tag
+ * holds no `#`, so the last ` #` is where it starts); a tag is folded as the
+ * deck's search folds (case, marks). What is not a card has no tags, so an
+ * entry with a tag is cards alone. The queue, ⏎, a row pressed, the phone's
+ * button and the remote walk the day as sieved.
  */
 export interface Sieve { only: string[]; not: string[] }
 export const NO_SIEVE: Sieve = { only: [], not: [] };
 export const sieveOn = (s: Sieve): boolean => s.only.length + s.not.length > 0;
 
+/** An entry read: where (a document, a folder ending `/`), a tag, or both. */
+export function entryParts(entry: string): { where?: string; tag?: string } {
+  if (entry.startsWith('#')) return { tag: entry.slice(1) };
+  const at = entry.lastIndexOf(' #');
+  return at > 0 ? { where: entry.slice(0, at), tag: entry.slice(at + 2) } : { where: entry };
+}
+
+/** The entry for a tag within a document. */
+export const tagEntry = (where: string, tag: string): string => `${where} #${tag}`;
+
 /** Whether an item matches one entry of a sieve. */
 export function matchesEntry(item: QueueItem, entry: string): boolean {
-  if (entry.startsWith('#')) {
-    const t = foldText(entry.slice(1));
-    return item.kind === 'card' && !!item.tags?.some((x) => foldText(x) === t);
-  }
-  return entry.endsWith('/') ? item.path.startsWith(entry) : item.path === entry;
+  const { where, tag } = entryParts(entry);
+  if (where !== undefined && !(where.endsWith('/') ? item.path.startsWith(where) : item.path === where)) return false;
+  if (tag === undefined) return true;
+  const t = foldText(tag);
+  return item.kind === 'card' && !!item.tags?.some((x) => foldText(x) === t);
 }
 
 /** The items the sieve lets through, in their order. */
@@ -420,24 +432,39 @@ export function cleanSieve(x: unknown): Sieve {
   return { only, not: list(o.not).filter((e) => !only.includes(e)) };
 }
 
+/** A deck the day can be sieved by: its entry (its path), how many items it has today, and its cards' tags within it (`path #tag`), each with its count. */
+export interface SieveDeck { entry: string; n: number; tags: [string, number][] }
+
 /**
- * What the day can be sieved by, with how many items of it each has: its
- * documents (most items first), then its cards' tags as `#tag` (folded alike,
- * the first spelling met; most used first).
+ * What the day can be sieved by: its documents, most items first, each with
+ * the tags of its cards due (folded alike, the first spelling met; most used
+ * first). Then every entry on that the day no longer has, at 0, so nothing
+ * sieves out of sight: a tag within a document listed has it under it, any
+ * other is a row of its own.
  */
-export function sieveChips(items: readonly QueueItem[]): [string, number][] {
-  const docs = new Map<string, number>();
-  const tags = new Map<string, [string, number]>();
+export function sieveTree(items: readonly QueueItem[], s: Sieve = NO_SIEVE): SieveDeck[] {
+  const decks = new Map<string, { n: number; tags: Map<string, [string, number]> }>();
   for (const i of items) {
-    docs.set(i.path, (docs.get(i.path) ?? 0) + 1);
+    let d = decks.get(i.path);
+    if (!d) decks.set(i.path, (d = { n: 0, tags: new Map() }));
+    d.n++;
     if (i.kind === 'card') for (const t of i.tags ?? []) {
       const k = foldText(t);
-      const e = tags.get(k);
-      if (e) e[1]++; else tags.set(k, [`#${t}`, 1]);
+      const e = d.tags.get(k);
+      if (e) e[1]++; else d.tags.set(k, [tagEntry(i.path, t), 1]);
     }
   }
   const by = (a: [string, number], b: [string, number]) => b[1] - a[1] || a[0].localeCompare(b[0]);
-  return [...[...docs].sort(by), ...[...tags.values()].sort(by)];
+  const out: SieveDeck[] = [...decks].map(([entry, d]) => ({ entry, n: d.n, tags: [...d.tags.values()].sort(by) }));
+  out.sort((a, b) => b.n - a.n || a.entry.localeCompare(b.entry));
+  const listed = (e: string) => out.some((d) => d.entry === e || d.tags.some(([t]) => t === e));
+  for (const e of [...s.only, ...s.not]) {
+    if (listed(e)) continue;
+    const { where, tag } = entryParts(e);
+    const deck = tag !== undefined && where !== undefined ? out.find((d) => d.entry === where) : undefined;
+    if (deck) deck.tags.push([e, 0]); else out.push({ entry: e, n: 0, tags: [] });
+  }
+  return out;
 }
 
 /** A budget as stored: a whole number of elements, 0 for none. */

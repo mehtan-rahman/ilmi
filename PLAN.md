@@ -10227,4 +10227,9 @@ holds no `#`): that deck's cards with it. The tags' own section is gone; a bare 
 sieve kept from before still works, and is listed as a row of its own. Typed, a tag is found by its name with its
 deck shown over it; → and ← drop a deck down and lift it; a deck with a tag of its own on opens dropped down.
 `sieveTree` (was `sieveChips`) builds the list, entries on that the day lacks placed under their deck or after.
+Then (the user, of the list's foot `press: only · again: all but · again: off`: "this screams AI"): no round of three
+states to explain. A row pressed keeps only it or no longer (`toggleEntry(…, 'only')`); a quiet `−` at the row's end,
+shown under the pointer, on a row left out (lit) and always under a finger, leaves it out or lets it back (⇧⏎ from the
+field). `nextSieve` gave way to `withEntry` and `toggleEntry`; the foot holds `clear` alone, and only when something
+is on.
 

@@ -414,15 +414,17 @@ export const sameSieve = (a: Sieve, b: Sieve): boolean => a.only.join('\n') === 
 /** Where an entry stands in a sieve. */
 export const sieveState = (s: Sieve, entry: string): 'only' | 'not' | 'off' => (s.only.includes(entry) ? 'only' : s.not.includes(entry) ? 'not' : 'off');
 
-/** An entry pressed: off → only → not → off. */
-export function nextSieve(s: Sieve, entry: string): Sieve {
-  const st = sieveState(s, entry);
+/** An entry set to `to`: kept only, left out, or neither; it is in one list at most. */
+export function withEntry(s: Sieve, entry: string, to: 'only' | 'not' | 'off'): Sieve {
   const only = s.only.filter((e) => e !== entry);
   const not = s.not.filter((e) => e !== entry);
-  if (st === 'off') only.push(entry);
-  else if (st === 'only') not.push(entry);
+  if (to === 'only') only.push(entry);
+  else if (to === 'not') not.push(entry);
   return { only, not };
 }
+
+/** `only` (a row pressed) or `not` (its −) pressed: on if it was not that, off if it was. */
+export const toggleEntry = (s: Sieve, entry: string, which: 'only' | 'not'): Sieve => withEntry(s, entry, sieveState(s, entry) === which ? 'off' : which);
 
 /** A sieve as stored (`.ilmi/state.json`): lists of strings, each once; anything else is none. */
 export function cleanSieve(x: unknown): Sieve {

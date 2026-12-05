@@ -344,8 +344,14 @@ html[data-mobile="1"] .queue .sieve-pop .sv-drop[data-none="0"]::after { content
 .queue .sieve-pop .sv-row[data-on="only"] .sv-name { color: var(--fg-1); }
 .queue .sieve-pop .sv-name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .queue .sieve-pop .sv-n { color: var(--fg-4); font-variant-numeric: tabular-nums; }
+/* leave it out: a quiet − at the row's end, there on the row under the pointer (or the keys), on one left out, and always under a finger */
+.queue .sieve-pop .sv-out { flex: none; width: 18px; text-align: center; color: var(--fg-4); visibility: hidden; border-radius: var(--radius); }
+.queue .sieve-pop .sv-row[data-lit="1"] .sv-out, .queue .sieve-pop .sv-row[data-on="not"] .sv-out { visibility: visible; }
+.queue .sieve-pop .sv-out:hover { color: var(--fg-1); background: var(--line-1); }
+.queue .sieve-pop .sv-row[data-on="not"] .sv-out { color: var(--fg-1); }
+html[data-mobile="1"] .queue .sieve-pop .sv-out { visibility: visible; width: 32px; }
 .queue .sieve-pop .sv-none { padding: 8px 6px; color: var(--fg-4); }
-.queue .sieve-pop .sv-foot { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--line-1); font-size: var(--t-xs); color: var(--fg-4); }
+.queue .sieve-pop .sv-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--line-1); font-size: var(--t-xs); color: var(--fg-4); }
 .queue .sieve-pop .sv-clear { color: var(--fg-2); }
 html[data-mobile="1"] .queue .sieve-pop .sv-row { line-height: 44px; font-size: 15px; }
 html[data-mobile="1"] .queue .sieve-pop .sv-field { font-size: 16px; padding: 10px 12px; }

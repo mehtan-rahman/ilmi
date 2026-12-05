@@ -10200,3 +10200,16 @@ other bulk actions are. Narrowed by the search or a chip, `study` and `practice`
 too). Anki's note tags come across (`a::b` written `a/b`); a card whose bare line holds only tags is not counted as
 scheduled. **Checks:** `tags.test.ts` (format, carried, rows, search, chips, counts, the bulk action, a blank's line,
 Anki), `deck-browser.test.ts`, `anki.test.ts`.
+
+### [x] 94. The queue sieved by deck and tag
+Asked by the user: "In the queue i think we should be able to filter by tags/decks as well, like excluding certain ones
+or only doing certain ones". Notes: one sieve beside the focus (`items.ts`'s `Sieve`, `{only, not}`: a document's path,
+a folder's ending `/`, or `#tag` folded as the deck's search folds), this device's, in `.ilmi/state.json` (`sieve`) as
+the focus is. A card's items carry its bare line's tags (`CardItem.tags`), the reverse and each blank too. It is applied
+at the day's source, not threaded as another argument: the queue's today list (its budget and fold with it),
+`sessionQueue` and the steps ahead, the phone's button and the remote all walk `sieved(queue, sieve)`; other scopes are
+lists, whole. The row under the focus: a chip per document then per tag with its count (of the focus, the sieve aside),
+a press round off → only → not → off, ten shown and `+ n more` (the deck browser's `shownTags`), an entry on that the
+day no longer has shown at 0 so nothing sieves out of sight, `clear`; the legend says what is on. **Checks:**
+`queue-sieve.test.ts` (an entry matched, only and not, the press round, as stored, the chips and counts, the row, ⏎,
+an absent entry, `+ n more`).

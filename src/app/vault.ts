@@ -17,7 +17,7 @@ import { laySlot, slotInUse, startPlugins, stopPlugins } from '../plugins/index.
 import { cleanClipDir } from './clip.js';
 import { collectionFs, importCollection } from './collections.js';
 import { cleanViews, type DeckView } from './deck.js';
-import { cleanBudget, cleanFocus, sessionItems, walkOf, type Focus } from './items.js';
+import { cleanBudget, cleanFocus, cleanSieve, sameSieve, sessionItems, sieved, walkOf, type Focus, type Sieve } from './items.js';
 import { INTAKE, SESSION, cardsId, cardsPath, notesPath, queueId, queueScope } from './names.js';
 import { bookShown, inspectorShown } from './layout.js';
 import { activeTab, closedBy, dropTabs, emptyPanes, openTab, restorePanes, retarget, savedPanes, tabNode, type OpenOpts, type Panes, openBeside } from './panes.js';
@@ -849,7 +849,7 @@ async function openVaultNow(path: string): Promise<Vault> {
   useApp.setState({
     open, sidebar, inspector, panes, docs: {}, queue: [], budget: cleanBudget(state.budget), clipDir: cleanClipDir(state.clippings), log: [], session: null, sessionEl: null, selectedCard: null, cardAt: {}, reveal: null,
     started: true, sideSheet: false, namingVault: false, gone: s0.gone.filter((p) => p !== path), notice: null, fileOver: null, intakeFiles: [], order: vault.order, railFolded, railWidth: clampRail(state.railWidth ?? RAIL_DEFAULT), deckViews: cleanViews(state.decks), lastDeck: typeof state.lastDeck === 'string' ? state.lastDeck : null, quickCard: null,
-    folds: cleanFolds(state.folds), reviews, readings, lensViews: {}, examFilter: null, queueFocus: cleanFocus(state.focus), bookZooms: cleanZooms(state.zooms), closedTabs: [],
+    folds: cleanFolds(state.folds), reviews, readings, lensViews: {}, examFilter: null, queueFocus: cleanFocus(state.focus), queueSieve: cleanSieve(state.sieve), bookZooms: cleanZooms(state.zooms), closedTabs: [],
     notSame: await vault.loadNotSame().catch(() => []),
   });
   s0.setRecents(addRecent(s0.recents, path, new Date()));
@@ -1248,7 +1248,7 @@ export function openIntake(dir = '', opts: OpenOpts = {}): void {
 /** What a session walks: the day's work, or with the queue narrowed to an exam (`only`, its `examKey`) or to a focus what is due of that, as the queue shows it. */
 function sessionQueue(only: string | null, focus: Focus): QueueItem[] {
   const s = useApp.getState();
-  return walkOf(s.queue, appNow(), s.budget, only, focus, s.focusBudget);
+  return walkOf(sieved(s.queue, s.queueSieve), appNow(), s.budget, only, focus, s.focusBudget);
 }
 
 /**
@@ -1266,7 +1266,7 @@ export function openSession(item: QueueItem, opts: OpenOpts = {}, only: string |
   // such a card still to come, and another begun, does not end with it minutes from due
   const now = appNow();
   const ahead = !walk.some((i) => sameItem(i, item)) || (focus !== 'all' && focus !== 'recall') ? []
-    : stepsAhead(s.queue, now).filter((i) => only === null || (!!i.exam && examKey(i.exam) === only));
+    : stepsAhead(sieved(s.queue, s.queueSieve), now).filter((i) => only === null || (!!i.exam && examKey(i.exam) === only));
   const items = [...sessionItems(walk, item), ...ahead];
   useApp.setState({ session: { seq: (s.session?.seq ?? 0) + 1, items } });
   openNode(SESSION, opts);
@@ -1301,6 +1301,13 @@ export function setFocus(focus: Focus): void {
   if (useApp.getState().queueFocus === focus) return;
   useApp.setState({ queueFocus: focus });
   queueSave({ focus });
+}
+
+/** Sieve the day's queue by deck and tag (`items.ts`), or no longer: remembered here, on this device, for this collection. */
+export function setSieve(sieve: Sieve): void {
+  if (sameSieve(useApp.getState().queueSieve, sieve)) return;
+  useApp.setState({ queueSieve: sieve });
+  queueSave({ sieve });
 }
 
 /**

@@ -15,7 +15,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { create } from 'zustand';
 import { remotePage, type RemoteButton, type RemoteView } from '../remote/controller.js';
 import { appNow } from './clock.js';
-import { walkOf } from './items.js';
+import { sieved, walkOf } from './items.js';
 import { failed } from './land.js';
 import { useApp } from './store.js';
 import { startSession } from './vault.js';
@@ -55,7 +55,7 @@ export function readView(doc: Document = document): { view: Omit<RemoteView, 'v'
   // a deck's card view (`CardPane.tsx`) is a recall-wrap too, with a count, but it is browsing, not a session
   const root = Array.from(doc.querySelectorAll<HTMLElement>('.recall-wrap:not(.card-view), .doc-session')).find(visible);
   if (!root) {
-    const walk = walkOf(s.queue, appNow(), s.budget, null, s.queueFocus, s.focusBudget).length;
+    const walk = walkOf(sieved(s.queue, s.queueSieve), appNow(), s.budget, null, s.queueFocus, s.focusBudget).length;
     const view = { title: s.vault ? '' : 'no collection open', count: '', kind: 'none', note: walk ? '' : s.vault ? 'nothing to do today' : '', main, nav };
     if (walk && s.vault) {
       const btn = doc.createElement('button');

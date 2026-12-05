@@ -113,7 +113,8 @@ export function shortTitle(title: string): string {
   return m ? m[1]!.trim() : title;
 }
 
-const docTitle = (path: string, docs: Record<string, DocInfo>): string => docs[path]?.title ?? slugName(nameOf(path));
+/** A document's title, else its file name as a title. */
+export const docTitle = (path: string, docs: Record<string, DocInfo>): string => docs[path]?.title ?? slugName(nameOf(path));
 
 /** What the row's path holds: its parent (a document, else a folder), the document, and a card's section. */
 export interface PathParts {

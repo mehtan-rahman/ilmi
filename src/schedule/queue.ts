@@ -66,6 +66,8 @@ export interface CardItem extends ItemBase {
   groups: number;
   /** On a both-ways card: the direction this item asks. */
   dir?: Dir;
+  /** The card's tags (its bare line's `tag`), on each of its items: a reverse or a blank asks the same card. */
+  tags?: string[];
   /**
    * Another line of its card (the other direction, another blank) has been learnt or tested: the card has been
    * met, and this item is not shown to learn; it is asked (`owesLearning`).
@@ -256,6 +258,7 @@ function cardItems(path: string, block: number, card: Card, trail: readonly stri
     if (sched) item.sched = sched;
     if (group) item.group = group;
     if (dir) item.dir = dir;
+    if (card.sched?.tags?.length) item.tags = card.sched.tags;
     if (metElsewhere(card, sched)) item.met = true;
     // a link joins bare lines: the item that asks this card's bare line carries it
     const bare = dir === 'f' || (!dir && (!group || (groups.length === 1 && !('n' in group && card.blanks?.[group.n]))));

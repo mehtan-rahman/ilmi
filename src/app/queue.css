@@ -308,3 +308,37 @@
 .queue .focus-row button[data-none="1"]:not([data-on="1"]) { color: var(--fg-5); }
 .queue .focus-row button[data-none="1"] .focus-n { color: var(--fg-5); }
 [data-theme="eink"] .queue .focus-row button[data-on="1"] { border-bottom-color: var(--fg); }
+
+/* the sieve: the day by deck and tag, a press round only → all but → all; in the focus's words, quieter */
+.queue .sieve-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--s-3);
+  margin-top: 6px;
+  font-family: var(--sans);
+  font-size: var(--t-xs);
+}
+.queue .sieve-row button {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-bottom: 1.5px solid transparent;
+  border-radius: 0;
+  padding: 0 0 2px;
+  font: inherit;
+  color: var(--fg-3);
+  cursor: default;
+  display: inline-block;
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.queue .sieve-row button:hover { color: var(--fg-2); }
+.queue .sieve-row button[data-on="only"] { color: var(--fg-1); border-bottom-color: var(--accent); }
+.queue .sieve-row button[data-on="not"] { color: var(--fg-3); text-decoration: line-through; text-decoration-color: var(--fg-3); }
+.queue .sieve-row button[data-on="not"]::before { content: "− "; text-decoration: none; display: inline-block; white-space: pre; }
+.queue .sieve-row button[data-none="1"][data-on="off"] { color: var(--fg-5); }
+.queue .sieve-row .focus-n { margin-left: 4px; color: var(--fg-4); font-variant-numeric: tabular-nums; }
+.queue .sieve-row .sieve-more, .queue .sieve-row .sieve-clear { color: var(--fg-4); }
+[data-theme="eink"] .queue .sieve-row button[data-on="only"] { border-bottom-color: var(--fg); }

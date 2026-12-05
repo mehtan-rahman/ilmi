@@ -2,7 +2,7 @@
 // the day, what a grade would schedule, and the order a session walks.
 // Pure; the model is src/schedule, the views are Queue.tsx and Session.tsx.
 
-import type { CardForm, CardSchedule, Exam } from '../format/index.js';
+import { fold as foldText, type CardForm, type CardSchedule, type Exam } from '../format/index.js';
 import { capForExam, examKey, dayOf, dayStart, daysFrom, fold, isDue, passesLeft, preview, sameItem, whenToDate, type CardItem, type Grade, type QueueItem } from '../schedule/index.js';
 import { nameOf } from '../vault/index.js';
 import type { QueueScope } from './names.js';
@@ -365,6 +365,84 @@ export function walkOf(items: QueueItem[], now: Date, budget: number, only: stri
   if (only === null && focus === 'all') return dueToday(items, now, budget);
   if (only === null && keep) return dueToday(items, now, budget).filter((i) => inFocus(i, focus));
   return dueNow(items, now).filter((i) => (only === null || (!!i.exam && examKey(i.exam) === only)) && inFocus(i, focus));
+}
+
+// ── the sieve ────────────────────────────────────────────────────
+
+/**
+ * The day sieved by deck and tag, on this device: `only` keeps what matches
+ * one of its entries (none, everything), `not` drops what matches one. An
+ * entry is a document's path, a folder's (ending `/`, all under it), or a
+ * card's tag as `#tag`, folded as the deck's search folds (case, marks). What
+ * is not a card has no tags, so `only #tag` is cards alone. The queue, ⏎, a
+ * row pressed, the phone's button and the remote walk the day as sieved.
+ */
+export interface Sieve { only: string[]; not: string[] }
+export const NO_SIEVE: Sieve = { only: [], not: [] };
+export const sieveOn = (s: Sieve): boolean => s.only.length + s.not.length > 0;
+
+/** Whether an item matches one entry of a sieve. */
+export function matchesEntry(item: QueueItem, entry: string): boolean {
+  if (entry.startsWith('#')) {
+    const t = foldText(entry.slice(1));
+    return item.kind === 'card' && !!item.tags?.some((x) => foldText(x) === t);
+  }
+  return entry.endsWith('/') ? item.path.startsWith(entry) : item.path === entry;
+}
+
+/** The items the sieve lets through, in their order. */
+export function sieved<T extends QueueItem>(items: T[], s: Sieve): T[] {
+  if (!sieveOn(s)) return items;
+  return items.filter((i) => (!s.only.length || s.only.some((e) => matchesEntry(i, e))) && !s.not.some((e) => matchesEntry(i, e)));
+}
+
+/** Two sieves alike, entry for entry. */
+export const sameSieve = (a: Sieve, b: Sieve): boolean => a.only.join('\n') === b.only.join('\n') && a.not.join('\n') === b.not.join('\n');
+
+/** Where an entry stands in a sieve. */
+export const sieveState = (s: Sieve, entry: string): 'only' | 'not' | 'off' => (s.only.includes(entry) ? 'only' : s.not.includes(entry) ? 'not' : 'off');
+
+/** An entry pressed: off → only → not → off. */
+export function nextSieve(s: Sieve, entry: string): Sieve {
+  const st = sieveState(s, entry);
+  const only = s.only.filter((e) => e !== entry);
+  const not = s.not.filter((e) => e !== entry);
+  if (st === 'off') only.push(entry);
+  else if (st === 'only') not.push(entry);
+  return { only, not };
+}
+
+/** A sieve as stored (`.ilmi/state.json`): lists of strings, each once; anything else is none. */
+export function cleanSieve(x: unknown): Sieve {
+  const list = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((e): e is string => typeof e === 'string' && e.length > 1))] : []);
+  const o = (x && typeof x === 'object' ? x : {}) as { only?: unknown; not?: unknown };
+  const only = list(o.only);
+  return { only, not: list(o.not).filter((e) => !only.includes(e)) };
+}
+
+/**
+ * What the day can be sieved by, with how many items of it each has: its
+ * documents (most items first), then its cards' tags as `#tag` (folded alike,
+ * the first spelling met; most used first).
+ */
+export function sieveChips(items: readonly QueueItem[]): [string, number][] {
+  const docs = new Map<string, number>();
+  const tags = new Map<string, [string, number]>();
+  for (const i of items) {
+    docs.set(i.path, (docs.get(i.path) ?? 0) + 1);
+    if (i.kind === 'card') for (const t of i.tags ?? []) {
+      const k = foldText(t);
+      const e = tags.get(k);
+      if (e) e[1]++; else tags.set(k, [`#${t}`, 1]);
+    }
+  }
+  const by = (a: [string, number], b: [string, number]) => b[1] - a[1] || a[0].localeCompare(b[0]);
+  return [...[...docs].sort(by), ...[...tags.values()].sort(by)];
+}
+
+/** A sieve in words, each entry by `name`: `only #a, b · not #c`. */
+export function sieveWords(s: Sieve, name: (entry: string) => string): string {
+  return [s.only.length ? `only ${s.only.map(name).join(', ')}` : '', s.not.length ? `not ${s.not.map(name).join(', ')}` : ''].filter(Boolean).join(' · ');
 }
 
 /** A budget as stored: a whole number of elements, 0 for none. */

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { NodeType, PaperKind, WrittenMeta, ReadSchedule, Reading, Review, SectionSchedule, WriteSchedule } from '../format/index.js';
 import type { QueueItem } from '../schedule/index.js';
-import type { Focus } from './items.js';
+import { NO_SIEVE, type Focus, type Sieve } from './items.js';
 import type { Order, TreeNode } from '../vault/index.js';
 import type { DeckView } from './deck.js';
 import { emptyPanes, type Panes } from './panes.js';
@@ -415,6 +415,8 @@ export interface AppState {
   examFilter: string | null;
   /** The day's queue narrowed to one thing to do (`items.ts`'s `Focus`): this device's, kept in `.ilmi/state.json`. */
   queueFocus: Focus;
+  /** The day's queue sieved by deck and tag (`items.ts`'s `Sieve`): this device's, kept in `.ilmi/state.json`. */
+  queueSieve: Sieve;
   /** Each book's zoom, by its id, where it is not fit (1): this device's, kept with the collection's view state. */
   bookZooms: Record<string, number>;
   /** Sync by git (`sync.ts`): where the open vault stands with its remote. */
@@ -529,6 +531,7 @@ export const useApp = create<AppState>((set, get) => ({
   numbersLayer: 'cards',
   examFilter: null,
   queueFocus: 'all',
+  queueSieve: NO_SIEVE,
   bookZooms: {},
   notSame: [],
   lensViews: {},

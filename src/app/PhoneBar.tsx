@@ -4,7 +4,7 @@
 // one is on); anywhere else it comes back to it.
 
 import { appNow } from './clock.js';
-import { dueToday, walkOf } from './items.js';
+import { dueToday, sieved, walkOf } from './items.js';
 import { queueId } from './names.js';
 import { activeTab } from './panes.js';
 import { openQuickCard } from './quick.js';
@@ -21,8 +21,8 @@ export function PhoneBar({ under = false }: { under?: boolean }) {
   const focus = useApp((s) => s.queueFocus);
   // where sync stands is in the sheet (a phone has no strip): what wants looking at there is marked on the button to it
   const alert = useApp((s) => s.sync.on && (s.sync.conflicts.length > 0 || !!s.sync.gone));
-  // what entering would walk: the day, or the one thing to do it is narrowed to
-  const walk = useApp((s) => walkOf(s.queue, appNow(), s.budget, null, s.queueFocus, s.focusBudget).length);
+  // what entering would walk: the day, or the one thing to do it is narrowed to, as sieved
+  const walk = useApp((s) => walkOf(sieved(s.queue, s.queueSieve), appNow(), s.budget, null, s.queueFocus, s.focusBudget).length);
   const home = tab === TODAY && !sheet;
   const go = home && walk > 0;
   const day = () => {

@@ -2,11 +2,12 @@
 // the day, what a grade would schedule, and the order a session walks.
 // Pure; the model is src/schedule, the views are Queue.tsx and Session.tsx.
 
-import { fold as foldText, type CardForm, type CardSchedule, type Exam } from '../format/index.js';
+import type { CardForm, CardSchedule, Exam } from '../format/index.js';
 import { capForExam, examKey, dayOf, dayStart, daysFrom, fold, isDue, passesLeft, preview, sameItem, whenToDate, type CardItem, type Grade, type QueueItem } from '../schedule/index.js';
 import { nameOf } from '../vault/index.js';
 import type { QueueScope } from './names.js';
 import type { DocInfo, El } from './store.js';
+import { flatTags, tagTree, tagWithin } from './tagTree.js';
 
 export const EL_GLYPH: Record<El, string> = { read: '“', write: '✎', card: '◆', section: '§' };
 export const EL_WORD: Record<El, string> = { read: 'reading', write: 'writing', card: 'card', section: 'section' };
@@ -374,8 +375,9 @@ export function walkOf(items: QueueItem[], now: Date, budget: number, only: stri
  * one of its entries (none, everything), `not` drops what matches one. An
  * entry is a document's path, a folder's (ending `/`, all under it), a card's
  * tag as `#tag` (anywhere), or a tag within a document, `path #tag` (a tag
- * holds no `#`, so the last ` #` is where it starts); a tag is folded as the
- * deck's search folds (case, marks). What is not a card has no tags, so an
+ * holds no `#`, so the last ` #` is where it starts); a tag takes its subtags
+ * with it (`v1`, a card's `v1/u3`), folded as the deck's search folds (case,
+ * marks). What is not a card has no tags, so an
  * entry with a tag is cards alone. The queue, ⏎, a row pressed, the phone's
  * button and the remote walk the day as sieved.
  */
@@ -398,8 +400,7 @@ export function matchesEntry(item: QueueItem, entry: string): boolean {
   const { where, tag } = entryParts(entry);
   if (where !== undefined && !(where.endsWith('/') ? item.path.startsWith(where) : item.path === where)) return false;
   if (tag === undefined) return true;
-  const t = foldText(tag);
-  return item.kind === 'card' && !!item.tags?.some((x) => foldText(x) === t);
+  return item.kind === 'card' && !!item.tags?.some((x) => tagWithin(x, tag));
 }
 
 /** The items the sieve lets through, in their order. */
@@ -434,37 +435,31 @@ export function cleanSieve(x: unknown): Sieve {
   return { only, not: list(o.not).filter((e) => !only.includes(e)) };
 }
 
-/** A deck the day can be sieved by: its entry (its path), how many items it has today, and its cards' tags within it (`path #tag`), each with its count. */
+/** A deck the day can be sieved by: its entry (its path), how many items it has today, and its cards' tags within it (`path #tag`), each with its count, a parent before its subtags. */
 export interface SieveDeck { entry: string; n: number; tags: [string, number][] }
 
 /**
  * What the day can be sieved by: its documents, most items first, each with
- * the tags of its cards due (folded alike, the first spelling met; most used
- * first). Then every entry on that the day no longer has, at 0, so nothing
+ * the tags of its cards due (`tagTree`, by name). Then every entry on that the day no longer has, at 0, so nothing
  * sieves out of sight: a tag within a document listed has it under it, any
  * other is a row of its own.
  */
 export function sieveTree(items: readonly QueueItem[], s: Sieve = NO_SIEVE): SieveDeck[] {
-  const decks = new Map<string, { n: number; tags: Map<string, [string, number]> }>();
+  const decks = new Map<string, { n: number; cards: (readonly string[])[] }>();
   for (const i of items) {
     let d = decks.get(i.path);
-    if (!d) decks.set(i.path, (d = { n: 0, tags: new Map() }));
+    if (!d) decks.set(i.path, (d = { n: 0, cards: [] }));
     d.n++;
-    if (i.kind === 'card') for (const t of i.tags ?? []) {
-      const k = foldText(t);
-      const e = d.tags.get(k);
-      if (e) e[1]++; else d.tags.set(k, [tagEntry(i.path, t), 1]);
-    }
+    if (i.kind === 'card' && i.tags) d.cards.push(i.tags);
   }
-  const by = (a: [string, number], b: [string, number]) => b[1] - a[1] || a[0].localeCompare(b[0]);
-  const out: SieveDeck[] = [...decks].map(([entry, d]) => ({ entry, n: d.n, tags: [...d.tags.values()].sort(by) }));
+  const on = [...s.only, ...s.not].map((entry) => ({ entry, ...entryParts(entry) }));
+  const out: SieveDeck[] = [...decks].map(([entry, d]) => ({
+    entry, n: d.n,
+    tags: flatTags(tagTree(d.cards, 'name', on.filter((e) => e.where === entry && e.tag !== undefined).map((e) => e.tag!))).map((t) => [tagEntry(entry, t.tag), t.n]),
+  }));
   out.sort((a, b) => b.n - a.n || a.entry.localeCompare(b.entry));
-  const listed = (e: string) => out.some((d) => d.entry === e || d.tags.some(([t]) => t === e));
-  for (const e of [...s.only, ...s.not]) {
-    if (listed(e)) continue;
-    const { where, tag } = entryParts(e);
-    const deck = tag !== undefined && where !== undefined ? out.find((d) => d.entry === where) : undefined;
-    if (deck) deck.tags.push([e, 0]); else out.push({ entry: e, n: 0, tags: [] });
+  for (const e of on) {
+    if (!decks.has(e.where ?? '')) out.push({ entry: e.entry, n: 0, tags: [] });
   }
   return out;
 }

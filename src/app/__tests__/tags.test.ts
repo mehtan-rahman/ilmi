@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest';
 import { parse, parseTags, serialize, type Card } from '../../format/index.js';
 import { grade } from '../../schedule/index.js';
 import { withState } from '../../schedule/links.js';
-import { DEFAULT_VIEW, bulkLine, changeCard, cleanView, deckRows, filterRows, shownTags, tagCounts } from '../deck.js';
+import { DEFAULT_VIEW, bulkLine, changeCard, cleanView, deckRows, filterRows, shownTags } from '../deck.js';
+import { flatTags, tagTree, tagWithin, toggleTag } from '../tagTree.js';
 
 const NOW = new Date('2026-12-02T12:00:00Z');
 const cardOf = (text: string): Card => parse(text).doc.blocks.find((b): b is Card => b.kind === 'card')!;
@@ -80,8 +81,10 @@ describe('the deck browser', () => {
     expect(ids(filterRows(rows, '', { ...DEFAULT_VIEW, tags: ['daraba', 'nasara'] }))).toEqual(['v1', 'v2', 'v3']);
     expect(ids(filterRows(rows, '', { ...DEFAULT_VIEW, tags: ['Nasara'] }))).toEqual(['v1', 'v2']);
   });
-  it('counts each tag, most used first', () => {
-    expect(tagCounts(rows)).toEqual([['sahih', 3], ['nasara', 2], ['daraba', 1], ['الطبيعة', 1]]);
+  it('counts each tag, by name or the most used first', () => {
+    const list = (sort: 'name' | 'count') => tagTree(rows.map((r) => r.tags), sort).map((t) => [t.tag, t.n]);
+    expect(list('count')).toEqual([['sahih', 3], ['nasara', 2], ['daraba', 1], ['الطبيعة', 1]]);
+    expect(list('name')).toEqual([['daraba', 1], ['nasara', 2], ['sahih', 3], ['الطبيعة', 1]]);
   });
   it('remembers the chips, and forgets what is not one', () => {
     expect(cleanView({ tags: ['a', 3, ''] }).tags).toEqual(['a']);
@@ -121,11 +124,41 @@ describe('an Anki note’s tags', () => {
 });
 
 describe('many tags', () => {
-  const tags: [string, number][] = Array.from({ length: 14 }, (_, i) => [`t${i}`, 20 - i]);
+  // t0 on 14 cards down to t13 on one
+  const tags = tagTree(Array.from({ length: 14 }, (_, i) => Array.from({ length: 14 - i }, (_x, k) => `t${k}`)), 'name');
   it('shows the most used and how many more; open, all; a chip on beyond them stays', () => {
     expect(shownTags(tags, [], false, 10)).toEqual({ list: tags.slice(0, 10), hidden: 4 });
     expect(shownTags(tags, ['T12'], false, 10)).toEqual({ list: [...tags.slice(0, 10), tags[12]!], hidden: 3 });
     expect(shownTags(tags, [], true, 10)).toEqual({ list: tags, hidden: 0 });
     expect(shownTags(tags.slice(0, 4), [], false, 10).hidden).toBe(0);
+  });
+  it('which ones go by use, whatever order they are shown in', () => {
+    const byName = tagTree([['a'], ['b', 'c'], ['b', 'c']], 'name');
+    expect(shownTags(byName, [], false, 2).list.map((t) => t.tag)).toEqual(['b', 'c']);
+    expect(shownTags(byName, ['a/x'], false, 2).list.map((t) => t.tag)).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('subtags', () => {
+  const cards = [['v1', 'v1/u10'], ['v1', 'v1/u2'], ['v1/u2', 'v1/u10'], ['V1/u2/x'], ['v10'], ['صرف/ثلاثي']];
+  it('a tree: a parent counts each card under it once, there even when no card has it alone; numbers in order', () => {
+    expect(flatTags(tagTree(cards, 'name')).map((t) => [t.tag, t.name, t.n])).toEqual([
+      ['v1', 'v1', 4], ['v1/u2', 'u2', 3], ['v1/u2/x', 'x', 1], ['v1/u10', 'u10', 2], ['v10', 'v10', 1], ['صرف', 'صرف', 1], ['صرف/ثلاثي', 'ثلاثي', 1],
+    ]);
+  });
+  it('a tag holds its subtags, not a tag that only starts alike', () => {
+    expect(tagWithin('v1/u2', 'V1')).toBe(true);
+    expect(tagWithin('v1', 'v1/u2')).toBe(false);
+    expect(tagWithin('v10', 'v1')).toBe(false);
+    const rs = deckRows([['d.md', parse('a :: b ^a\n<!-- sr tag=v1/u1 -->\n\nc :: d ^c\n<!-- sr tag=v1/u2 -->\n\ne :: f ^e\n<!-- sr tag=v10 -->\n').doc]], NOW);
+    const ids = (tags: string[]) => filterRows(rs, '', { ...DEFAULT_VIEW, tags }).map((r) => r.id);
+    expect(ids(['v1'])).toEqual(['a', 'c']);
+    expect(ids(['v1/u2'])).toEqual(['c']);
+  });
+  it('a chip turned on takes the place of its parents and its subtags, beside others', () => {
+    expect(toggleTag(['v1', 'x'], 'v1/u2')).toEqual(['x', 'v1/u2']);
+    expect(toggleTag(['v1/u2', 'v1/u3'], 'v1')).toEqual(['v1']);
+    expect(toggleTag(['v1/u2'], 'v1/u3')).toEqual(['v1/u2', 'v1/u3']);
+    expect(toggleTag(['v1/u2', 'x'], 'V1/u2')).toEqual(['x']);
   });
 });

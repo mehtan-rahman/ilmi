@@ -317,7 +317,6 @@
 /* only where a pointer hovers: under a finger, what a hover brings in takes the tap that should have opened the row (iOS sends no click after it) */
 @media (hover: hover) {
   .tree .row:hover .row-acts { display: flex; }
-  .tree .row:hover .due { display: none; }
 }
 .tree .row .ra, .tab-rail .rail-row .ra {
   /* a button, drawn as the bare glyph it was */
@@ -434,9 +433,6 @@
 .tree .row .name {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 .tree .row .meta {
   font-size: var(--t-xs);
@@ -1277,7 +1273,7 @@ html[data-shape="portrait"] .pane + .pane { border-left: 0; border-top: 1px soli
 .tab-rail .rail-row .glyph[data-t="draft"] { color: var(--el-write); }
 .tab-rail .rail-row .glyph[data-t="extract"] { color: var(--el-read); }
 .tab-rail .rail-row .glyph[data-t="folder"] { color: var(--fg-4); }
-.tab-rail .rail-row .name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tab-rail .rail-row .name { flex: 1; min-width: 0; }
 /* a tab's extracts: one quiet line, opening their folder */
 .tab-rail .rail-row.extracts { color: var(--fg-4); font-size: var(--t-xs); }
 /* the active tab's outline: its headings under it, a click scrolls the page */
@@ -1337,11 +1333,45 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
    the row stays left-aligned with its neighbours, and the clip a cut-off
    name needs is given room above and below (padding taken back by the
    margin), so a voweled name's ḥarakāt are never cut. */
-.tree .row .name, .tab-rail .rail-row .name, .folder-view .fv-row .fv-name, .tabbar .tab .title, .palette-row .pt, .palette-row .psub {
+.tree .row.card-row .name, .folder-view .fv-row .fv-name, .tabbar .tab .title, .palette-row .pt, .palette-row .psub {
   text-align: left;
   padding-block: 4px;
   margin-block: -4px;
 }
+/* A name too long for the tree (or a notebook's tabs) goes on to the next line,
+   never cut: the row grows, its mark, its chevron and its count staying by the
+   first line. `--rh` is a row of one line; everything in a row is that tall.
+   What a hover brings in lies over the row's end, so no name wraps again under
+   the pointer. A card's front, a preview and no name, stays on one line. */
+.tree .row { --rh: 28px; --ground: var(--bg); }
+.tree .row.card-row, .tree .row.cards-row { --rh: 24px; }
+.tab-rail .rail-row { --rh: 26px; --ground: var(--bg); }
+html[data-mobile="1"]:not([data-shape="phone"]) :is(.tree .row, .tab-rail .rail-row) { --rh: 40px; }
+html[data-shape="phone"] .tree .row { --rh: var(--finger); }
+:is(.tree .row:not(.card-row), .tab-rail .rail-row) .name { text-align: left; white-space: normal; overflow-wrap: anywhere; text-wrap: pretty; }
+:is(.tree .row:not(.card-row), .tab-rail .rail-row:not(.heading, .extracts)) .name { padding-block: calc((var(--rh) - 1.4em) / 2); }
+:is(.tree .row, .tab-rail .rail-row:not(.heading, .extracts)) :is(.chev, .glyph) { align-self: flex-start; align-items: center; height: var(--rh); }
+.tree .row :is(.due, .away) { align-self: flex-start; line-height: var(--rh); }
+.tree .row .side-add { align-self: flex-start; margin-top: calc((var(--rh) - 20px) / 2); }
+:is(.tree .row, .tab-rail .rail-row) .row-acts { align-self: flex-start; align-items: center; height: var(--rh); }
+@media (hover: hover) {
+  :is(.tree .row, .tab-rail .rail-row)[data-selected="1"]:not(:hover) .row-acts { display: none; }
+  :is(.tree .row, .tab-rail .rail-row) .row-acts {
+    position: absolute;
+    top: 0;
+    right: 4px;
+    margin: 0;
+    padding-left: 14px;
+    background: linear-gradient(var(--line-3), var(--line-3)), var(--ground);
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 14px);
+    mask-image: linear-gradient(to right, transparent, #000 14px);
+  }
+  .tree .row[data-active="1"] .row-acts { background: linear-gradient(var(--line-2), var(--line-2)), var(--ground); }
+  .tab-rail .rail-row[data-active="1"] .row-acts { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--ground); }
+}
+/* a delete that asks says so on a line of its own under the name */
+:is(.tree .row, .tab-rail .rail-row):has(> .asking) { flex-wrap: wrap; }
+:is(.tree .row, .tab-rail .rail-row) > .asking { flex: 1 0 100%; white-space: normal; padding: 0 0 5px 38px; }
 /* a field that may hold both: each line of a textarea reads its own way */
 textarea[dir="auto"] { unicode-bidi: plaintext; }
 .card-span .cs-a[dir="rtl"] { font-style: normal; }

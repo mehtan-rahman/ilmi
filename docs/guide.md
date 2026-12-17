@@ -117,7 +117,8 @@ on a document makes the new item inside it, `move to…` lists documents as
 well as folders, and a document's children open as a folder lens from its
 inspector's `children` line or ⌥-click on its chevron. Deleting a document
 with children asks first. Every delete leaves a notice whose `undo` puts it
-back where it was. The sidebar's edge drags its width.
+back where it was. The sidebar's edge drags its width. A name too
+long for it goes on to the next line, never cut.
 
 ### A document as a notebook
 
@@ -769,11 +770,21 @@ Cards can carry tags. Select cards in a deck and press `tag…`, then type
 the tags, separated by spaces (`nasara sahih`); `-nasara` takes one off. A
 deck's tags are listed as chips under its search, each with how many cards
 carry it: the ten most used, and `+ n more` for the rest (`fewer` folds them
-again; a chip that is on always shows). A chip, or `#nasara` in the search, narrows the list to those
+again; a chip that is on always shows). They stand in order of name (`u2`
+before `u10`); `a–z` at the end of the line turns that to `most used`, and
+back. A `/` makes a subtag: cards tagged `v1/u3` are in `v1` too, whose chip
+counts them and has a ▸ that drops its subtags down on a line under it. A chip, or `#nasara` in the search, narrows the list to those
 cards, and `study` or `practice` then takes the cards in view, so a tag
 is a part of a deck to drill on its own. Tags are written on the card's
 schedule line (`tag=nasara,sahih`), so they sync and survive grading and
 `reset`. Cards imported from Anki keep their notes' tags.
+
+The cards of a deck are sorted by the menu beside the search: `deck order`,
+`a–z` (the front), `created`, `last reviewed`, `due`, `interval`,
+`stability`, `difficulty`, `lapses`, `reviews`, `priority`. The arrow after it turns
+the sort round; a card never reviewed stays at the end of a sort by its
+reviews. No date is kept on a card, so `created` is the file's order, last
+first. The sort, like the chips, is kept for each deck.
 
 A card never tested comes up answered the first time, to learn, with one
 choice, `got it`; its test waits at the session's end. `got it` is
@@ -804,7 +815,8 @@ above the fold of that kind.
 At the end of the focus's line, `filter` narrows the day by deck and tag.
 It opens a list of the decks with something due today, each with how
 many. A deck whose cards are tagged has a ▸ that drops its tags down under
-it, each with its count in that deck. A row pressed keeps only that (✓);
+it, by name, subtags set in under theirs, each with its count in that deck.
+A row pressed keeps only that (✓);
 pressed again it leaves that out (−); a third press lets it back. A tag
 pressed under its deck is that deck's cards with the tag. Several on keep
 what matches any of them, less what any left-out one matches, so `safwa` on

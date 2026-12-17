@@ -148,9 +148,9 @@ describe('the sieve, as a model', () => {
     expect(cleanSieve(undefined)).toEqual(NO_SIEVE);
   });
 
-  it('the tree: the decks, most items first, each with its cards\' tags within it, most used first, with counts', () => {
+  it('the tree: the decks, most items first, each with its cards\' tags within it, by name, with counts', () => {
     expect(sieveTree(queue)).toEqual([
-      { entry: 'arabic/safwa.md', n: 3, tags: [['arabic/safwa.md #صحيح', 2], ['arabic/safwa.md #مجرد', 2], ['arabic/safwa.md #نصر', 2], ['arabic/safwa.md #أجوف', 1], ['arabic/safwa.md #إفعال', 1], ['arabic/safwa.md #مزيد', 1]] },
+      { entry: 'arabic/safwa.md', n: 3, tags: [['arabic/safwa.md #أجوف', 1], ['arabic/safwa.md #إفعال', 1], ['arabic/safwa.md #صحيح', 2], ['arabic/safwa.md #مجرد', 2], ['arabic/safwa.md #مزيد', 1], ['arabic/safwa.md #نصر', 2]] },
       { entry: 'bio.md', n: 3, tags: [['bio.md #Blood', 1]] },
       { entry: 'notes.md', n: 1, tags: [] },
     ]);
@@ -158,6 +158,13 @@ describe('the sieve, as a model', () => {
     const t = sieveTree(queue, { only: ['bio.md #gone'], not: ['#old', 'old.md'] });
     expect(t.find((d) => d.entry === 'bio.md')!.tags).toEqual([['bio.md #Blood', 1], ['bio.md #gone', 0]]);
     expect(t.slice(3)).toEqual([{ entry: '#old', n: 0, tags: [] }, { entry: 'old.md', n: 0, tags: [] }]);
+  });
+
+  it('a subtag: under its parent, which holds it and counts it', () => {
+    const doc = parse('---\ntype: deck\n---\n\na :: b\n<!-- sr tag=v1/u10 -->\n\nc :: d\n<!-- sr tag=v1/u2 -->\n\ne :: f\n').doc;
+    const items = docItems('b.md', doc, appNow());
+    expect(sieveTree(items)).toEqual([{ entry: 'b.md', n: 3, tags: [['b.md #v1', 2], ['b.md #v1/u2', 1], ['b.md #v1/u10', 1]] }]);
+    expect(sieved(items, { only: ['b.md #v1'], not: ['b.md #v1/u2'] }).map((i) => i.kind === 'card' && i.text)).toEqual(['a :: b']);
   });
 
   it('⏎ walks the day as sieved', () => {
@@ -185,7 +192,7 @@ describe('the sieve in the queue', () => {
     expect(listed()).toEqual(['safwa3', 'biology3', 'reading1']);
     await drop('arabic/safwa.md');
     expect(useApp.getState().queueSieve).toEqual(NO_SIEVE);
-    expect(listed()).toEqual(['safwa3', '#صحيح2', '#مجرد2', '#نصر2', '#أجوف1', '#إفعال1', '#مزيد1', 'biology3', 'reading1']);
+    expect(listed()).toEqual(['safwa3', '#أجوف1', '#إفعال1', '#صحيح2', '#مجرد2', '#مزيد1', '#نصر2', 'biology3', 'reading1']);
     expect(row('arabic/safwa.md #نصر').dataset.nested).toBe('1');
     await drop('arabic/safwa.md');
     expect(listed()).toEqual(['safwa3', 'biology3', 'reading1']);

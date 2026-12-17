@@ -316,8 +316,8 @@ html[data-shape="phone"] .side[data-sheet="1"] {
 .side-head .ws { font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html[data-shape="phone"] .side h6 { font-size: var(--t-sm); }
 html[data-shape="phone"] .tree { font-size: 16px; }
-html[data-shape="phone"] .tree .row { min-height: var(--finger); padding-top: 6px; padding-bottom: 6px; }
-html[data-shape="phone"] .tree .row .chev { width: 30px; height: var(--finger); margin: -6px 0; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; --ic: 14px; }
+html[data-shape="phone"] .tree .row { min-height: var(--finger); }
+html[data-shape="phone"] .tree .row .chev { width: 30px; height: var(--finger); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; --ic: 14px; }
 html[data-shape="phone"] .tree .row .glyph { --ic: 17px; width: 18px; }
 html[data-shape="phone"] .tree .row .due { font-size: var(--t-sm); }
 html[data-shape="phone"] .tree .row .away { font-size: var(--t-xs); }

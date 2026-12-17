@@ -8,7 +8,7 @@
 // drawn through a window (windowed.ts): the cursor, a range, a reveal go by a row's place
 // in the list, never by its being in the DOM.
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import { PRI_DEFAULT, PRI_MAX, PRI_MIN, cardFields, meta, parsePri, parseTags, type Card, type CardForm } from '../format/index.js';
 import type { Dir } from '../reader/index.js';
 import { FaceField, pressIntoFace } from './FaceField.js';
@@ -18,7 +18,7 @@ import { revealIndex } from './chrome.js';
 import { asks, facesText, planEdit, switchForm, type Faces } from './cardEdit.js';
 import {
   CARD_FORMS, DEFAULT_VIEW, FORM_CHIPS, NO_SELECTION, SORTS, STATE_CHIPS, clickSelect, countLabel, deckRows, docTargets, docsUnder, filterRows, fold,
-  findCard, followSelection, rowFinder, selectAll, selectedRows, shownTags, sortRows, tagCounts, type BulkAction, type CardRef, type DeckRow, type DeckSort, type DeckView, type Selection, type StateChip,
+  findCard, followSelection, rowFinder, selectAll, selectedRows, shownTags, sortRows, type BulkAction, type CardRef, type DeckRow, type DeckSort, type DeckView, type Selection, type StateChip,
 } from './deck.js';
 import { bulkCards, newCardAt, studyDeck } from './deckOps.js';
 import { FORM_LABEL, dueWhen, fmtDays, pathLabel, dueTone } from './items.js';
@@ -29,6 +29,7 @@ import { useApp } from './store.js';
 import { failed } from './land.js';
 import { docsOf, note, openCard, openCards, setDeckView } from './vault.js';
 import { canLink, cardFaces, type SameCard } from './same.js';
+import { tagTree, tagWithin, toggleTag, type TagNode } from './tagTree.js';
 import { currentPairs, linkCards, mergeCards, notTheSame } from './sameOps.js';
 import './session.css';
 import './deck.css';
@@ -549,6 +550,8 @@ interface DeckMemory {
   draft: Faces | null;
   /** Every tag chip shown, not only the most used. */
   tagsOpen?: boolean;
+  /** The tags whose subtags are shown. */
+  tagsDown?: ReadonlySet<string>;
 }
 const memories = new Map<string, DeckMemory>();
 function memoryOf(root: string | null, home: string): DeckMemory {
@@ -594,6 +597,8 @@ export function DeckBrowser({ home, active }: BrowserProps) {
   const [tagText, setTagText] = useState('');
   // every tag chip, or the most used (`+ n more`); kept for the deck while the app is open
   const [tagsOpen, setTagsOpen] = useState(mem.tagsOpen ?? false);
+  // the tags dropped down to their subtags; a tag with a subtag on starts so
+  const [tagsDown, setTagsDown] = useState<ReadonlySet<string>>(() => mem.tagsDown ?? new Set(view.tags.flatMap((t) => t.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/')))));
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<RowsHandle | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -607,7 +612,7 @@ export function DeckBrowser({ home, active }: BrowserProps) {
   const bodies = useMemo(() => docsOf(paths), [paths, docs]);
   const now = useMemo(() => appNow(), [bodies]);
   const rows = useMemo(() => deckRows(bodies, now), [bodies, now]);
-  const shown = useMemo(() => sortRows(filterRows(rows, q, view), view.sort), [rows, q, view]);
+  const shown = useMemo(() => sortRows(filterRows(rows, q, view), view.sort, view.flip), [rows, q, view]);
   const keys = useMemo(() => shown.map((r) => r.key), [shown]);
   // the rows by key, and each shown row's place: the cursor, a range and a reveal go by these, not by what is drawn
   const index = useMemo(() => { const m = new Map<string, number>(); keys.forEach((k, i) => m.set(k, i)); return m; }, [keys]);
@@ -884,7 +889,35 @@ export function DeckBrowser({ home, active }: BrowserProps) {
   const editingNew = editing;
   const [allSuspended, anySuspended] = useMemo(() => [chosen.length > 0 && chosen.every((r) => r.suspended), chosen.some((r) => r.suspended)], [chosen]);
   const [due, notSuspended] = useMemo(() => [shown.filter((r) => r.isDue).length, shown.filter((r) => !r.suspended).length], [shown]);
-  const tags = useMemo(() => tagCounts(rows), [rows]);
+  const tags = useMemo(() => tagTree(rows.map((r) => r.tags), view.tagSort), [rows, view.tagSort]);
+  const topTags = shownTags(tags, view.tags, tagsOpen);
+  const dropTag = (tag: string) => {
+    const next = new Set(tagsDown);
+    if (!next.delete(tag)) next.add(tag);
+    mem.tagsDown = next;
+    setTagsDown(next);
+  };
+  /** A tag's chip, and beside it, when it has subtags, the ▸ that drops them down. */
+  const tagChip = (t: TagNode) => {
+    const on = view.tags.some((x) => fold(x) === fold(t.tag));
+    const down = tagsDown.has(t.tag);
+    return (
+      <span key={t.tag} className="chip-tag" dir="auto">
+        <button type="button" className="chip" data-on={on ? '1' : '0'} data-within={!on && view.tags.some((x) => tagWithin(x, t.tag)) ? '1' : undefined} data-tag={t.tag} onClick={() => setView({ tags: toggleTag(view.tags, t.tag) })}>{t.tag === t.name ? '#' : ''}{t.name} <span className="chip-n">{t.n}</span></button>
+        {t.kids.length > 0 && <button type="button" className="chip-drop" data-act="tag-drop" data-drop={t.tag} aria-expanded={down} aria-label={down ? 'hide its subtags' : 'its subtags'} title={down ? 'hide its subtags' : 'its subtags'} onClick={() => dropTag(t.tag)}><Glyph g={down ? '▾' : '▸'} /></button>}
+      </span>
+    );
+  };
+  /** Under the chips, a line for each tag dropped down: the tag, then its subtags' own parts. */
+  const subTags = (list: readonly TagNode[]): ReactNode => list.filter((t) => t.kids.length && tagsDown.has(t.tag)).map((t) => (
+    <Fragment key={t.tag}>
+      <div className="db-row db-chips db-sub" data-under={t.tag}>
+        <span className="db-of">#<bdi>{t.tag}</bdi></span>
+        {t.kids.map(tagChip)}
+      </div>
+      {subTags(t.kids)}
+    </Fragment>
+  ));
   const menuRow = menu ? rowOf.get(menu.key) : undefined;
   const targets = bulkMenu === 'move' || menu?.sub ? docTargets(tree, order) : [];
 
@@ -921,9 +954,10 @@ export function DeckBrowser({ home, active }: BrowserProps) {
             onKeyDown={(e) => { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur(); if (e.key === 'Escape' && q) setQ(''); } }}
           />
           <kbd className="kbd">/</kbd>
-          <select className="db-sort" value={view.sort} onChange={(e) => setView({ sort: e.target.value as DeckSort })}>
+          <select className="db-sort" aria-label="sort" title="sort the cards" value={view.sort} onChange={(e) => setView({ sort: e.target.value as DeckSort, flip: false })}>
             {SORTS.map(([s, label]) => <option key={s} value={s}>{label}</option>)}
           </select>
+          <button type="button" className="db-flip" data-act="flip" data-on={view.flip ? '1' : '0'} aria-pressed={view.flip} aria-label="the other way round" title="the other way round" onClick={() => setView({ flip: !view.flip })}><Glyph g={view.flip ? '↑' : '↓'} /></button>
           <span className="db-count">{similar ? 'pairs' : countLabel(shown.length, rows.length)}</span>
         </div>
         <div className="db-row db-chips">
@@ -938,15 +972,21 @@ export function DeckBrowser({ home, active }: BrowserProps) {
           <button type="button" className="chip" data-on={similar ? '1' : '0'} data-chip="similar" title="cards that seem to test the same fact" onClick={() => { setSimilar(!similar); setSelecting(false); setSel(NO_SELECTION); }}>similar</button>
         </div>
         {tags.length > 0 && (
-          <div className="db-row db-chips db-tags" data-open={tagsOpen ? '1' : '0'}>
-            {shownTags(tags, view.tags, tagsOpen).list.map(([t, n]) => (
-              <button key={t} type="button" className="chip" dir="auto" data-on={view.tags.includes(t) ? '1' : '0'} data-tag={t} onClick={() => setView({ tags: toggle(view.tags, t) })}>#{t} <span className="chip-n">{n}</span></button>
-            ))}
-            {(tagsOpen || shownTags(tags, view.tags, false).hidden > 0) && (
-              <button type="button" className="chip chip-more" data-act="tags-more" onClick={() => { mem.tagsOpen = !tagsOpen; setTagsOpen(!tagsOpen); }}>
-                {tagsOpen ? 'fewer' : `+ ${shownTags(tags, view.tags, false).hidden} more`}
-              </button>
-            )}
+          <div className="db-tags" data-open={tagsOpen ? '1' : '0'}>
+            <div className="db-row db-chips">
+              {topTags.list.map(tagChip)}
+              {(tagsOpen || topTags.hidden > 0) && (
+                <button type="button" className="chip chip-more" data-act="tags-more" onClick={() => { mem.tagsOpen = !tagsOpen; setTagsOpen(!tagsOpen); }}>
+                  {tagsOpen ? 'fewer' : `+ ${topTags.hidden} more`}
+                </button>
+              )}
+              {(tags.length > 1 || tags[0]!.kids.length > 1) && (
+                <button type="button" className="chip chip-sort" data-act="tags-sort" title={view.tagSort === 'name' ? 'tags by name; press for the most used first' : 'the most used tags first; press for by name'} onClick={() => setView({ tagSort: view.tagSort === 'name' ? 'count' : 'name' })}>
+                  <Glyph g="↕" /> {view.tagSort === 'name' ? 'a–z' : 'most used'}
+                </button>
+              )}
+            </div>
+            {subTags(topTags.list)}
           </div>
         )}
         {!similar && (chosen.length > 0 || selecting) && (

@@ -1222,6 +1222,7 @@ the card's: on an `sr r` or `sr cN` line they are dropped with a diagnostic,
 and grading, a link's shared state and a reset carry them across. A card
 whose bare line carries only `tag` is a new card, due now. Two tags that
 fold alike (§ the deck search's fold: case and marks) are one tag to the app.
+A card tagged `a/b` is in `a` as well, without being tagged it.
 `sus=1` suspends: on the bare line the whole card, on an `sr cN` line that
 group alone. A suspended card or group keeps every other attribute and is
 left out of the queue, any session, and the queue's counts until the app

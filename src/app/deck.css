@@ -52,8 +52,8 @@
   color: var(--fg-3);
 }
 .deck-bar .db-row { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; padding: 3px 0; }
-.deck-bar .db-row:first-child { border: 1px solid var(--line-1); border-radius: var(--radius); padding: 0 4px 0 var(--s-2); height: 30px; flex-wrap: nowrap; }
-.deck-bar .db-row:first-child:focus-within { border-color: var(--accent); }
+.deck-bar > .db-row:first-child { border: 1px solid var(--line-1); border-radius: var(--radius); padding: 0 4px 0 var(--s-2); height: 30px; flex-wrap: nowrap; }
+.deck-bar > .db-row:first-child:focus-within { border-color: var(--accent); }
 .deck-bar .db-g { color: var(--fg-4); display: flex; --ic: 14px; }
 .deck-bar .db-search {
   flex: 1;
@@ -75,10 +75,14 @@
   color: var(--fg-2);
   font-family: var(--sans);
   font-size: var(--t-xs);
-  padding: 0 var(--s-2);
+  padding: 0 2px 0 var(--s-2);
   height: 18px;
   cursor: default;
 }
+/* the sort the other way round, beside it */
+.deck-bar .db-flip, .deck-bar .chip-drop { position: relative; appearance: none; border: 0; background: transparent; color: var(--fg-3); padding: 0 2px; cursor: default; font: inherit; font-size: var(--t-xs); --ic: 12px; }
+.deck-bar .db-flip:hover, .deck-bar .chip-drop:hover, .deck-bar .db-flip[data-on="1"] { color: var(--fg-1); }
+html[data-mobile="1"] .deck-bar .db-flip::after, html[data-mobile="1"] .deck-bar .chip-drop::after { content: ""; position: absolute; left: 50%; top: 50%; width: 36px; height: 44px; transform: translate(-50%, -50%); }
 .deck-bar .db-count { font-size: var(--t-xs); color: var(--fg-3); font-variant-numeric: tabular-nums; padding-right: 4px; }
 /* a filter: a quiet text toggle; on, the first ink with the accent under it (the lens tabs' language) */
 .deck-bar .chip {
@@ -116,7 +120,14 @@
 .deck-bar .db-actions button:hover { color: var(--fg-1); text-decoration: underline; text-underline-offset: 3px; }
 .deck-bar .db-actions button.asking { color: var(--danger); }
 /* a deck's tags: as many as it has, a few lines at most, the rest a scroll away */
-.deck-bar .db-tags { row-gap: 0; }
+.deck-bar .db-tags .db-row { row-gap: 0; }
+.deck-bar .chip-tag { display: inline-flex; align-items: center; margin-inline-end: var(--s-2); }
+.deck-bar .chip-tag .chip { margin-right: 0; }
+.deck-bar .chip[data-within="1"] { color: var(--fg-1); }
+/* a tag's subtags, on a line of their own under the chips */
+.deck-bar .db-sub { padding-top: 0; }
+.deck-bar .db-of { color: var(--fg-4); font-size: var(--t-xs); }
+.deck-bar .chip.chip-sort { display: inline-flex; align-items: center; gap: 3px; --ic: 12px; margin-inline-start: auto; margin-right: 4px; font-size: var(--t-xs); }
 .deck-bar .chip.chip-more { color: var(--fg-2); }
 .deck-bar .chip .chip-n { color: var(--fg-3); font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
 .deck-bar .db-pri, .deck-bar .db-tag {

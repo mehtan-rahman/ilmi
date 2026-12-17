@@ -6,6 +6,7 @@
 import { PRI_DEFAULT, cardFields, cardForm, faceText, fold, meta, type Card, type CardForm, type CardSchedule, type Doc } from '../format/index.js';
 import { cardGroups, cardId, isSuspended, newId, whenToDate, type GroupKey } from '../schedule/index.js';
 import { childDirOf, directories, ordered, type Order, type TreeNode } from '../vault/index.js';
+import { byName, tagWithin, type TagNode, type TagSort } from './tagTree.js';
 
 // ── the rows ─────────────────────────────────────────────────────
 
@@ -16,10 +17,11 @@ export const STATE_CHIPS: readonly StateChip[] = ['new', 'learning', 'review', '
 export const CARD_FORMS: readonly [CardForm, string][] = [['qa', 'q&a'], ['bidir', 'bidir'], ['cloze', 'cloze']];
 export const FORM_CHIPS: readonly [CardForm, string][] = CARD_FORMS;
 
-export type DeckSort = 'order' | 'due' | 'interval' | 'difficulty' | 'lapses' | 'last' | 'created';
+export type DeckSort = 'order' | 'name' | 'created' | 'last' | 'due' | 'interval' | 'stability' | 'difficulty' | 'lapses' | 'reviews' | 'priority';
 export const SORTS: readonly [DeckSort, string][] = [
-  ['order', 'deck order'], ['due', 'due'], ['interval', 'interval'], ['difficulty', 'difficulty'],
-  ['lapses', 'lapses'], ['last', 'last reviewed'], ['created', 'created'],
+  ['order', 'deck order'], ['name', 'a–z'], ['created', 'created'], ['last', 'last reviewed'], ['due', 'due'],
+  ['interval', 'interval'], ['stability', 'stability'], ['difficulty', 'difficulty'], ['lapses', 'lapses'],
+  ['reviews', 'reviews'], ['priority', 'priority'],
 ];
 
 /** A card where it was seen: the file, the block, and its id and text to find it again if the index has gone stale. */
@@ -151,12 +153,16 @@ export function docTargets(tree: TreeNode[], order: Order): { path: string; dept
 export interface DeckView {
   forms: CardForm[];
   states: StateChip[];
-  /** Tag chips: a row with any of them (folded, so a chip holds however a tag is cased or voweled). */
+  /** Tag chips: a row with any of them, or a subtag of one (folded, so a chip holds however a tag is cased or voweled). */
   tags: string[];
   sort: DeckSort;
+  /** The sort the other way round. */
+  flip: boolean;
+  /** How the tag chips are listed. */
+  tagSort: TagSort;
 }
 
-export const DEFAULT_VIEW: DeckView = { forms: [], states: [], tags: [], sort: 'order' };
+export const DEFAULT_VIEW: DeckView = { forms: [], states: [], tags: [], sort: 'order', flip: false, tagSort: 'name' };
 
 /** A remembered view as read from `.ilmi/state.json`: anything unknown dropped. */
 export function cleanView(raw: unknown): DeckView {
@@ -164,7 +170,7 @@ export function cleanView(raw: unknown): DeckView {
   const list = <T extends string>(v: unknown, ok: readonly T[]): T[] => (Array.isArray(v) ? v.filter((x): x is T => ok.includes(x as T)) : []);
   const sort = SORTS.some(([s]) => s === o.sort) ? (o.sort as DeckSort) : 'order';
   const tags = Array.isArray(o.tags) ? o.tags.filter((t): t is string => typeof t === 'string' && t !== '') : [];
-  return { forms: list(o.forms, FORM_CHIPS.map(([f]) => f)), states: list(o.states, STATE_CHIPS), tags, sort };
+  return { forms: list(o.forms, FORM_CHIPS.map(([f]) => f)), states: list(o.states, STATE_CHIPS), tags, sort, flip: o.flip === true, tagSort: o.tagSort === 'count' ? 'count' : 'name' };
 }
 
 export function cleanViews(raw: unknown): Record<string, DeckView> {
@@ -179,63 +185,63 @@ const stateMatch = (r: DeckRow, s: StateChip): boolean =>
 /** The rows the search and the chips let through: every word of the search in either face or a tag (`#tag`); any chip of a kind. */
 export function filterRows(rows: DeckRow[], q: string, view: DeckView): DeckRow[] {
   const words = fold(q).split(/\s+/).filter(Boolean);
-  const tags = new Set(view.tags.map(fold));
   return rows.filter((r) =>
     words.every((w) => r.hay.includes(w))
     && (!view.forms.length || view.forms.includes(r.form))
     && (!view.states.length || view.states.some((s) => stateMatch(r, s)))
-    && (!tags.size || r.tags.some((t) => tags.has(fold(t)))));
+    && (!view.tags.length || r.tags.some((t) => view.tags.some((on) => tagWithin(t, on)))));
 }
 
 /** How many tag chips a deck shows before `+ n more`. */
 export const TAGS_SHOWN = 10;
 
 /**
- * The tag chips in view: all of them when open; else the first `limit` (most used first) and any chip that is on
- * beyond them, so a chip on never hides. `hidden` is how many `+ n more` would bring.
+ * The top tags' chips in view, in the tree's order: all of them when open;
+ * else the `limit` most used and any that is on, itself or by a subtag, so a
+ * chip on never hides. `hidden` is how many `+ n more` would bring.
  */
-export function shownTags(tags: readonly [string, number][], on: readonly string[], open: boolean, limit = TAGS_SHOWN): { list: [string, number][]; hidden: number } {
+export function shownTags(tags: readonly TagNode[], on: readonly string[], open: boolean, limit = TAGS_SHOWN): { list: TagNode[]; hidden: number } {
   if (open || tags.length <= limit) return { list: [...tags], hidden: 0 };
-  const onSet = new Set(on.map(fold));
-  const list = tags.filter(([t], i) => i < limit || onSet.has(fold(t)));
+  const most = new Set([...tags].sort((a, b) => b.n - a.n).slice(0, limit));
+  const list = tags.filter((t) => most.has(t) || on.some((o) => tagWithin(o, t.tag)));
   return { list, hidden: tags.length - list.length };
 }
 
-/** Every tag over the rows, each once (folded alike, the first spelling met), with how many rows carry it; most used first, then by name. */
-export function tagCounts(rows: readonly DeckRow[]): [string, number][] {
-  const seen = new Map<string, [string, number]>();
-  for (const r of rows) for (const t of r.tags) {
-    const k = fold(t);
-    const e = seen.get(k);
-    if (e) e[1]++; else seen.set(k, [t, 1]);
-  }
-  return [...seen.values()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-}
-
-const never = Number.POSITIVE_INFINITY;
-
 /**
- * Sorted, a copy: deck order; soonest due; shortest interval (new first);
- * hardest first; most lapses first; most recently reviewed first; created,
- * newest first (the format keeps no date on a card, and a new card is
- * written at the end of its file, so this is deck order backwards). Ties
- * keep deck order.
+ * Sorted, a copy. Each sort its usual way round: deck order; a–z by the
+ * front; created, newest first (the format keeps no date on a card, and a new
+ * card is written at the end of its file, so this is deck order backwards);
+ * most recently reviewed first; soonest due; shortest interval (new first);
+ * least stable first; hardest first; most lapses, most reviews first; most
+ * pressing priority first. `flip` turns it round. A card with nothing to sort
+ * by (never reviewed) is last either way; ties keep deck order.
  */
-export function sortRows(rows: DeckRow[], sort: DeckSort): DeckRow[] {
-  const key = (r: DeckRow): number => {
+export function sortRows(rows: DeckRow[], sort: DeckSort, flip = false): DeckRow[] {
+  const key = (r: DeckRow): number | string | null => {
     const s = r.sched;
     switch (sort) {
       case 'order': return r.pos;
+      case 'name': return fold(faceText(r.text)).trim();
+      case 'created': return -r.pos;
+      case 'last': return s?.last ? -whenToDate(s.last).getTime() : null;
       // a both-ways row by the sooner of its two directions
       case 'due': return r.reverse && !r.reverse.suspended ? Math.min(r.dueAt.getTime(), r.reverse.dueAt.getTime()) : r.dueAt.getTime();
       case 'interval': return s?.ivl ?? 0;
-      case 'difficulty': return s?.difficulty !== undefined ? -s.difficulty : never;
+      case 'stability': return s?.stability ?? null;
+      case 'difficulty': return s?.difficulty !== undefined ? -s.difficulty : null;
       case 'lapses': return -(s?.lapses ?? 0);
-      case 'last': return s?.last ? -whenToDate(s.last).getTime() : never;
-      case 'created': return -r.pos;
+      case 'reviews': return -(s?.reps ?? 0);
+      case 'priority': return r.pri;
     }
   };
-  return [...rows].sort((a, b) => key(a) - key(b) || a.pos - b.pos);
+  const way = flip ? -1 : 1;
+  return rows
+    .map((r) => ({ r, k: key(r) }))
+    .sort((a, b) => {
+      if (a.k === null || b.k === null) return (a.k === null ? 1 : 0) - (b.k === null ? 1 : 0) || a.r.pos - b.r.pos;
+      return way * (typeof a.k === 'string' ? byName(a.k, b.k as string) : a.k - (b.k as number)) || a.r.pos - b.r.pos;
+    })
+    .map((x) => x.r);
 }
 
 /** `12 of 340`, or the one number when nothing is held back. */

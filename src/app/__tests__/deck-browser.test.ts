@@ -139,7 +139,7 @@ describe('chips', () => {
     const rows = german();
     expect(countLabel(filterRows(rows, '', view({ states: ['due'] })).length, rows.length)).toBe('6 of 7');
     expect(countLabel(7, 7)).toBe('7');
-    expect(cleanView({ forms: ['qa', 'nope'], states: ['due', 1], sort: 'interval' })).toEqual({ forms: ['qa'], states: ['due'], tags: [], sort: 'interval' });
+    expect(cleanView({ forms: ['qa', 'nope'], states: ['due', 1], sort: 'interval' })).toEqual({ forms: ['qa'], states: ['due'], tags: [], sort: 'interval', flip: false, tagSort: 'name' });
     expect(cleanView('junk')).toEqual(DEFAULT_VIEW);
   });
 });
@@ -156,6 +156,10 @@ describe('sorts', () => {
     expect(by('lapses')).toEqual(['cv-luecke', 'cv-vorsatz', 'cv-wdh', 'cv-gedacht', 'cv-vergessen', 'cv-cloze', 'ein Wort ohn']);
     expect(by('last')).toEqual(['cv-cloze', 'cv-vergessen', 'cv-gedacht', 'cv-luecke', 'cv-vorsatz', 'cv-wdh', 'ein Wort ohn']);
     expect(by('created')).toEqual(['ein Wort ohn', 'cv-cloze', 'cv-luecke', 'cv-vergessen', 'cv-gedacht', 'cv-wdh', 'cv-vorsatz']);
+    expect(sortRows(rows, 'name').map((r) => r.text.slice(0, 9))).toEqual(['das Gedäc', 'der Vorsa', 'die Lücke', 'die Wiede', 'ein Wort ', 'spaced re', 'vergessen']);
+    // the other way round; what was never reviewed stays last
+    expect(names(sortRows(rows, 'order', true))).toEqual(by('created'));
+    expect(names(sortRows(rows, 'last', true))).toEqual([...by('last').slice(0, 6).reverse(), 'ein Wort ohn']);
     // a copy: the rows keep their order
     expect(names(rows)[0]).toBe('cv-vorsatz');
   });
@@ -422,8 +426,26 @@ describe('the lens', () => {
     expect(host.querySelector('.deck-bar .db-count')?.textContent).toBe('5 of 7');
     const sort = host.querySelector<HTMLSelectElement>('.db-sort')!;
     await act(() => { sort.value = 'created'; sort.dispatchEvent(new Event('change', { bubbles: true })); });
-    expect(calls.at(-1)).toBe(`view ${DECK} {"forms":[],"states":["review"],"tags":[],"sort":"created"}`);
+    expect(calls.at(-1)).toBe(`view ${DECK} {"forms":[],"states":["review"],"tags":[],"sort":"created","flip":false,"tagSort":"name"}`);
     expect(rowEls()[0]!.dataset.key).toBe(`${DECK}#5`);
+  });
+  it('the sort turned round, and subtags dropped down under their tag', async () => {
+    await vault.update(DECK, (d) => {
+      d.blocks.filter((b): b is Card => b.kind === 'card').forEach((c, i) => { c.sched = { ...c.sched, tags: [i < 2 ? 'v1/u10' : i < 5 ? 'v1/u2' : 'x'] }; });
+    });
+    await mount(DECK);
+    const chips = () => Array.from(host.querySelectorAll<HTMLElement>('.db-tags .chip[data-tag]')).map((c) => c.textContent);
+    expect(chips()).toEqual(['#v1 5', '#x 2']);
+    await click(host.querySelector('[data-drop="v1"]')!);
+    expect(chips()).toEqual(['#v1 5', '#x 2', 'u2 3', 'u10 2']);
+    await click(host.querySelector('.chip[data-tag="v1"]')!);
+    expect(rowEls()).toHaveLength(5);
+    await click(host.querySelector('.chip[data-tag="v1/u10"]')!);
+    expect(rowEls()).toHaveLength(2);
+    expect(host.querySelector<HTMLElement>('.chip[data-tag="v1"]')!.dataset.within).toBe('1');
+    const first = rowEls()[0]!.dataset.key;
+    await click(host.querySelector('.db-flip')!);
+    expect(rowEls()[1]!.dataset.key).toBe(first);
   });
   it('tags: each row shows its own, a chip per tag narrows the list, and study takes what is in view', async () => {
     await vault.update(DECK, (d) => {
@@ -433,17 +455,17 @@ describe('the lens', () => {
     });
     await mount(DECK);
     const chips = () => Array.from(host.querySelectorAll<HTMLElement>('.db-tags .chip'));
-    expect(chips().map((c) => c.textContent)).toEqual(['#verben 2', '#a1 1']);
+    expect(chips().map((c) => c.textContent)).toEqual(['#a1 1', '#verben 2', '↕ a–z']);
     expect(rowEls()[0]!.querySelector('.dr-tags')?.textContent).toBe('#verben #a1');
     expect(rowEls()[2]!.querySelector('.dr-tags')).toBeNull();
-    await click(chips()[0]!);
+    await click(chips()[1]!);
     expect(rowEls()).toHaveLength(2);
     expect(host.querySelector('.deck-bar .db-count')?.textContent).toBe('2 of 7');
-    expect(calls.at(-1)).toBe(`view ${DECK} {"forms":[],"states":[],"tags":["verben"],"sort":"order"}`);
+    expect(calls.at(-1)).toBe(`view ${DECK} {"forms":[],"states":[],"tags":["verben"],"sort":"order","flip":false,"tagSort":"name"}`);
     // practice counts the cards in view, not the deck's
     await click(host.querySelector<HTMLInputElement>('.ds-practice input')!);
     expect(host.querySelector('.ds-study .ds-n')?.textContent).toBe('2');
-    await click(chips()[0]!);
+    await click(chips()[1]!);
     expect(host.querySelector('.ds-study .ds-n')?.textContent).toBe('7');
     // the selection's `tag…` opens its field
     await click(rowEls()[3]!);

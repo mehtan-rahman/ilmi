@@ -3,7 +3,8 @@
 // what is on, a small chip each (`safwa ×`, `not safwa #مزيد ×`), × taking it
 // off. The word opens a list under it: the day's decks, each with how many it
 // has today, and under a deck whose cards are tagged a `▸` that drops its tags
-// down, each with its count in that deck. A row pressed (⏎ on the lit one)
+// down, by name, a subtag (`v1/u3`) set in under its parent, each with its
+// count in that deck. A row pressed (⏎ on the lit one)
 // goes round: only (✓) → left out (−) → off. A tag there is that deck's cards
 // with it. A
 // field on top narrows the list as typed, a deck by its name, a tag by its own
@@ -33,20 +34,20 @@ const NEXT = { off: 'only this', only: 'leave it out', not: 'let it back' } as c
 
 /**
  * An entry's name in a left-to-right line, each word isolated so a right-to-left one keeps its place, a tag's `#` on
- * its left: `safwa`, `#نصر`, `safwa #نصر`; under its deck (`bare`), a tag alone.
+ * its left: `safwa`, `#نصر`, `safwa #نصر`; under its deck (`bare`), a tag alone; under its parent (`depth`), a subtag's own part.
  */
-function Label({ entry, title, bare = false }: { entry: string; title: (w: string) => string; bare?: boolean }) {
+function Label({ entry, title, bare = false, depth = 0 }: { entry: string; title: (w: string) => string; bare?: boolean; depth?: number }) {
   const { where, tag } = entryParts(entry);
   return (
     <>
       {where !== undefined && !(bare && tag !== undefined) && <bdi>{title(where)}</bdi>}
       {where !== undefined && tag !== undefined && !bare && ' '}
-      {tag !== undefined && <>#<bdi>{tag}</bdi></>}
+      {tag !== undefined && (depth > 0 ? <bdi>{tag.split('/').slice(depth).join('/')}</bdi> : <>#<bdi>{tag}</bdi></>)}
     </>
   );
 }
 
-interface Row { entry: string; n: number; deck: string; tags: number; nested: boolean }
+interface Row { entry: string; n: number; deck: string; tags: number; nested: boolean; /** How many parents over a subtag are listed above it. */ depth: number }
 
 export function QueueSieve({ sieve, tree, title, set, touch }: Props) {
   const [open, setOpen] = useState(false);
@@ -67,9 +68,10 @@ export function QueueSieve({ sieve, tree, title, set, touch }: Props) {
       const deckHit = !words.length || has(`${title(entryParts(d.entry).where ?? '')} ${d.entry}`);
       const tagHits = words.length ? d.tags.filter(([e]) => has(`#${entryParts(e).tag ?? ''}`)) : [];
       if (!deckHit && !tagHits.length) continue;
-      out.push({ entry: d.entry, n: d.n, deck: d.entry, tags: d.tags.length, nested: false });
-      const shown = down.has(d.entry) ? d.tags : tagHits;
-      for (const [e, n] of shown) out.push({ entry: e, n, deck: d.entry, tags: 0, nested: true });
+      out.push({ entry: d.entry, n: d.n, deck: d.entry, tags: d.tags.length, nested: false, depth: 0 });
+      const all = down.has(d.entry);
+      // found by typing, a subtag stands without its parents: its whole name
+      for (const [e, n] of all ? d.tags : tagHits) out.push({ entry: e, n, deck: d.entry, tags: 0, nested: true, depth: all ? (entryParts(e).tag ?? '').split('/').length - 1 : 0 });
     }
     return out;
   }, [tree, q, title, down]);
@@ -136,7 +138,7 @@ export function QueueSieve({ sieve, tree, title, set, touch }: Props) {
               const isDown = !r.nested && (down.has(r.deck) || (!!q && rows[i + 1]?.nested === true));
               return (
                 <div
-                  key={`${r.nested ? 't' : 'd'}:${r.entry}`} role="option" aria-selected={st !== 'off'} className="sv-row" data-sieve={r.entry} data-on={st} data-lit={i === lit ? '1' : '0'} data-nested={r.nested ? '1' : '0'} title={NEXT[st]}
+                  key={`${r.nested ? 't' : 'd'}:${r.entry}`} role="option" aria-selected={st !== 'off'} className="sv-row" data-sieve={r.entry} data-on={st} data-lit={i === lit ? '1' : '0'} data-nested={r.nested ? '1' : '0'} style={r.depth ? { paddingLeft: 24 + r.depth * 14 } : undefined} title={NEXT[st]}
                   onMouseDown={(ev) => ev.preventDefault()} onMouseEnter={() => setLit(i)} onClick={() => press(r.entry)}
                 >
                   {!r.nested && (
@@ -146,7 +148,7 @@ export function QueueSieve({ sieve, tree, title, set, touch }: Props) {
                     >{r.tags > 0 && <Glyph g={isDown ? '▾' : '▸'} />}</span>
                   )}
                   <span className="sv-mark">{MARK[st]}</span>
-                  <span className="sv-name"><Label entry={r.entry} title={title} bare={r.nested} /></span>
+                  <span className="sv-name"><Label entry={r.entry} title={title} bare={r.nested} depth={r.depth} /></span>
                   <span className="sv-n">{r.n}</span>
                 </div>
               );

@@ -10236,3 +10236,19 @@ Then (the user: "wait i think we can still do the cycle thing"): the press round
 → off; ⏎ the same), the row's `−` button and ⇧⏎ gone; the state is the mark on the left (✓, −, a left-out name dimmed)
 and the hover says what the next press does (`only this`, `leave it out`, `let it back`). No hint line in the list.
 
+
+### [x] 95. Subtags, tags and decks sorted, long names in the tree
+Asked by the user of a deck tagged by volume and unit: "is there not a way to do subtags? I also wish i can order the tags
+and the deck a little bit more easily", then of the tree: "don't like ...; has to be better option". The format had
+`a/b` already; now it means something. `tagTree.ts` is the one place that says what: a card tagged `v1/u3` is in `v1`
+(`tagWithin`), a parent counts the cards under it once each, names sort with their numbers as numbers (`u2` before
+`u10`). The deck browser's chips are the top tags, a ▸ beside one with subtags dropping them down on a line of their
+own; chips on are any-of, so one turned on takes the place of its parents and subtags (`toggleTag`). `a–z` / `most used`
+at the line's end, kept per deck (`tagSort`); which ten show when there are more goes by use either way. The queue's
+filter lists a deck's tags the same, by name, set in under their parents. The deck's sort gained a–z, stability,
+reviews and priority, and an arrow that turns any round (`flip`), never-reviewed cards last both ways. `created` is
+still the file's order backwards: no date is kept on a card.
+A name too long for the tree or a notebook's tabs wraps instead of ending in `…`: `--rh` is the height of a one-line
+row, and the mark, chevron, count and buttons keep to the first line. What a hover brings in lies over the row's end,
+so nothing wraps again under the pointer; a selected row no longer holds its buttons open where there is a pointer. A
+card's front in the tree is a preview and stays on one line. Seen in headless Chromium over the app's CSS.

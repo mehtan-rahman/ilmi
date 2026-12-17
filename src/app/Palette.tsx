@@ -30,7 +30,7 @@ import { scanRemote } from './remoteClient.js';
 const COMMANDS: Command[] = [
   { id: 'enter', title: 'enter queue' },
   { id: 'study', title: 'study…' },
-  { id: 'practice', title: 'practice… · reps for an exam, nothing scheduled' },
+  { id: 'practice', title: 'practice… · reps for an exam, the weakest first' },
   { id: 'postpone', title: 'postpone the rest' },
   // FSRS-7's weights fitted to the collection's own review log (`plugins/fsrs7.ts`), once there is enough of it
   { id: 'fit-fsrs7', title: 'fit fsrs-7 to my reviews' },

@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { meta as metaOf, type Doc, type Meta } from '../../format/index.js';
+import { meta as metaOf, setField, type Doc, type Meta } from '../../format/index.js';
 import { activeExam, docItems, examQueue, examsAt, meterQueue, resolveOptions, spentToday, type QueueItem } from '../../schedule/index.js';
 import { nodeFs } from '../../vault/node-fs.js';
 import { Vault } from '../../vault/index.js';
@@ -151,6 +151,36 @@ describe('exams in the top row and the inspector', () => {
     // nothing for a node under no exam
     await mount(createElement(ExamBlock, { path: 'arabic/vocabulary.md' }));
     expect(host.querySelector('.exam-block')).toBeNull();
+    unmount();
+  });
+});
+
+describe('a deck\'s own exam, set in the inspector', () => {
+  it('a day picked is written, named beside it, moved and taken off; one gone by is kept', async () => {
+    const deck = Object.keys(docs).find((p) => docs[p]!.type === 'deck' && docs[p]!.cards > 0 && !examsAt(p, meta).some((e) => e.day >= '2026-10-30'))!;
+    await vault.update(deck, (d) => setField(d, 'exam', [{ day: '2026-10-01', label: 'quiz' }]));
+    const show = async () => { bodies.set(deck, (await vault.read(deck)).doc); await mount(createElement(ExamBlock, { path: deck })); };
+    const fill = (sel: string, v: string, leave = false) => act(async () => {
+      const el = host.querySelector<HTMLInputElement>(sel)!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      if (leave) el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 40));
+    });
+    const line = async () => /^exam: (.*)$/m.exec((await vault.read(deck, true)).text)?.[1];
+    await show();
+    expect(host.querySelector('.exam-name')).toBeNull();
+    await fill('.day-field', '2026-11-20');
+    // another before it is drawn again moves the same one
+    await fill('.day-field', '2026-11-21');
+    expect(await line()).toBe('2026-10-01 quiz, 2026-11-21');
+    unmount(); await show();
+    expect(host.querySelector<HTMLInputElement>('.day-field')!.value).toBe('2026-11-21');
+    await fill('.exam-name', 'final, oral', true);
+    expect(await line()).toBe('2026-10-01 quiz, 2026-11-21 final oral');
+    unmount(); await show();
+    await fill('.day-field', '', true);
+    expect(await line()).toBe('2026-10-01 quiz');
     unmount();
   });
 });

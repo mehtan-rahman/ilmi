@@ -42,6 +42,12 @@ vi.mock('../vault.js', async (orig) => {
     refreshQueue: () => store.setState((s) => ({ queue: [...s.queue] })),
   };
 });
+/** The scheduler in use: the built in, or one without dates. */
+const slot = vi.hoisted(() => ({ dateless: false }));
+vi.mock('../../plugins/index.js', async (orig) => ({
+  ...await orig<typeof import('../../plugins/index.js')>(),
+  schedulerSlot: () => ({ active: () => (slot.dateless ? { id: 'r', name: 'r', recall: () => [] } : null) }),
+}));
 const { Session } = await import('../Session.js');
 const { inSteps } = await import('../grading.js');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -320,23 +326,69 @@ describe('what does not bring a card back', () => {
     expect(useApp.getState().session!.items).toHaveLength(2);
   });
 
-  it('practice: nothing is written, the buttons say nothing of the schedule, and again asks the card once more until it is good', async () => {
+  it('practice: each card until it is right twice, nothing written, and the end offers the shaky ones again', async () => {
     const [a, b] = reviewed(2);
     const before = [await line(a!), await line(b!)];
     await start([a!, b!], { practice: true });
     expect(host.querySelector('.cm-practice')?.textContent).toBe('practice · not scheduled');
     const asked = front();
-    await grade(1);
-    expect(count()).toBe('2 / 3');
+    const gaps = () => [...host.querySelectorAll('.grades .gap')].map((g) => g.textContent);
+    await key(' ');
+    expect(gaps()).toEqual(['asked again', 'once more', 'once more', 'done']);
+    await key('1'); await settle();
     await grade(3);
-    // the card missed, asked again; missed again, once more
+    // the card missed, asked again: right once, then once more
     expect(front()).toBe(asked);
-    await grade(1);
-    expect(count()).toBe('4 / 4');
-    await grade(4);
-    expect(end()).toContain('all done, 2 items');
+    await grade(3);
+    expect(front()).not.toBe(asked);
+    await key(' ');
+    expect(gaps()).toEqual(['asked again', 'done', 'done', 'done']);
+    await key('3'); await settle();
+    expect(front()).toBe(asked);
+    await grade(3);
+    expect(host.querySelector('.pe-line')?.textContent).toBe('1 solid · 1 shaky');
     expect([await line(a!), await line(b!)]).toEqual(before);
     expect(logged).toHaveLength(0);
+    // ⏎: the shaky one alone, a practice of its own
+    await key('Enter'); await settle();
+    expect(useApp.getState().session).toMatchObject({ practice: true, items: [{ id: a!.id }] });
+    await grade(4);
+    expect(host.querySelector('.pe-line')?.textContent).toBe('1 solid · 0 shaky');
+    expect(host.querySelector('[data-act="shaky"]')).toBeNull();
+  });
+
+  it('practice under a scheduler without dates: every answer is a review, but not on a card never reviewed', async () => {
+    const [a] = reviewed(1);
+    const fresh = all.find((i): i is CardItem => i.kind === 'card' && !i.sched?.reps && i.groups === 1 && i.dir !== 'r' && i.id !== undefined && !i.link)!;
+    const reps = (await line(a!))!.reps!;
+    const was = await line(fresh);
+    slot.dateless = true;
+    try {
+      await start([a!, fresh], { practice: true });
+      expect(host.querySelector('.cm-practice')?.textContent).toBe('practice · counts as a review');
+      await grade(1);
+      expect(host.querySelector('.cm-practice')?.textContent).toBe('practice · not scheduled');
+      await grade(4);
+      await grade(3);
+      await grade(3);
+      expect(host.querySelector('.pe-line')?.textContent).toBe('1 solid · 1 shaky');
+      expect(logged.map((r) => [r.card, r.g, r.by])).toEqual([[a!.id, 1, 'r'], [a!.id, 3, 'r'], [a!.id, 3, 'r']]);
+      expect(new Set(logged.map((r) => r.at)).size).toBe(3);
+      expect((await line(a!))!.reps).toBe(reps + 3);
+      expect(inSteps(await line(a!))).toBe(false);
+      expect(await line(fresh)).toEqual(was);
+    } finally { slot.dateless = false; }
+  });
+
+  it('practice: stop ends it where it is; go on picks it up', async () => {
+    const cards = reviewed(3);
+    await start(cards, { practice: true });
+    await grade(4);
+    const at = front();
+    await act(async () => { host.querySelector<HTMLElement>('[data-act="stop"]')!.click(); });
+    expect(host.querySelector('.pe-line')?.textContent).toBe('1 solid · 0 shaky · 2 not reached');
+    await act(async () => { host.querySelector<HTMLElement>('[data-act="go-on"]')!.click(); });
+    expect(front()).toBe(at);
   });
 
   it('practice: cards missed go back among the rest, not in the order missed; ‹ back, a grade changed takes out the right one', async () => {
@@ -353,18 +405,17 @@ describe('what does not bring a card back', () => {
       expect(ids()).toEqual([0, 1, 2, 3, 4, 5, 1, 6, 7, 0]);
       const marks = useApp.getState().session!.marks!;
       expect([...marks.returns.values()]).toEqual([9, 6]);
-      // ‹ to the first, good after all: its own return goes, though it has moved along
+      // ‹ to the first, easy after all: its own return goes, though it has moved along
       await key('['); await key('[');
-      await key('3'); await settle();
+      await key('4'); await settle();
       expect([...marks.dropped]).toEqual([9]);
-      expect(count()).toBe('2 / 9');
       await key(']');
       // a miss put in ahead of one taken out moves it along with the rest
       await grade(1);
       expect(ids()).toEqual([0, 1, 2, 3, 4, 5, 1, 2, 6, 7, 0]);
       expect([...marks.dropped]).toEqual([10]);
-      for (let i = 0; i < 7; i++) await grade(3);
-      expect(end()).toContain('all done');
+      for (let i = 0; i < 7; i++) await grade(4);
+      expect(host.querySelector('.pe-line')?.textContent).toBe('6 solid · 2 shaky');
       expect(logged).toHaveLength(0);
     } finally { roll.mockRestore(); }
   });

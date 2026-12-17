@@ -13,7 +13,7 @@ import { PRI_DEFAULT, PRI_MAX, PRI_MIN, cardFields, meta, parsePri, parseTags, t
 import type { Dir } from '../reader/index.js';
 import { FaceField, pressIntoFace } from './FaceField.js';
 import { whenToDate } from '../schedule/index.js';
-import { runBlockHooks, usePlugins } from '../plugins/index.js';
+import { runBlockHooks, schedulerSlot, usePlugins } from '../plugins/index.js';
 import { revealIndex } from './chrome.js';
 import { asks, facesText, planEdit, switchForm, type Faces } from './cardEdit.js';
 import {
@@ -588,8 +588,9 @@ export function DeckBrowser({ home, active }: BrowserProps) {
   const setQ = (v: string) => { mem.q = v; setQText(v); };
   const [editing, setEditing] = useState<Editing>(null);
   const [cram, setCram] = useState(false);
-  // reps for an exam: every card shuffled, nothing written (`session.practice`)
+  // reps for an exam (`practice.ts`); under a scheduler without dates its answers are reviews
   const [practice, setPractice] = useState(false);
+  const dateless = !!schedulerSlot()?.active()?.recall;
   const [similar, setSimilar] = useState(false);
   const [menu, setMenu] = useState<RowMenu | null>(null);
   const [bulkMenu, setBulkMenu] = useState<'move' | 'pri' | 'tag' | 'reset' | null>(null);
@@ -933,9 +934,9 @@ export function DeckBrowser({ home, active }: BrowserProps) {
             <span className="lbl">include not due</span>
           </label>
         )}
-        <label className="ds-cram ds-practice" title="every card, shuffled; again asks it once more; no grade is written to the schedule">
+        <label className="ds-cram ds-practice" title={dateless ? 'every card, the weakest first, until each is right twice; answers count as reviews, except on cards never reviewed' : 'every card, the weakest first, until each is right twice; nothing is written to the schedule'}>
           <input type="checkbox" checked={practice} onChange={(e) => setPractice(e.target.checked)} />
-          <span className="lbl">practice · not scheduled</span>
+          <span className="lbl">{dateless ? 'practice' : 'practice · not scheduled'}</span>
         </label>
         <span className="grow" />
         {!phone && <button type="button" className="deck-add" onClick={newCard}><Plus text="+ card" /> <kbd className="kbd">m</kbd></button>}

@@ -291,6 +291,32 @@ export function OptionsBlock({ path }: { path: string }) {
 
 // ── exams ────────────────────────────────────────────────────────
 
+/** A document's own exam: its day, and once it has one its name. Written through `setField`; the day emptied takes it off. */
+function ExamField({ path, exam, today }: { path: string; exam: { day: string; label?: string } | undefined; today: string }) {
+  const label = exam?.label ?? '';
+  const [name, setName] = useState(label);
+  useEffect(() => { setName(label); }, [label]);
+  const write = (to: { day: string; label?: string } | null) => currentVault()?.update(path, (d) => {
+    // the one it stands for, as the file has it now: the next ahead
+    const all = [...(meta(d).exams ?? [])].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+    const next = all.find((e) => e.day >= today);
+    const kept = all.filter((e) => e !== next);
+    const list = [...kept, ...(to ? [to] : [])].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+    setField(d, 'exam', list.length ? list : null);
+  }).catch(failed('exam'));
+  // a comma parts two exams on the line
+  const rename = () => { const t = name.replace(/[,\s]+/g, ' ').trim(); if (exam && t !== label) void write(t ? { day: exam.day, label: t } : { day: exam.day }); else setName(label); };
+  return (
+    <span className="exam-field">
+      <DayField value={exam?.day} today={today} onCommit={(day) => void write(day ? { day, ...(label ? { label } : {}) } : null)} />
+      {exam && <input className="pri-field exam-name" dir="auto" value={name} placeholder="name" spellCheck={false} onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => {
+        if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+        else if (e.key === 'Escape') { e.preventDefault(); setName(label); }
+      }} />}
+    </span>
+  );
+}
+
 /**
  * The exams a document or folder is studied toward (`schedule/exams.ts`):
  * the next, its day and how far off, where it is set when not here, and
@@ -309,7 +335,9 @@ export function ExamBlock({ path }: { path: string }) {
   const today = dayOf(now);
   const exams = examsAtPath(path).filter((e) => e.day >= today);
   const next = exams[0];
-  if (!next) return null;
+  // a document with cards sets its own here: the next of those it names, the others left as they are
+  const field = isDoc(path) && hasCardsUnder(path) ? <ExamField key={path} path={path} exam={exams.find((e) => e.from === path)} today={today} /> : null;
+  if (!next) return field && <Block title="exam"><KV rows={[['exam on', field]]} /></Block>;
   const own = isDoc(path) ? path : `${path}.md`;
   const where = next.from !== own ? <span className="dim exam-from" data-from={next.from}> from {titleOf(next.from, docs, root)}</span> : null;
   const rows: [string, ReactNode][] = [[examName(next), <span key="day" className="exam-day" data-day={next.day}>{examDay(next.day)}, {examWhen(next.day, now)}{where}</span>]];
@@ -321,6 +349,7 @@ export function ExamBlock({ path }: { path: string }) {
     if (left.cards) rows.push(['cards', <span key="cards" className="exam-cards">{left.cards}</span>]);
     if (left.reading) rows.push(['reading', <span key="reading" className="exam-reading">{left.reading}</span>]);
   }
+  if (field) rows.push(['exam on', field]);
   for (const e of exams.slice(1)) rows.push([examName(e), <span key={examKey(e)} className="dim">{examDay(e.day)}</span>]);
   return <Block title="exam"><div className="exam-block" data-exam={examKey(next)}><KV rows={rows} /></div></Block>;
 }

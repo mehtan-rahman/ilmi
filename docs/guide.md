@@ -762,10 +762,20 @@ once everything else has had its turn, and again until a grade moves it out
 of today; the count grows by one each time. Its button says `soon`, as any
 grade does that brings a card back within the hour; an hour or more says
 hours, then days. A deck studied ahead (`cram`)
-asks each card once. `practice · not scheduled` on a deck (or the palette's
-`practice…`) is reps for an exam: every card, shuffled, nothing written to the
-schedule, and a card you miss comes back until you get it, each time at a
-chance place among the cards left, a few others first.
+asks each card once. `practice` on a deck (or the palette's `practice…`) is
+reps for an exam: every card, the weakest first, each until you get it right
+twice with others between (`easy` is done at once, a miss starts it over). A
+card that comes back does so within the next twenty, so a long deck is a small
+batch at a time. The end, or `stop` on the way, says how it went (`48 solid · 9
+shaky`: shaky was missed, or not right twice yet) and offers the shaky ones
+again. With dates (the built in scheduler) nothing is written. With a scheduler
+that has none (fsrs-7, a plugin's) a practice answer is a review like any
+other, since it reads how well you know a card off every answer; only a card
+never reviewed stays new, so a run through a deck does not begin it all in one
+day. The card's line says which it is.
+
+A deck's exam is set in the inspector, `exam on`: a day, then a name. Its
+cards are brought round before it.
 
 Cards can carry tags. Select cards in a deck and press `tag…`, then type
 the tags, separated by spaces (`nasara sahih`); `-nasara` takes one off. A

@@ -10,19 +10,19 @@
 // and grows stability less for it, so an early review costs nothing but
 // the review.
 //
-// `practice` takes the same cards shuffled, for reps: the session asks each
-// as a test, writes no grade, and asks one graded again once more, at a chance
-// place among what is left (`backAt`).
+// `practice` takes the same cards the weakest first, for reps: each is asked
+// as a test until it is got right twice (`practice.ts`).
 
 import type { Doc } from '../format/index.js';
 import { buryLinked, cardsById, docItems, examQueue, isDue, itemKey as dayKey, slotKeys, sortQueue, stepsAhead, type CardItem, type ExamAt, type LinkedCard, type QueueItem } from '../schedule/index.js';
+import { weakestFirst } from './practice.js';
 
 export interface StudyOptions {
   /** `include not due`: every unsuspended card, new ones last. */
   cram?: boolean;
-  /** `practice`: every unsuspended card, shuffled; the session writes no grade (`Session.tsx`). */
+  /** `practice`: every unsuspended card, the weakest first, until each is got right twice (`practice.ts`). */
   practice?: boolean;
-  /** For a shuffle that can be told in a test; absent, `Math.random`. */
+  /** For an order that can be told in a test; absent, `Math.random`. */
   random?: () => number;
   /** Only these cards, by `path#block` (a selection's keys). */
   only?: ReadonlySet<string>;
@@ -55,7 +55,7 @@ export function studyItems(docs: Iterable<[string, Doc]>, now: Date, opts: Study
   // of two linked cards, one a day, unless cramming (asked for)
   if (!opts.cram && !opts.practice) buryLinked(all, opts.linked ?? cardsById(list), now);
   // what is due, then the cards in their steps due later today: asked at the end, as a card graded into its steps here is
-  if (opts.practice) return shuffled(all, opts.random ?? Math.random);
+  if (opts.practice) return weakestFirst(all, now, opts.random);
   if (!opts.cram) {
     const due = all.filter((i) => isDue(i, now) && !opts.held?.(i));
     // by recall where a date-less scheduler scored them (`slotKeys`); no card it scored, the day's order as it is
@@ -65,31 +65,6 @@ export function studyItems(docs: Iterable<[string, Doc]>, now: Date, opts: Study
   const fresh = all.filter(isNew);
   const rest = sortQueue(all.filter((i) => !fresh.includes(i)), now) as CardItem[];
   return [...rest, ...fresh];
-}
-
-/** A copy of `list` in an order of `random`'s (Fisher–Yates). */
-function shuffled<T>(list: readonly T[], random: () => number): T[] {
-  const out = [...list];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [out[i], out[j]] = [out[j]!, out[i]!];
-  }
-  return out;
-}
-
-/** A card missed in practice is asked again no sooner than this many others on, while there are as many left to come and more. */
-export const BACK_GAP = 4;
-
-/**
- * Where a card missed in practice goes back into the walk: a chance place
- * from `from` (the first element not yet asked) to the end (`n`), so cards
- * missed do not come round in the order they were missed. A few others come
- * first; with few left, half of them, so the last ones keep changing places.
- */
-export function backAt(from: number, n: number, random: () => number = Math.random): number {
-  const left = Math.max(0, n - from);
-  const least = Math.min(BACK_GAP, Math.ceil(left / 2));
-  return from + least + Math.floor(random() * (left - least + 1));
 }
 
 /** `german · A1 · 12 left`: the session header over a deck. */

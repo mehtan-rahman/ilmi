@@ -16,8 +16,8 @@
 // else is left; each asking is a review of its own. So the end comes with no
 // card minutes from due. `returns` and `dropped` (the session's marks) keep
 // which asking brought which element, and which are not asked after all. In
-// practice a card missed goes back among what is left instead, at a chance
-// place (`backAt`).
+// practice (`practice.ts`) a card goes back among what is left instead, until
+// it is got right twice, and the end says how it went.
 
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -36,10 +36,11 @@ import { plainMath } from './chromeText.js';
 import { Reader, clozeHTML, faceDir, faceHTML } from './Reader.js';
 import { useApp, type El, type SessionMarks } from './store.js';
 import { useDoc } from './useDoc.js';
-import { backAt, studyHeader } from './study.js';
+import { studyHeader } from './study.js';
+import { BACK_GAP, RIGHT, RIGHT_GAP, backAt, lineOf as learnKey, rightAfter, rightBefore, tally, tallyLine, weakestFirst } from './practice.js';
 import { actOnPassage } from './passages.js';
 import { focusInBook } from './bookNotes.js';
-import { activeExamAt, currentVault, logDocAction, note, openNode, optionsAt, unlogReading } from './vault.js';
+import { activeExamAt, allDocs, currentVault, logDocAction, note, openNode, optionsAt, unlogReading } from './vault.js';
 import { openNotes } from './book.js';
 import { sessionEnded } from './sync.js';
 import { gradeAhead, gradeCard, inSteps, learnCard, type Graded } from './grading.js';
@@ -194,8 +195,8 @@ interface CardProps {
   onEdit(run: Promise<unknown>): void;
   /** It may come up to learn: the tweak on, and not learnt already at another element of this session. */
   learnable?: boolean;
-  /** A practice session's (`session.practice`): no grade is written, so the buttons say none of the schedule's gaps. */
-  practice?: boolean;
+  /** A practice session's (`session.practice`): how many times running it was right before this, which the buttons go by, not the schedule. */
+  practice?: number | undefined;
   /** It was learnt at this element, in this session: come back to with ‹, it is up to learn again, though its line says it was. */
   learntHere?: boolean;
   /** Learnt (space, ⏎): its line says so (`seen`), and it is tested at the session's end. */
@@ -207,13 +208,16 @@ interface CardProps {
 /** The session whose end was felt (`hapticFinished`). */
 let endFelt: number | undefined;
 
-/** One card's line, however often it is in the walk (learnt, then tested). */
-const learnKey = (c: CardItem) => `${c.path}#${c.id ?? c.block}#${c.group ? JSON.stringify(c.group) : ''}#${c.dir ?? ''}`;
-
 export { neverTested };
 
-/** What a practice session's buttons say: only that again asks the card once more, nothing of the schedule. */
-const PRACTICE_GAPS: Record<Grade, string> = { 1: 'asked again', 2: '', 3: '', 4: '' };
+/** What a practice session's buttons say: whether the card is asked again or done, nothing of the schedule. */
+const practiceGaps = (before: number): Record<Grade, string> => {
+  const word = (g: Grade) => (rightAfter(before, g) >= RIGHT ? 'done' : g === 1 ? 'asked again' : 'once more');
+  return { 1: word(1), 2: word(2), 3: word(3), 4: word(4) };
+};
+
+/** Whether a practice answer is a review: under a scheduler without dates, on a line that has one already (`practice.ts`). */
+const practiceCounts = (line: CardSchedule | undefined): boolean => !!line?.reps && !!schedulerSlot()?.active()?.recall;
 
 function CardElement({ item, active, given, locked, onGrade, onSkip, onGone, onEdit, learnable, practice, learntHere, onLearnt, onSuspend }: CardProps) {
   const loaded = useDoc(item.path);
@@ -249,7 +253,7 @@ function CardElement({ item, active, given, locked, onGrade, onSkip, onGone, onE
   const from = given?.written ? regradeFrom(sched, given.written) : sched;
   // another scheduler than the built in has this card (`schedule/slot.ts`): its own words on the buttons, or none
   const slotGaps = useSlotGaps(item, from, now);
-  const gaps = practice ? PRACTICE_GAPS : slotGaps ?? gapLabels(from, now, optionsAt(item.path).opts.retention, exam && { exam, key: lineKey(card?.id ?? item.id, text, item.group, item.dir) });
+  const gaps = practice !== undefined ? practiceGaps(practice) : slotGaps ?? gapLabels(from, now, optionsAt(item.path).opts.retention, exam && { exam, key: lineKey(card?.id ?? item.id, text, item.group, item.dir) });
   // the answer shown, felt under the finger where the device can (`haptics.ts`)
   const reveal = () => { if (!revealed) hapticReveal(); setRevealed(true); };
   const grade = (g: Grade) => { if (revealed) onGrade(g, sched); else reveal(); };
@@ -350,7 +354,7 @@ function CardElement({ item, active, given, locked, onGrade, onSkip, onGone, onE
       {pri !== PRI_DEFAULT && <span>p {pri}</span>}
       {given && <span className="cm-given">graded {GRADE_WORD[given.g]}</span>}
       {learning && <span className="cm-learn">first time · learn it</span>}
-      {practice && <span className="cm-learn cm-practice">practice · not scheduled</span>}
+      {practice !== undefined && <span className="cm-learn cm-practice">practice · {practiceCounts(sched) ? 'counts as a review' : 'not scheduled'}</span>}
       {suspended
         ? <span className="cm-due" data-due="0" data-st={dueTone('suspended')}>suspended</span>
         : <span className="cm-due" data-due={!sched?.due || item.dueAt <= now ? '1' : '0'} data-st={dueTone(dueWord(sched?.due, now))}>{dueWord(sched?.due, now)}</span>}
@@ -719,8 +723,9 @@ export function Session({ active, onOpen }: Props) {
     if (total > 0 && idx >= total && seq !== undefined && endFelt !== seq) {
       endFelt = seq;
       hapticFinished();
-      if (session?.practice) notify(`practice · ${plural(given.size, 'rep')} over ${plural(distinct, 'card')} · nothing scheduled`);
     }
+    // a practice's end is a place of its own: how it went, and the shaky ones again
+    if (session?.practice) return;
     if (deck && total > 0 && idx >= total) openNode(deck.id);
     if (deck || total === 0 || idx < total) return;
     const t = setTimeout(() => openNode(queueId('today')), 1500);
@@ -747,6 +752,7 @@ export function Session({ active, onOpen }: Props) {
   useKeys(active, (key, e) => {
     if (key === '[') { goPrev(); return true; }
     if (key === ']') { goNext(); return true; }
+    if (key === 'Enter' && !el && session?.practice) { if (!e.repeat) (stands.shaky.length ? shakyAgain : toDeck)(); return true; }
     if (key === 'o' && el?.kind === 'card') { if (!e.repeat) goToSource(); return true; }
     return false;
   }, [total, el, past, seq]);
@@ -759,6 +765,20 @@ export function Session({ active, onOpen }: Props) {
 
   // the grades given in this session, by item: ‹ back to one shows it, and a grade there takes its place
   const given = marks.given as Map<string, Given>;
+  // a practice: the grade given at each place, how it stands, and what its end offers
+  const gradeAt = (k: number) => (dropped.has(k) ? undefined : given.get(`${seq}:${k}`)?.g);
+  const blocksOf = new Map(session?.practice ? allDocs().map(([p, d]) => [p, d.blocks] as const) : []);
+  const isOut = (i: QueueItem) => {
+    const blocks = i.kind === 'card' ? blocksOf.get(i.path) : undefined;
+    if (!blocks || i.kind !== 'card') return false;
+    const card = liveCard(blocks, i);
+    return !card || cardSuspended(card, i.group, i.dir);
+  };
+  const stands = session?.practice ? tally(items, gradeAt, isOut) : { solid: [], shaky: [], unasked: [], done: 0 };
+  const toDeck = () => openNode(deck?.id ?? queueId('today'));
+  const shakyAgain = () => useApp.setState((s) => (s.session?.seq === seq ? {
+    session: { seq: s.session!.seq + 1, items: weakestFirst(stands.shaky, appNow()), practice: true, ...(deck ? { deck } : {}) },
+  } : {}));
   // cards learnt in this session (`learnNew`): each is tested once more at the end, and not learnt again
   const learnNew = useApp((s) => s.learnNew);
   const learnt = marks.learnt;
@@ -814,7 +834,7 @@ export function Session({ active, onOpen }: Props) {
    * walk or put back in. One already graded stays as it is. `late`: said once the grade is written and differs from
    * what was told at the grade; nothing is added to a session already at its end.
    */
-  const comeBack = (ask: string, item: CardItem, on: boolean, late = false) => useApp.setState((s) => {
+  const comeBack = (ask: string, item: CardItem, on: boolean, late = false, gap = BACK_GAP) => useApp.setState((s) => {
     if (!s.session || s.session.seq !== seq) return {};
     const slot = returns.get(ask);
     if (slot === undefined) {
@@ -825,7 +845,7 @@ export function Session({ active, onOpen }: Props) {
         // past every element graded, so what is kept by an element's place holds; what waits after it is one further on
         let from = idx + 1;
         for (const k of given.keys()) from = Math.max(from, Number(k.slice(k.lastIndexOf(':') + 1)) + 1);
-        to = backAt(from, list.length);
+        to = backAt(from, list.length, Math.random, gap);
         for (const [k, at] of returns) if (at >= to) returns.set(k, at + 1);
         const later = [...dropped].filter((at) => at >= to);
         for (const at of later) dropped.delete(at);
@@ -849,10 +869,12 @@ export function Session({ active, onOpen }: Props) {
     const vault = currentVault();
     if (!vault) return;
     hapticGrade(g);
-    // practice: nothing written; again asks the card once more, further on (given again, as the grade now says)
-    if (session?.practice) {
+    // practice: the card comes back until it is got right twice (given again, as the grade now says)
+    const right = session?.practice ? rightAfter(rightBefore(items, idx, gradeAt), g) : 0;
+    const gap = g === 1 ? BACK_GAP : RIGHT_GAP;
+    if (session?.practice && !practiceCounts(line)) {
       given.set(key, { g, run: Promise.resolve(null), written: null, from: line, next: line as CardSchedule });
-      comeBack(key, shown, g === 1);
+      comeBack(key, shown, right < RIGHT, false, gap);
       advance();
       return;
     }
@@ -871,14 +893,14 @@ export function Session({ active, onOpen }: Props) {
       : prior && prior.written === undefined ? prior.next : line;
     const next = gradeAhead(shown.path, base, g, now);
     // in its steps, due minutes on: asked again before the session ends (not one studied ahead, which asks each card once)
-    const again = !session?.cram && inSteps(next);
+    const again = session?.practice ? right < RIGHT && !next.suspended : !session?.cram && inSteps(next);
     const returning = (sched: CardSchedule): CardItem => {
       const s = useApp.getState().session;
       const live = s?.seq === seq ? s?.items[place] : undefined;
       const { due: _d, pulled: _p, buried: _b, held: _h, ...rest } = live?.kind === 'card' ? live : shown;
       return { ...rest, sched, ...(sched.due ? { due: sched.due, dueAt: whenToDate(sched.due) } : { dueAt: now }) };
     };
-    comeBack(key, returning(next), again);
+    comeBack(key, returning(next), again, false, gap);
     let told = null as Graded | null;
     // once an edit of the card is written, the item as it is then: a card with no id is found by its new text
     const run = edits.current.then(async () => {
@@ -922,7 +944,7 @@ export function Session({ active, onOpen }: Props) {
       // drawn again: the hints of a grade given again are from before this one, now that it is known
       useApp.setState((s) => (s.session && s.session.seq === seq ? { session: { ...s.session } } : {}));
       // written, and not as told (the line changed under it): the card comes back, or does not, as the file says
-      if (w && given.get(key) === mine && inSteps(w.next) !== again && !session?.cram) comeBack(key, returning(w.next), !again, true);
+      if (w && given.get(key) === mine && inSteps(w.next) !== again && !session?.cram && !session?.practice) comeBack(key, returning(w.next), !again, true);
     });
     given.set(key, mine);
     advance();
@@ -980,6 +1002,21 @@ export function Session({ active, onOpen }: Props) {
   // a card that comes back is one more when its grade brings it: that cannot be told from the start
   const shownTotal = asked + ahead;
 
+  if (!el && session?.practice && total > 0) {
+    const rest = items.findIndex((it, i) => !dropped.has(i) && !given.has(`${seq}:${i}`) && !isOut(it));
+    return (
+      <div className="recall-wrap">
+        <div className="empty center session-end practice-end">
+          <div className="pe-line">{tallyLine(stands)}</div>
+          <div className="pe-acts">
+            {stands.shaky.length > 0 && <button type="button" data-act="shaky" onClick={shakyAgain}>practice the shaky {stands.shaky.length === 1 ? 'one' : 'ones'} <kbd className="kbd">⏎</kbd></button>}
+            {rest >= 0 && <button type="button" data-act="go-on" onClick={() => setIdx(() => rest)}>go on</button>}
+            <button type="button" data-act="back" onClick={toDeck}>back to {deck ? deck.title : 'the queue'}{!stands.shaky.length && <> <kbd className="kbd">⏎</kbd></>}</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (!el) {
     return (
       <div className="recall-wrap">
@@ -1001,15 +1038,16 @@ export function Session({ active, onOpen }: Props) {
       <div className="recall-meta">
         <Nav idx={place} total={asked} onPrev={goPrev} onNext={goNext} onOut={onOut} past={past} />
         {deck
-          ? <span className="sess-count sess-deck">{studyHeader(session?.practice ? `${deck.title} · practice` : deck.title, shownTotal - place)}</span>
+          ? <span className="sess-count sess-deck">{studyHeader(session?.practice ? `${deck.title} · practice` : deck.title, session?.practice ? stands.solid.length + stands.shaky.length + stands.unasked.length - stands.done : shownTotal - place)}</span>
           : <span className="sess-count">{place + 1} / {shownTotal}</span>}
+        {session?.practice && <button type="button" className="meta-srclink sess-stop" data-act="stop" title="end here and see how it went" onClick={() => setIdx((_i, n) => n)}>stop</button>}
         <span className="el-tag" data-el="card" data-form={el.form}>{FORM_LABEL[el.form]}</span>
         <button type="button" className="meta-srclink card-trail" onClick={openSource} title={`${plainMath(trail.join(' › '))}  o`}>
           {trail.map((t, i) => <bdi key={i} className={i ? 'ct-h' : 'ct-doc'}><MathText text={t} title={false} /></bdi>)}
           <span className="ms-arrow">↗</span>
         </button>
       </div>
-      <CardElement key={key} item={el} active={active} given={given.get(key)} locked={given.has(`${seq}:${returns.get(key)}`)} onGrade={(g, line) => onGrade(el, g, line)} onSkip={advance} onGone={(g) => setGoneAt((was) => (g ? key : was === key ? null : was))} onEdit={onEdit} learnable={!session?.practice && learnNew && (learnt.get(learnKey(el)) ?? key) === key} practice={!!session?.practice} learntHere={learnt.get(learnKey(el)) === key} onLearnt={() => onLearnt(el)} onSuspend={onSuspend} />
+      <CardElement key={key} item={el} active={active} given={given.get(key)} locked={given.has(`${seq}:${returns.get(key)}`)} onGrade={(g, line) => onGrade(el, g, line)} onSkip={advance} onGone={(g) => setGoneAt((was) => (g ? key : was === key ? null : was))} onEdit={onEdit} learnable={!session?.practice && learnNew && (learnt.get(learnKey(el)) ?? key) === key} practice={session?.practice ? rightBefore(items, idx, gradeAt) : undefined} learntHere={learnt.get(learnKey(el)) === key} onLearnt={() => onLearnt(el)} onSuspend={onSuspend} />
     </div>
   );
 }

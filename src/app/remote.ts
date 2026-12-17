@@ -65,7 +65,9 @@ export function readView(doc: Document = document): { view: Omit<RemoteView, 'v'
     return { view, els };
   }
   const end = root.querySelector('.session-end');
-  if (end) return { view: { title: '', count: '', kind: 'none', note: wordsOf(end), main, nav }, els };
+  // a practice's end offers the shaky ones again, and the way back
+  if (end) for (const b of Array.from(end.querySelectorAll<HTMLElement>('.pe-acts button'))) add(main, b, { id: b.dataset.act ?? '', label: wordsOf(b).replace(/ ⏎$/, '') });
+  if (end) return { view: { title: '', count: '', kind: 'none', note: wordsOf(end.querySelector('.pe-line') ?? end), main, nav }, els };
 
   const kind = s.sessionEl?.kind ?? (root.classList.contains('doc-session') ? root.dataset.el ?? 'read' : 'card');
   const title = s.sessionEl?.label ?? '';

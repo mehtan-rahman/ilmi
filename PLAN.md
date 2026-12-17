@@ -10189,6 +10189,7 @@ Then (the user: "if some cards gotta come back, shouldn't they be randomized a l
 so those missed came round in the order missed, the same each time. It goes back at a chance place among what is left
 (`backAt` in study.ts: four others first, half of them when few are left); `returns` and `dropped` move along with what
 it pushes on. The scheduled session still asks its returns at the end, in their steps.
+Superseded in part by 96.
 
 ### [x] 93. Tags on cards
 Asked by the user: "a way to tag any items (cards, decks, folders, notes, etc.) or perhaps we should just limit it to
@@ -10256,3 +10257,17 @@ A name too long for the tree or a notebook's tabs wraps instead of ending in `�
 row, and the mark, chevron, count and buttons keep to the first line. What a hover brings in lies over the row's end,
 so nothing wraps again under the pointer; a selected row no longer holds its buttons open where there is a pointer. A
 card's front in the tree is a preview and stays on one line. Seen in headless Chromium over the app's CSS.
+
+### [x] 96. Practice that works toward an exam, and tells the scheduler
+Asked by the user: "is there an exam review option? Like proper exam review? … i wonder if it could be more effective",
+then "with rwkv, shouldn't practice affect review schedule? in the sense youre just forcing a review". The practice
+there was, tuned, not a second one. `practice.ts` is the one place with its rules: a card is done once right twice
+running with others between (a miss starts it over, easy is done at once); the weakest first (the scheduler's recall,
+else stability and days since, lapses before their like, a little chance); a card that comes back goes within the next
+`IN_PLAY` (20), four others first after a miss, ten after a right answer. The end is a place, no longer a notice:
+`48 solid · 9 shaky`, the shaky ones again (⏎), `go on` after a `stop`, back to the deck. Its counts come from the walk
+and the grades in it, nothing more is kept.
+Under a scheduler with `recall` an answer is written as any grade is (`practiceCounts`): it reads recall off the log, so
+a rep it is not told of leaves it wrong, and it has no date to push about. The log has the repeats too, each its own
+line. Not a card never reviewed: a run through a new deck would begin all of it in one day. Under dates nothing is
+written, as before. The exam's day and name are a row in a deck's inspector (`ExamField`), other exams on the line kept.

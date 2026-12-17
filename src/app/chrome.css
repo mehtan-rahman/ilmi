@@ -164,6 +164,8 @@ html[data-mobile="1"] .top .right button.sync { padding: 12px 6px; margin: -12px
 .insp .kv .pri-field::placeholder, .insp .kv .af-field::placeholder { color: var(--fg-4); }
 .insp .kv .pri-field:focus, .insp .kv .af-field:focus { border-color: var(--accent); background: var(--paper); }
 .insp .kv .day-field { width: 120px; text-align: left; }
+.insp .kv .exam-field { display: inline-flex; flex-wrap: wrap; gap: 10px 4px; min-width: 0; }
+.insp .kv .exam-name { width: 120px; text-align: left; }
 .insp .kv .af-next { display: block; margin-top: 6px; font-size: var(--t-xs); }
 .insp .kv .insp-link {
   appearance: none;

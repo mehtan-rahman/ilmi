@@ -14,7 +14,7 @@ import { Vault } from '../../vault/index.js';
 import { applyBulk, deckRows, docsUnder } from '../deck.js';
 import { SESSION } from '../names.js';
 import { useApp, type DocInfo } from '../store.js';
-import { backAt, studyHeader, studyItems } from '../study.js';
+import { studyHeader, studyItems } from '../study.js';
 
 const CORPUS = join(import.meta.dirname, '../../format/__tests__/corpus/vault');
 const DECK = 'german.md';
@@ -56,15 +56,7 @@ describe('a deck', () => {
     ]);
   });
 
-  it('a card missed in practice goes back at a chance place, a few others first, never past the end', () => {
-    expect([0, 0.5, 0.999].map((r) => backAt(3, 13, () => r))).toEqual([7, 10, 13]);
-    // few left: half of them first, and none but itself, at once
-    expect([0, 0.999].map((r) => backAt(3, 5, () => r))).toEqual([4, 5]);
-    expect(backAt(3, 4, () => 0)).toBe(4);
-    expect(backAt(3, 3, () => 0.999)).toBe(3);
-  });
-
-  it('practice: every card, shuffled, as the random source says', async () => {
+  it('practice: every card, in an order the random source has a say in', async () => {
     const docs = await loaded(under(DECK));
     const all = studyItems(docs, NOW, { cram: true }).map(key).sort();
     let n = 0;

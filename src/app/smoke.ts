@@ -24055,8 +24055,9 @@ export async function smokeClaude(vault: Vault): Promise<void> {
 
 /**
  * `ILMI_SMOKE=practice`: a deck practised for an exam (`session.practice`): the deck bar's `practice · not scheduled`,
- * the session's header and tag, the buttons with nothing of the schedule on them, again asked once more at the end,
- * the end's notice, and every file of the collection as it was.
+ * the session's header and tag, the buttons with nothing of the schedule on them, every card until it is right twice,
+ * one missed among them, the end saying how it went with the shaky one to practise again, the deck's exam set from the
+ * inspector, and every file of the collection as it was but for that.
  */
 export async function smokePractice(vault: Vault): Promise<void> {
   const log = (s: string) => void info(`smoke practice: ${s}`);
@@ -24074,6 +24075,9 @@ export async function smokePractice(vault: Vault): Promise<void> {
     }
   };
   const key = (k: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  const { addDays, dayOf } = await import('../schedule/index.js');
+  const { setField } = await import('../format/index.js');
+  const { appNow } = await import('./clock.js');
   try {
     useApp.getState().setTheme('light');
     await poll(() => useApp.getState().files.length === 66, 'the sample is in the collection', 15000);
@@ -24101,26 +24105,40 @@ export async function smokePractice(vault: Vault): Promise<void> {
     key(' ');
     await poll(() => q('.recall-wrap .card[data-revealed="1"]'), 'space reveals');
     const gaps = qa('.grades button .gap').map((g) => g.textContent ?? '');
-    must(gaps.join('|') === 'asked again|||', `the buttons say only that again asks once more (${gaps.join(' · ')})`);
+    must(gaps.join('|') === 'asked again|once more|once more|done', `the buttons say what becomes of the card (${gaps.join(' · ')})`);
     await shot('practice-grades');
     const first = q('.recall-wrap .card .face.front')?.textContent;
     key('1');
     await poll(() => useApp.getState().session!.items.length === total + 1, 'again adds the card once more');
     let met = false;
-    for (let i = 1; i <= total; i++) {
+    for (let i = 1; i <= 3 * total && !q('.practice-end'); i++) {
       await poll(() => q('.recall-wrap .card[data-revealed="0"]'), `card ${i + 1} up`);
       if (q('.recall-wrap .card .face.front')?.textContent === first) met = true;
       key(' ');
       await poll(() => q('.recall-wrap .card[data-revealed="1"]'), `card ${i + 1} revealed`);
+      const up = q('.recall-wrap .card');
       key('3');
+      await poll(() => q('.recall-wrap .card') !== up, `card ${i + 1} graded`);
     }
     must(met, 'the card missed is asked again among the rest');
-    await poll(() => qa('.notice, .note').some((n) => n.textContent?.includes('nothing scheduled')) || null, `the end says: ${plural(total + 1, 'rep')} over ${plural(total, 'card')}, nothing scheduled`);
+    must(useApp.getState().session!.items.length === 2 * total + 1, `each of ${total} right twice, and one miss`);
+    must(q('.pe-line')?.textContent === `${total - 1} solid · 1 shaky`, `the end says how it went: ${q('.pe-line')?.textContent}`);
     await shot('practice-end');
     await sleep(2000);
     const after = await texts();
     const changed = Object.keys(before).filter((p) => before[p] !== after[p]);
     must(changed.length === 0, `no file changed (${changed.join(', ') || 'none'})`);
+    q<HTMLElement>('[data-act="shaky"]')!.click();
+    await poll(() => q('.recall-wrap .card[data-revealed="0"]'), 'the shaky one again');
+    must(useApp.getState().session!.items.length === 1, 'and it alone');
+    q<HTMLElement>('[data-act="stop"]')!.click();
+    await poll(() => q('.pe-line')?.textContent === '0 solid · 0 shaky · 1 not reached', 'stopped: not reached');
+    q<HTMLElement>('[data-act="back"]')!.click();
+    await poll(() => q('.deck-study .ds-study'), 'back to the deck');
+    await poll(() => q('.exam-field .day-field'), 'the inspector has its exam');
+    await vault.update(deck!, (d) => setField(d, 'exam', [{ day: addDays(dayOf(appNow()), 30), label: 'final' }]));
+    await poll(() => q<HTMLInputElement>('.exam-name')?.value === 'final', 'named');
+    await shot('practice-exam');
     log('done');
   } catch (e) {
     log(`failed: ${e instanceof Error ? e.message : String(e)}`);

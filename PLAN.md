@@ -10185,6 +10185,10 @@ the card's line says `practice · not scheduled`, the header `<deck> · practice
 reviews written). **Checks:** `study.test.ts` (the shuffle), `session-returns.test.ts` (nothing written, again until
 good); `ILMI_SMOKE=practice` on the Mac: 27 ok, 3 shots (the deck bar, the grades, the end), every file of the
 collection unchanged after the session.
+Then (the user: "if some cards gotta come back, shouldn't they be randomized a lil?"): a card missed had gone to the end,
+so those missed came round in the order missed, the same each time. It goes back at a chance place among what is left
+(`backAt` in study.ts: four others first, half of them when few are left); `returns` and `dropped` move along with what
+it pushes on. The scheduled session still asks its returns at the end, in their steps.
 
 ### [x] 93. Tags on cards
 Asked by the user: "a way to tag any items (cards, decks, folders, notes, etc.) or perhaps we should just limit it to

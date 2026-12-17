@@ -251,13 +251,13 @@ export interface Session {
   marks?: SessionMarks;
   /** Studied ahead of the schedule (a cram): a card graded into its steps is not asked again in it. */
   cram?: boolean;
-  /** Reps, not reviews (`practice`): no grade is written, every card is asked as a test, one graded again is asked once more at the end. */
+  /** Reps, not reviews (`practice`): no grade is written, every card is asked as a test, one graded again is asked once more, further on. */
   practice?: boolean;
 }
 
 /**
  * A session's record of itself, by `seq:index`: grades given, cards learnt, what was done to a topic. Held by reference, changed in place.
- * `returns`: a card graded into its learning steps (due later today) is asked again, appended to the walk: by the asking
+ * `returns`: a card graded into its learning steps (due later today) is asked again, appended to the walk (in practice put back among the rest): by the asking
  * graded, the index of the element that asks it again. `dropped`: the indexes of those not to be asked after all (the grade
  * that brought one back was given again, and moved its card out of today); the walk steps over them and does not count them.
  */

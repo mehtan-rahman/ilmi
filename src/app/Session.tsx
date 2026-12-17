@@ -15,7 +15,9 @@
 // what is left, however often it takes, and before its instant when nothing
 // else is left; each asking is a review of its own. So the end comes with no
 // card minutes from due. `returns` and `dropped` (the session's marks) keep
-// which asking brought which element, and which are not asked after all.
+// which asking brought which element, and which are not asked after all. In
+// practice a card missed goes back among what is left instead, at a chance
+// place (`backAt`).
 
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -34,7 +36,7 @@ import { plainMath } from './chromeText.js';
 import { Reader, clozeHTML, faceDir, faceHTML } from './Reader.js';
 import { useApp, type El, type SessionMarks } from './store.js';
 import { useDoc } from './useDoc.js';
-import { studyHeader } from './study.js';
+import { backAt, studyHeader } from './study.js';
 import { actOnPassage } from './passages.js';
 import { focusInBook } from './bookNotes.js';
 import { activeExamAt, currentVault, logDocAction, note, openNode, optionsAt, unlogReading } from './vault.js';
@@ -808,7 +810,7 @@ export function Session({ active, onOpen }: Props) {
 
   /**
    * Whether the card graded at `ask` comes back (`on`): `item` appended to the walk, to be asked once everything
-   * else has had its turn, the total one more; or, its grade given again, the element it brought taken out of the
+   * else has had its turn (in practice, at a chance place among the rest), the total one more; or, its grade given again, the element it brought taken out of the
    * walk or put back in. One already graded stays as it is. `late`: said once the grade is written and differs from
    * what was told at the grade; nothing is added to a session already at its end.
    */
@@ -817,8 +819,20 @@ export function Session({ active, onOpen }: Props) {
     const slot = returns.get(ask);
     if (slot === undefined) {
       if (!on || (late && onFrom(s.session.at ?? 0, s.session.items.length) >= s.session.items.length)) return {};
-      returns.set(ask, s.session.items.length);
-      return { session: { ...s.session, items: [...s.session.items, item] } };
+      const list = s.session.items;
+      let to = list.length;
+      if (s.session.practice) {
+        // past every element graded, so what is kept by an element's place holds; what waits after it is one further on
+        let from = idx + 1;
+        for (const k of given.keys()) from = Math.max(from, Number(k.slice(k.lastIndexOf(':') + 1)) + 1);
+        to = backAt(from, list.length);
+        for (const [k, at] of returns) if (at >= to) returns.set(k, at + 1);
+        const later = [...dropped].filter((at) => at >= to);
+        for (const at of later) dropped.delete(at);
+        for (const at of later) dropped.add(at + 1);
+      }
+      returns.set(ask, to);
+      return { session: { ...s.session, items: [...list.slice(0, to), item, ...list.slice(to)] } };
     }
     if (given.has(`${seq}:${slot}`) || on !== dropped.has(slot)) return {};
     if (on) dropped.delete(slot); else dropped.add(slot);
@@ -835,7 +849,7 @@ export function Session({ active, onOpen }: Props) {
     const vault = currentVault();
     if (!vault) return;
     hapticGrade(g);
-    // practice: nothing written; again asks the card once more at the end (given again, as the grade now says)
+    // practice: nothing written; again asks the card once more, further on (given again, as the grade now says)
     if (session?.practice) {
       given.set(key, { g, run: Promise.resolve(null), written: null, from: line, next: line as CardSchedule });
       comeBack(key, shown, g === 1);

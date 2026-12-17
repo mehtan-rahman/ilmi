@@ -11,7 +11,8 @@
 // the review.
 //
 // `practice` takes the same cards shuffled, for reps: the session asks each
-// as a test, writes no grade, and asks one graded again once more at its end.
+// as a test, writes no grade, and asks one graded again once more, at a chance
+// place among what is left (`backAt`).
 
 import type { Doc } from '../format/index.js';
 import { buryLinked, cardsById, docItems, examQueue, isDue, itemKey as dayKey, slotKeys, sortQueue, stepsAhead, type CardItem, type ExamAt, type LinkedCard, type QueueItem } from '../schedule/index.js';
@@ -74,6 +75,21 @@ function shuffled<T>(list: readonly T[], random: () => number): T[] {
     [out[i], out[j]] = [out[j]!, out[i]!];
   }
   return out;
+}
+
+/** A card missed in practice is asked again no sooner than this many others on, while there are as many left to come and more. */
+export const BACK_GAP = 4;
+
+/**
+ * Where a card missed in practice goes back into the walk: a chance place
+ * from `from` (the first element not yet asked) to the end (`n`), so cards
+ * missed do not come round in the order they were missed. A few others come
+ * first; with few left, half of them, so the last ones keep changing places.
+ */
+export function backAt(from: number, n: number, random: () => number = Math.random): number {
+  const left = Math.max(0, n - from);
+  const least = Math.min(BACK_GAP, Math.ceil(left / 2));
+  return from + least + Math.floor(random() * (left - least + 1));
 }
 
 /** `german · A1 · 12 left`: the session header over a deck. */

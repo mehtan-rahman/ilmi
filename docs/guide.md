@@ -764,7 +764,8 @@ grade does that brings a card back within the hour; an hour or more says
 hours, then days. A deck studied ahead (`cram`)
 asks each card once. `practice · not scheduled` on a deck (or the palette's
 `practice…`) is reps for an exam: every card, shuffled, nothing written to the
-schedule, and a card you miss comes back until you get it.
+schedule, and a card you miss comes back until you get it, each time at a
+chance place among the cards left, a few others first.
 
 Cards can carry tags. Select cards in a deck and press `tag…`, then type
 the tags, separated by spaces (`nasara sahih`); `-nasara` takes one off. A

@@ -338,4 +338,34 @@ describe('what does not bring a card back', () => {
     expect([await line(a!), await line(b!)]).toEqual(before);
     expect(logged).toHaveLength(0);
   });
+
+  it('practice: cards missed go back among the rest, not in the order missed; ‹ back, a grade changed takes out the right one', async () => {
+    const cards = reviewed(8);
+    const ids = () => (useApp.getState().session!.items as CardItem[]).map((i) => cards.findIndex((c) => c.id === i.id));
+    const roll = vi.spyOn(Math, 'random');
+    try {
+      await start(cards, { practice: true });
+      // the first missed: to the end; the second: as soon as may be, four others first, ahead of it
+      roll.mockReturnValue(0.999);
+      await grade(1);
+      roll.mockReturnValue(0);
+      await grade(1);
+      expect(ids()).toEqual([0, 1, 2, 3, 4, 5, 1, 6, 7, 0]);
+      const marks = useApp.getState().session!.marks!;
+      expect([...marks.returns.values()]).toEqual([9, 6]);
+      // ‹ to the first, good after all: its own return goes, though it has moved along
+      await key('['); await key('[');
+      await key('3'); await settle();
+      expect([...marks.dropped]).toEqual([9]);
+      expect(count()).toBe('2 / 9');
+      await key(']');
+      // a miss put in ahead of one taken out moves it along with the rest
+      await grade(1);
+      expect(ids()).toEqual([0, 1, 2, 3, 4, 5, 1, 2, 6, 7, 0]);
+      expect([...marks.dropped]).toEqual([10]);
+      for (let i = 0; i < 7; i++) await grade(3);
+      expect(end()).toContain('all done');
+      expect(logged).toHaveLength(0);
+    } finally { roll.mockRestore(); }
+  });
 });

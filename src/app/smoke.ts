@@ -24105,17 +24105,16 @@ export async function smokePractice(vault: Vault): Promise<void> {
     await shot('practice-grades');
     const first = q('.recall-wrap .card .face.front')?.textContent;
     key('1');
-    await poll(() => useApp.getState().session!.items.length === total + 1, 'again adds the card to the end');
-    for (let i = 1; i < total; i++) {
+    await poll(() => useApp.getState().session!.items.length === total + 1, 'again adds the card once more');
+    let met = false;
+    for (let i = 1; i <= total; i++) {
       await poll(() => q('.recall-wrap .card[data-revealed="0"]'), `card ${i + 1} up`);
+      if (q('.recall-wrap .card .face.front')?.textContent === first) met = true;
       key(' ');
       await poll(() => q('.recall-wrap .card[data-revealed="1"]'), `card ${i + 1} revealed`);
       key('3');
     }
-    await poll(() => q('.recall-wrap .card[data-revealed="0"] .face.front')?.textContent === first, 'the card missed is asked again at the end');
-    key(' ');
-    await poll(() => q('.recall-wrap .card[data-revealed="1"]'), 'revealed');
-    key('3');
+    must(met, 'the card missed is asked again among the rest');
     await poll(() => qa('.notice, .note').some((n) => n.textContent?.includes('nothing scheduled')) || null, `the end says: ${plural(total + 1, 'rep')} over ${plural(total, 'card')}, nothing scheduled`);
     await shot('practice-end');
     await sleep(2000);

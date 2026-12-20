@@ -10260,7 +10260,7 @@ card's front in the tree is a preview and stays on one line. Seen in headless Ch
 
 ### [x] 96. Practice that works toward an exam, and tells the scheduler
 Asked by the user: "is there an exam review option? Like proper exam review? … i wonder if it could be more effective",
-then "with rwkv, shouldn't practice affect review schedule? in the sense youre just forcing a review". The practice
+then "with [the scheduler], shouldn't practice affect review schedule? in the sense youre just forcing a review". The practice
 there was, tuned, not a second one. `practice.ts` is the one place with its rules: a card is done once right twice
 running with others between (a miss starts it over, easy is done at once); the weakest first (the scheduler's recall,
 else stability and days since, lapses before their like, a little chance); a card that comes back goes within the next
@@ -10274,7 +10274,7 @@ written, as before. The exam's day and name are a row in a deck's inspector (`Ex
 
 ### [x] 97. Time a day, not a count; practice counts new cards too
 Asked by the user: "I like woz's / supermemo's framing of the queue in that it was never meant for you to try and beat
-every single day. especially with the rwkv algorithm, i think healthier framing is just allocate some set time every
+every single day. especially with [a scheduler without dates], i think healthier framing is just allocate some set time every
 day", and of practice leaving new cards unwritten: "I think we should change the practice thing no? And find how to
 accomodate?" The count budget gave way to minutes (`dayTime.ts`, the one place): 20 when never set, empty for none,
 kept in `.ilmi/state.json` as `minutes`. The pace is the median of your latest 300 answers and readings from the log
@@ -10284,5 +10284,5 @@ budget and 0 as nothing above). The top strip says `12 min left`, then `done for
 pointer. A session from the queue walks everything due and keeps the time it spends (`session.timed`, counted as the
 log counts it); spent, it waits at `done for today · n more due` with `keep going` (⏎). Practice under a scheduler
 without dates writes every answer, a new card's too: the deck is in the queue at once, the minutes keep it from being a
-wall. The plugin cache went from 64 to 256 MB a plugin (RWKV's state, about 80 KB a card: about 3,000 cards kept).
+wall. The plugin cache went from 64 to 256 MB a plugin (a scheduler plugin's state over the log).
 The queue-session model runs with no minutes: its rule is the session's counter, which a timed session does not show.

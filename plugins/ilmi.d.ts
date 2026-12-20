@@ -423,13 +423,13 @@ export interface SchedulerApi {
 
 /**
  * Bytes kept on this device for this collection, outside it: not synced, not exported. For what is costly to make
- * again and can be (a model's state over the log). 64 MB a plugin at most, over all its keys; a key is lowercase
+ * again and can be (a model's state over the log). 256 MB a plugin at most, over all its keys; a key is lowercase
  * letters, digits, `-`, `_` and `.`.
  */
 export interface CacheApi extends CacheKeys {
   /**
    * The same, for the device and not for one collection: what every collection on it can share and none of them
-   * made (a model's weights, loaded once). 64 MB a plugin of its own, beside each collection's. Since api 3.
+   * made (a model's weights, loaded once). 256 MB a plugin of its own, beside each collection's. Since api 3.
    */
   device: CacheKeys;
 }

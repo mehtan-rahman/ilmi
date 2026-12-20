@@ -107,7 +107,7 @@ const reviewed = (n: number): CardItem[] => {
 let seq = 500;
 const start = async (items: QueueItem[], more: { cram?: boolean; practice?: boolean } = {}) => {
   useApp.setState({
-    vault: dir, tree: vault.tree, files: vault.documents(), docs, order: vault.order, reveal: null, examFilter: null, log: [], budget: 0,
+    vault: dir, tree: vault.tree, files: vault.documents(), docs, order: vault.order, reveal: null, examFilter: null, log: [], minutes: 0,
     learnNew: false, phone: false, queue: [], panes: openTab(emptyPanes(), ':session'), session: { seq: ++seq, items, ...more },
   });
   await mount();
@@ -357,7 +357,7 @@ describe('what does not bring a card back', () => {
     expect(host.querySelector('[data-act="shaky"]')).toBeNull();
   });
 
-  it('practice under a scheduler without dates: every answer is a review, but not on a card never reviewed', async () => {
+  it('practice under a scheduler without dates: every answer is a review, a new card too', async () => {
     const [a] = reviewed(1);
     const fresh = all.find((i): i is CardItem => i.kind === 'card' && !i.sched?.reps && i.groups === 1 && i.dir !== 'r' && i.id !== undefined && !i.link)!;
     const reps = (await line(a!))!.reps!;
@@ -367,17 +367,45 @@ describe('what does not bring a card back', () => {
       await start([a!, fresh], { practice: true });
       expect(host.querySelector('.cm-practice')?.textContent).toBe('practice · counts as a review');
       await grade(1);
-      expect(host.querySelector('.cm-practice')?.textContent).toBe('practice · not scheduled');
+      expect(host.querySelector('.cm-practice')?.textContent).toBe('practice · counts as a review');
       await grade(4);
       await grade(3);
       await grade(3);
       expect(host.querySelector('.pe-line')?.textContent).toBe('1 solid · 1 shaky');
-      expect(logged.map((r) => [r.card, r.g, r.by])).toEqual([[a!.id, 1, 'r'], [a!.id, 3, 'r'], [a!.id, 3, 'r']]);
-      expect(new Set(logged.map((r) => r.at)).size).toBe(3);
+      expect(logged.map((r) => [r.card, r.g, r.by])).toEqual([[a!.id, 1, 'r'], [fresh.id, 4, 'r'], [a!.id, 3, 'r'], [a!.id, 3, 'r']]);
       expect((await line(a!))!.reps).toBe(reps + 3);
       expect(inSteps(await line(a!))).toBe(false);
-      expect(await line(fresh)).toEqual(was);
+      expect((await line(fresh))!.reps).toBe(1);
+      expect(was?.reps ?? 0).toBe(0);
     } finally { slot.dateless = false; }
+  });
+
+  it('the day\'s minutes: the header says what is left; spent, it waits at done for today; keep going goes on', async () => {
+    const cards = reviewed(3);
+    let t = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => t);
+    try {
+      useApp.setState({ vault: dir, tree: vault.tree, files: vault.documents(), docs, order: vault.order, reveal: null, examFilter: null, log: [], minutes: 0,
+        learnNew: false, phone: false, queue: [], panes: openTab(emptyPanes(), ':session'), session: { seq: ++seq, items: cards, timed: { left: 90_000, spent: 0 } } });
+      await mount();
+      expect(count()).toBe('2 min left');
+      const first = front();
+      // forty seconds on the first: a minute left
+      t += 40_000;
+      await grade(3);
+      expect(count()).toBe('1 min left');
+      expect(front()).not.toBe(first);
+      // over a minute on the next counts a minute, as the log counts it: the minutes are spent
+      t += 300_000;
+      await grade(3);
+      expect(end()).toContain('done for today');
+      expect(host.querySelector('.pe-sub')?.textContent).toBe('1 more due');
+      await key('Enter'); await settle();
+      expect(host.querySelector('.session-end')).toBeNull();
+      expect(count()).toBe('3 / 3');
+      await grade(3);
+      expect(end()).toContain('all done, 3 items');
+    } finally { clock.mockRestore(); }
   });
 
   it('practice: stop ends it where it is; go on picks it up', async () => {

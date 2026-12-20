@@ -10,10 +10,10 @@
 // is asked again while it is still worth something.
 //
 // Under a scheduler without dates (`recall`, `schedule/slot.ts`) an answer
-// is a review like any other: it reads how well a card is known off every
-// answer given, and there is no date to push about. Under one with dates
-// nothing is written. A card never reviewed is not written under either: a
-// deck run through once would be all its new cards begun on one day.
+// is a review like any other, a new card's too: it reads how well a card is
+// known off every answer given, and there is no date to push about. A deck
+// practised is then in the queue at once; the day's minutes (`dayTime.ts`)
+// keep that from being a wall. Under one with dates nothing is written.
 
 import type { Grade } from '../schedule/index.js';
 import { whenToDate, type CardItem, type QueueItem } from '../schedule/index.js';

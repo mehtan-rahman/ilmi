@@ -435,11 +435,12 @@ export interface Fold { above: QueueItem[]; below: QueueItem[] }
 
 /**
  * A day's sorted queue split at the budget: the first `n` items and the
- * rest. A budget of 0 (or less) is no budget: everything is above.
+ * rest (`Infinity`, no budget: everything is above; 0, nothing is).
  */
 export function fold(items: QueueItem[], n: number): Fold {
-  if (n <= 0 || items.length <= n) return { above: items, below: [] };
-  return { above: items.slice(0, n), below: items.slice(n) };
+  if (items.length <= n) return { above: items, below: [] };
+  const k = Math.max(0, Math.floor(n));
+  return { above: items.slice(0, k), below: items.slice(k) };
 }
 
 /** Was the item's stored due before `now`'s day: the backlog, as against what is first due today. */

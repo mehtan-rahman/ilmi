@@ -27,8 +27,8 @@ it belongs to:
   same.
 
 One queue holds the day: cards, reading, sections, drafts, sorted by a draw
-around each item's priority so the top holds and the middle mixes. A budget
-folds the day at as many elements as you have time for.
+around each item's priority so the top holds and the middle mixes. You give it
+some minutes a day, and what doesn't fit waits.
 
 Every document is Markdown, and `export collection` writes the whole
 collection out as a folder (or a zip) of plain files you can read and edit
@@ -121,7 +121,8 @@ On an iPhone the day is the face: the queue, a card in a session, the tree behin
 - **The order** is a draw around each item's priority, the same all day and
   another the next. Postpone (`p`) grows an interval by 1.2; the backlog
   rule only holds a book over to tomorrow.
-- **The budget** folds the day at that many elements; `postpone the rest`
+- **Time a day** (20 minutes unless changed): the queue draws a line where your
+  time likely runs out, and a session stops when it does; `postpone the rest`
   pushes what was due before today and leaves today's alone.
 
 `design/sim/` holds the simulation this was tuned on: at forty-five minutes

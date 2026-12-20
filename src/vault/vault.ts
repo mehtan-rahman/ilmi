@@ -43,8 +43,8 @@ export interface VaultState {
   sidebar?: { width?: number; hidden?: boolean };
   /** Inspector width in px, and whether it is open. */
   inspector?: { width?: number; open?: boolean; panel?: string | undefined };
-  /** How many elements a day holds; the queue folds there. 0 or absent is no fold. */
-  budget?: number;
+  /** Minutes a day for the queue; 0 is no limit, absent the default (`dayTime.ts`). */
+  minutes?: number;
   /** The folder an `ilmi://new` link lands in when it names none; `''` or absent is the root. */
   clippings?: string;
   /** Notebooks (documents with `tabs: true`) whose tab rail is folded to a strip. */

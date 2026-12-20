@@ -64,7 +64,7 @@ beforeAll(async () => {
     docs[p] = { type: m.type, frozen: m.frozen, cards: doc.blocks.filter((b) => b.kind === 'card').length, due: 0 };
     if (m.title !== undefined) docs[p]!.title = m.title;
   }
-  useApp.setState({ vault: dir, tree: vault.tree, files: vault.documents(), docs, order: vault.order, queue: await build(), examFilter: null, log: [], budget: 0 });
+  useApp.setState({ vault: dir, tree: vault.tree, files: vault.documents(), docs, order: vault.order, queue: await build(), examFilter: null, log: [], minutes: 0 });
 });
 afterAll(async () => {
   setClockDay(null);

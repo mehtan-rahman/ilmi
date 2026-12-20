@@ -934,7 +934,7 @@ export function DeckBrowser({ home, active }: BrowserProps) {
             <span className="lbl">include not due</span>
           </label>
         )}
-        <label className="ds-cram ds-practice" title={dateless ? 'every card, the weakest first, until each is right twice; answers count as reviews, except on cards never reviewed' : 'every card, the weakest first, until each is right twice; nothing is written to the schedule'}>
+        <label className="ds-cram ds-practice" title={dateless ? 'every card, the weakest first, until each is right twice; answers count as reviews' : 'every card, the weakest first, until each is right twice; nothing is written to the schedule'}>
           <input type="checkbox" checked={practice} onChange={(e) => setPractice(e.target.checked)} />
           <span className="lbl">{dateless ? 'practice' : 'practice · not scheduled'}</span>
         </label>

@@ -14,6 +14,7 @@ import { fetch as httpFetch } from '@tauri-apps/plugin-http';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { appNow } from '../app/clock.js';
 import { dueToday, gapLabel, gapOfDue } from '../app/items.js';
+import { budgetFor } from '../app/dayTime.js';
 import { cardsPath, kindOf, tabKindOf } from '../app/names.js';
 import { activeTab } from '../app/panes.js';
 import { useApp } from '../app/store.js';
@@ -97,7 +98,7 @@ const bridge: Bridge = {
   fetch: (url, init) => (devNet.fetch ?? httpFetch)(url, init),
   today: () => {
     const s = useApp.getState();
-    return dueToday(s.queue, new Date(), s.budget).map(toElement);
+    return dueToday(s.queue, new Date(), budgetFor(s.queue, s, new Date())).map(toElement);
   },
   onQueue: (fn) => useApp.subscribe((s, p) => { if (s.queue !== p.queue) fn(); }),
   current: () => {

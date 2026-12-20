@@ -768,11 +768,11 @@ twice with others between (`easy` is done at once, a miss starts it over). A
 card that comes back does so within the next twenty, so a long deck is a small
 batch at a time. The end, or `stop` on the way, says how it went (`48 solid · 9
 shaky`: shaky was missed, or not right twice yet) and offers the shaky ones
-again. With dates (the built in scheduler) nothing is written. With a scheduler
-that has none (fsrs-7, a plugin's) a practice answer is a review like any
-other, since it reads how well you know a card off every answer; only a card
-never reviewed stays new, so a run through a deck does not begin it all in one
-day. The card's line says which it is.
+again. With the built in scheduler nothing is written. With a scheduler
+that has no dates (fsrs-7, a plugin's) every practice answer is a review,
+new cards included, since it works out how well you know a card from every
+answer. A deck you practise is then in your queue from the next day, and the
+time a day keeps that from piling up. The card's line says which it is.
 
 A deck's exam is set in the inspector, `exam on`: a day, then a name. Its
 cards are brought round before it.
@@ -817,9 +817,9 @@ shows that kind only, still in priority order, and ⏎ (or a row pressed, or
 composes with an exam's chip: `recall` and `midterm 2` together is the cards
 studied toward it. The focus is this device's, kept per collection and never
 synced: a phone left on `recall` stays there while the Mac shows everything.
-The budget is the whole day's: a narrowed list has no fold, and a focus
-walks everything due of its kind. To have a focus keep to the budget, turn
-on `focus stays within daily budget` in the settings (⌘,): the
+The day's time is for the whole day: a narrowed list has no fold, and a focus
+walks everything due of its kind. To have a focus keep to it, turn
+on `a focus keeps to the time a day` in the settings (⌘,): the
 narrowed list then folds where the day's does, and ⏎ walks only what is
 above the fold of that kind.
 
@@ -837,7 +837,7 @@ it (`deck or #tag`; ↓ ↑ move in it, ⏎ presses the lit row, → opens a dec
 ← closes it).
 What is on shows after the word as small chips (`safwa ×`,
 `not safwa #مزيد ×`), × taking one off; `clear` in the list lets everything
-back. The filtered day is the day: the budget folds it, and ⏎, a row
+back. The filtered day is the day: its time folds it, and ⏎, a row
 pressed, the phone's button and the remote all walk only that. Like the
 focus, the filter is this device's, kept per collection and never synced.
 
@@ -881,7 +881,7 @@ you ask, and it is offered once the log has 64 reviews of cards seen before,
 the least the fit trains from. The fitted weights are the collection's and
 sync with it. Fit again after some months of reviews.
 
-### Priority, growth, and the budget
+### Priority, growth, and the time a day
 
 The inspector sets a priority, 0 first and 100 last, on a document or on the
 selected card; what is due sorts by a draw around it, the same all day and
@@ -890,9 +890,20 @@ topic's growth, the factor each pass multiplies the interval by (1.6
 reading, 1.5 writing), and shows the next three intervals (a source with
 reading left shows its cadence instead), and a reading's interval outright
 (`ivl` and `due = today + ivl`, nothing else: come back in 100 days for what
-is not understood yet); postpone grows the interval by 1.2. A budget folds
-the day at that many elements: the top strip counts what is above the fold
-and a session walks it. `postpone the rest`, a row under the fold or a
+is not understood yet); postpone grows the interval by 1.2.
+
+`time a day` in the settings is how long you give the queue, 20 minutes
+unless you change it (empty for no limit). The queue isn't something to
+finish. What's left at the end of your time waits for another day, and with
+a scheduler without dates (fsrs-7, a plugin's) it is the least urgent part:
+cards come in order of how likely you are to have forgotten them. The top
+strip says how much time is left today (`12 min left`, then `done for
+today`), with the number due under the pointer. The queue draws a line where
+your time is likely to run out, going by how long a card and a reading
+usually take you. A session from the queue stops once the time is used and
+says `done for today`. `keep going` (⏎) carries on through the rest. Time is
+counted from the review log, a minute at most for a card, so every device
+agrees and a card left open doesn't eat the day. `postpone the rest`, a row under the fold or a
 palette command, postpones the backlog, the reading and writing due before
 today, and leaves what is first due today alone; cards stay where they are;
 `postpone backlog at start of day`, a setting off by default, runs

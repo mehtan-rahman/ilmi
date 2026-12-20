@@ -37,6 +37,7 @@ import { Reader, clozeHTML, faceDir, faceHTML } from './Reader.js';
 import { useApp, type El, type SessionMarks } from './store.js';
 import { useDoc } from './useDoc.js';
 import { studyHeader } from './study.js';
+import { minutesWord } from './dayTime.js';
 import { BACK_GAP, RIGHT, RIGHT_GAP, backAt, lineOf as learnKey, rightAfter, rightBefore, tally, tallyLine, weakestFirst } from './practice.js';
 import { actOnPassage } from './passages.js';
 import { focusInBook } from './bookNotes.js';
@@ -216,8 +217,8 @@ const practiceGaps = (before: number): Record<Grade, string> => {
   return { 1: word(1), 2: word(2), 3: word(3), 4: word(4) };
 };
 
-/** Whether a practice answer is a review: under a scheduler without dates, on a line that has one already (`practice.ts`). */
-const practiceCounts = (line: CardSchedule | undefined): boolean => !!line?.reps && !!schedulerSlot()?.active()?.recall;
+/** Whether a practice answer is a review: under a scheduler without dates (`practice.ts`). */
+const practiceCounts = (_line?: CardSchedule): boolean => !!schedulerSlot()?.active()?.recall;
 
 function CardElement({ item, active, given, locked, onGrade, onSkip, onGone, onEdit, learnable, practice, learntHere, onLearnt, onSuspend }: CardProps) {
   const loaded = useDoc(item.path);
@@ -525,15 +526,16 @@ export function doneWord(item: ReadItem | WriteItem | SectionItem, action: DocAc
 /**
  * One of the three on a topic: written to its document, through its page when it is open, so what was just typed there is written first.
  * `seen` is given the document as it was just before, for an undo; of a passage, which is in no document, `kept` is given the undo itself.
+ * `ms`: the time spent on it, when a session knows it (the day's minutes count it).
  */
-export function actOnDoc(item: ReadItem | WriteItem | SectionItem, action: DocAction, pos?: number, y?: number, seen?: (before: Doc) => void, kept?: (undo: () => Promise<void>) => void): Promise<unknown> {
+export function actOnDoc(item: ReadItem | WriteItem | SectionItem, action: DocAction, pos?: number, y?: number, seen?: (before: Doc) => void, kept?: (undo: () => Promise<void>) => void, ms?: number): Promise<unknown> {
   const now = appNow();
   hapticTick();
   // a passage is in no document: its line is among its PDF's marks, and `kept` is given what puts it back
   if (item.kind === 'section' && item.passage) {
     const run = actOnPassage(item, action).then((undo) => { if (undo) kept?.(undo); });
     if (action === 'on') emitDocAction(item);
-    void run.then(() => logDocAction(item, action, pos), () => {});
+    void run.then(() => logDocAction(item, action, pos, ms), () => {});
     return run;
   }
   const run = writeDoc(item.path, (doc) => {
@@ -543,7 +545,7 @@ export function actOnDoc(item: ReadItem | WriteItem | SectionItem, action: DocAc
     else advanceWrite(doc, action, now);
   });
   if (action === 'on') emitDocAction(item);
-  void run.then(() => logDocAction(item, action, pos), () => {});
+  void run.then(() => logDocAction(item, action, pos, ms), () => {});
   return run;
 }
 
@@ -689,11 +691,26 @@ export function Session({ active, onOpen }: Props) {
   const backFrom = (i: number) => { while (i >= 0 && dropped.has(i)) i--; return i; };
   // where it is, kept with the session for the same reason; a new session starts from its first element
   const idx = onFrom(session?.at ?? 0, total);
+  // a move on or back: under the day's minutes, the time on the element left counts (as the log counts it), and once
+  // they are spent the session waits at `done for today`
   const setIdx = (to: (i: number, n: number) => number) => useApp.setState((s) => {
     if (!s.session || s.session.seq !== seq) return {};
     const n = s.session.items.length;
-    return { session: { ...s.session, at: to(onFrom(s.session.at ?? 0, n), n) } };
+    const from = onFrom(s.session.at ?? 0, n);
+    const at = to(from, n);
+    const t = s.session.timed;
+    if (!t || at === from) return { session: { ...s.session, at } };
+    const on = Math.min(s.session.items[from]?.kind === 'card' ? 60_000 : 20 * 60_000, Math.max(0, Date.now() - shownAt.current));
+    const timed = { ...t, spent: t.spent + on };
+    return { session: { ...s.session, at, timed, ...(timed.spent >= timed.left && at < n ? { stopped: true } : {}) } };
   });
+  // `keep going`: on past the day's minutes, to the end of what is due
+  const keepGoing = () => useApp.setState((s) => {
+    if (!s.session || s.session.seq !== seq) return {};
+    const { timed: _t, stopped: _s, ...rest } = s.session;
+    return { session: rest };
+  });
+  const stopped = !!session?.stopped && idx < total;
   const el = items[idx];
   // what the counter says: the elements asked, and how many are before this one
   const asked = total - dropped.size;
@@ -709,9 +726,11 @@ export function Session({ active, onOpen }: Props) {
   useEffect(() => { shownAt.current = Date.now(); }, [session?.seq, idx]);
 
   // the tab follows the element
+  // (none while it waits at `done for today`: the next element is not up)
+  const waiting = !!session?.stopped;
   useEffect(() => {
-    useApp.setState({ sessionEl: el ? { kind: el.kind, label: plainMath(sourceLabel(el, docs)), item: el } : null });
-  }, [el, docs]);
+    useApp.setState({ sessionEl: el && !waiting ? { kind: el.kind, label: plainMath(sourceLabel(el, docs)), item: el } : null });
+  }, [el, docs, waiting]);
   useEffect(() => () => useApp.setState({ sessionEl: null }), []);
 
   // a session over one deck ends where it began: back on the deck's lens
@@ -752,10 +771,11 @@ export function Session({ active, onOpen }: Props) {
   useKeys(active, (key, e) => {
     if (key === '[') { goPrev(); return true; }
     if (key === ']') { goNext(); return true; }
+    if (key === 'Enter' && stopped) { if (!e.repeat) keepGoing(); return true; }
     if (key === 'Enter' && !el && session?.practice) { if (!e.repeat) (stands.shaky.length ? shakyAgain : toDeck)(); return true; }
     if (key === 'o' && el?.kind === 'card') { if (!e.repeat) goToSource(); return true; }
     return false;
-  }, [total, el, past, seq]);
+  }, [total, el, past, seq, stopped]);
 
   const fail = failed('grade');
 
@@ -974,7 +994,7 @@ export function Session({ active, onOpen }: Props) {
     acted.set(at, { action, word: doneWord(item, action, now, pos) });
     let before = null as Doc | null;
     let putBack = null as (() => Promise<void>) | null;
-    const run = actOnDoc(item, action, pos, y, (doc) => { before = doc; }, (undo) => { putBack = undo; });
+    const run = actOnDoc(item, action, pos, y, (doc) => { before = doc; }, (undo) => { putBack = undo; }, Date.now() - shownAt.current);
     // later and dismiss can be taken back from the notice: the document as it was, and the element to act on again
     if (action === 'on') note(line);
     else {
@@ -1002,11 +1022,25 @@ export function Session({ active, onOpen }: Props) {
   // a card that comes back is one more when its grade brings it: that cannot be told from the start
   const shownTotal = asked + ahead;
 
+  if (stopped) {
+    return (
+      <div className="recall-wrap">
+        <div className="empty center session-end end-choices day-end">
+          <div className="pe-line">done for today</div>
+          <div className="pe-sub">{asked - place} more due</div>
+          <div className="pe-acts">
+            <button type="button" data-act="keep-going" onClick={keepGoing}>keep going <kbd className="kbd">⏎</kbd></button>
+            <button type="button" data-act="back" onClick={() => openNode(queueId('today'))}>back to the queue</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (!el && session?.practice && total > 0) {
     const rest = items.findIndex((it, i) => !dropped.has(i) && !given.has(`${seq}:${i}`) && !isOut(it));
     return (
       <div className="recall-wrap">
-        <div className="empty center session-end practice-end">
+        <div className="empty center session-end end-choices practice-end">
           <div className="pe-line">{tallyLine(stands)}</div>
           <div className="pe-acts">
             {stands.shaky.length > 0 && <button type="button" data-act="shaky" onClick={shakyAgain}>practice the shaky {stands.shaky.length === 1 ? 'one' : 'ones'} <kbd className="kbd">⏎</kbd></button>}
@@ -1039,7 +1073,9 @@ export function Session({ active, onOpen }: Props) {
         <Nav idx={place} total={asked} onPrev={goPrev} onNext={goNext} onOut={onOut} past={past} />
         {deck
           ? <span className="sess-count sess-deck">{studyHeader(session?.practice ? `${deck.title} · practice` : deck.title, session?.practice ? stands.solid.length + stands.shaky.length + stands.unasked.length - stands.done : shownTotal - place)}</span>
-          : <span className="sess-count">{place + 1} / {shownTotal}</span>}
+          : session?.timed
+            ? <span className="sess-count sess-time">{minutesWord(session.timed.left - session.timed.spent)} left</span>
+            : <span className="sess-count">{place + 1} / {shownTotal}</span>}
         {session?.practice && <button type="button" className="meta-srclink sess-stop" data-act="stop" title="end here and see how it went" onClick={() => setIdx((_i, n) => n)}>stop</button>}
         <span className="el-tag" data-el="card" data-form={el.form}>{FORM_LABEL[el.form]}</span>
         <button type="button" className="meta-srclink card-trail" onClick={openSource} title={`${plainMath(trail.join(' › '))}  o`}>

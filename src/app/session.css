@@ -354,10 +354,11 @@
 .recall-wrap .card-meta .cm-act kbd { margin-right: 4px; }
 .recall-wrap .card-meta .cm-ask { color: var(--danger); }
 
-/* a practice's end: how it went, and the shaky ones again */
-.empty.practice-end { font-family: var(--sans); font-style: normal; font-size: var(--t-md); max-width: 52ch; }
-.practice-end .pe-line { font-size: var(--t-lg); font-variant-numeric: tabular-nums; color: var(--fg-1); }
-.practice-end .pe-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
-.practice-end .pe-acts button { appearance: none; background: var(--paper); border: 1px solid var(--line-1); border-radius: var(--radius); color: var(--fg-1); font: inherit; padding: 8px 14px; cursor: default; overflow-wrap: anywhere; }
-.practice-end .pe-acts button:hover { border-color: color-mix(in oklab, var(--fg) calc(30% * var(--chrome)), transparent); }
+/* an end with somewhere to go: a practice's (how it went, the shaky ones again), the day's minutes spent (keep going) */
+.empty.end-choices { font-family: var(--sans); font-style: normal; font-size: var(--t-md); max-width: 52ch; }
+.end-choices .pe-line { font-size: var(--t-lg); font-variant-numeric: tabular-nums; color: var(--fg-1); }
+.end-choices .pe-sub { color: var(--fg-3); margin-top: 4px; }
+.end-choices .pe-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
+.end-choices .pe-acts button { appearance: none; background: var(--paper); border: 1px solid var(--line-1); border-radius: var(--radius); color: var(--fg-1); font: inherit; padding: 8px 14px; cursor: default; overflow-wrap: anywhere; }
+.end-choices .pe-acts button:hover { border-color: color-mix(in oklab, var(--fg) calc(30% * var(--chrome)), transparent); }
 .recall-meta .sess-stop { flex-shrink: 0; }

@@ -496,9 +496,9 @@ describe('state', () => {
   it('merges and round-trips', async () => {
     await vault.saveState({ folders: ['papers'] });
     await vault.saveState({ tab: 'german.md' });
-    await vault.saveState({ budget: 12 });
-    expect(await vault.loadState()).toEqual({ folders: ['papers'], tab: 'german.md', budget: 12 });
-    expect(JSON.parse(await readDisk('.ilmi/state.json'))).toEqual({ folders: ['papers'], tab: 'german.md', budget: 12 });
+    await vault.saveState({ minutes: 12 });
+    expect(await vault.loadState()).toEqual({ folders: ['papers'], tab: 'german.md', minutes: 12 });
+    expect(JSON.parse(await readDisk('.ilmi/state.json'))).toEqual({ folders: ['papers'], tab: 'german.md', minutes: 12 });
     expect(names(await walk(disk.fs, root))).not.toContain('.ilmi/');
   });
 });

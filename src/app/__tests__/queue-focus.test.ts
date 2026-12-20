@@ -86,7 +86,7 @@ function build(now: Date): QueueItem[] {
 }
 
 const base = () => useApp.setState({
-  vault: dir, tree: vault.tree, files: vault.documents(), docs, order: vault.order, queue, examFilter: null, queueFocus: 'all', log: [], budget: 0,
+  vault: dir, tree: vault.tree, files: vault.documents(), docs, order: vault.order, queue, examFilter: null, queueFocus: 'all', log: [], minutes: 0,
   phone: false, session: null, sideSheet: false, panes: openTab(emptyPanes(), ':queue/today'),
 });
 
@@ -199,7 +199,8 @@ describe('the focus in the queue', () => {
 
   it('with a budget: all folds the day, a focus shows everything of its kind with no fold, and ⏎ walks it', async () => {
     base();
-    useApp.setState({ budget: 3 });
+    // a minute at eight seconds a card (no log to go by): the day folds
+    useApp.setState({ minutes: 1, reviews: [], readings: [] });
     await mount(createElement(Queue, { scope: 'today', active: true }));
     expect(host.querySelector('.qlist li.fold')).not.toBeNull();
     await key('f');

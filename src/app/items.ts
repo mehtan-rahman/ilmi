@@ -327,7 +327,7 @@ export function doneLine(glyph: string, name: string, word: string): string {
 
 export const dueNow = (items: QueueItem[], now: Date): QueueItem[] => items.filter((i) => isDue(i, now));
 
-/** The day's work: what is due, above the fold. With no budget, everything due. */
+/** The day's work: what is due, above the fold (`budget` elements; `Infinity`, everything due). */
 export const dueToday = (items: QueueItem[], now: Date, budget: number): QueueItem[] => fold(dueNow(items, now), budget).above;
 
 // ── the focus ────────────────────────────────────────────────────
@@ -462,11 +462,6 @@ export function sieveTree(items: readonly QueueItem[], s: Sieve = NO_SIEVE): Sie
     if (!decks.has(e.where ?? '')) out.push({ entry: e.entry, n: 0, tags: [] });
   }
   return out;
-}
-
-/** A budget as stored: a whole number of elements, 0 for none. */
-export function cleanBudget(n: unknown): number {
-  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
 // ── exams ────────────────────────────────────────────────────────

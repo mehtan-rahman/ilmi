@@ -1193,7 +1193,7 @@ export async function smokeOverload(vault: Vault): Promise<void> {
     const above = rows().filter((r) => r.dataset.below === '0').length;
     const below = rows().filter((r) => r.dataset.below === '1').length;
     const fold = q('.queue .qlist li.fold');
-    return `rows ${above} above, ${below} below; fold "${fold?.textContent ?? 'none'}"; top strip "${q('.top .right span')?.textContent}"; budget ${useApp.getState().budget}`;
+    return `rows ${above} above, ${below} below; fold "${fold?.textContent ?? 'none'}"; top strip "${q('.top .right span')?.textContent}"; budget ${useApp.getState().minutes}`;
   };
   const changed = (a: string, b: string) => {
     const la = a.split('\n');
@@ -9198,7 +9198,7 @@ export async function smokeCadence(vault: Vault): Promise<void> {
   const key = (k: string, mods: KeyboardEventInit = {}) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...mods }));
   const { parse, meta, setField } = await import('../format/index.js');
   const { addDays, isDue, itemSeed, overflow, sameItem } = await import('../schedule/index.js');
-  const { postponeRest, refreshQueue, setBudget } = await import('./vault.js');
+  const { postponeRest, refreshQueue, setMinutes } = await import('./vault.js');
   const { setClockDay, appNow } = await import('./clock.js');
   const { doneLine } = await import('./items.js');
   const MERCHANT = 'library/classical-prose-reader/15-the-merchant-who-was-robbed.md';
@@ -9287,7 +9287,7 @@ export async function smokeCadence(vault: Vault): Promise<void> {
     await shot('cadence-queue');
 
     // ── postpone the rest touches nothing first due today ──
-    setBudget(5);
+    setMinutes(5);
     const rest = overflow(items(), appNow());
     must(rest.length > 0 && rest.every((i) => i.due !== undefined && i.due < DAY1), `the rest is the backlog: ${rest.length} elements, every one due before today`);
     const todays = due().filter((i) => i.kind !== 'card' && (i.due === undefined || i.due.startsWith(DAY1)));
@@ -9304,7 +9304,7 @@ export async function smokeCadence(vault: Vault): Promise<void> {
     for (const i of todays) must((await ownLine(i)) === lines.get(itemSeed(i)), `untouched: ${i.kind} ${i.path.split('/').pop()}${i.kind === 'section' ? ` § ${i.heading.slice(0, 30)}` : ''}`);
     const q15 = await readLine(QASIDA);
     must(q15?.due === addDays(DAY1, 1) && q15.ivl === 12, `a backlog source with reading left is held over to tomorrow, its interval kept: ivl ${q15?.ivl}, due ${q15?.due}`);
-    setBudget(0);
+    setMinutes(0);
     await poll(() => { refreshQueue(); return overflow(items(), appNow()).length === 0 ? true : null; }, 'no backlog left', 8000);
 
     // ── a finished source: ⏎ reads dismiss ──
@@ -11881,7 +11881,7 @@ export async function smokePhone(): Promise<void> {
     const { devStorage, joinCollection, crdtNow, filesSettled } = await import('./crdt.js');
     const { syncWord } = await import('./sync.js');
     const { parse } = await import('../format/index.js');
-    const { reviewLog, setBudget } = await import('./vault.js');
+    const { reviewLog, setMinutes } = await import('./vault.js');
     const { GRADE_HAPTIC, hapticsAsked, hapticsAskedClear } = await import('./haptics.js');
     must(isMobile() && document.documentElement.dataset.mobile === '1', 'the app knows it is on a phone');
     const shape = () => shapeOf(true, window.innerWidth, window.innerHeight);
@@ -11904,7 +11904,7 @@ export async function smokePhone(): Promise<void> {
     await poll(() => syncWord(useApp.getState().sync) === 'synced', 'the strip says synced', 30000);
 
     // the sample's whole backlog is 476 elements: a day's budget folds it to what a run can walk under a finger
-    setBudget(24);
+    setMinutes(24);
     // ── the day is the face ──
     const TODAY = queueId('today');
     await poll(() => at() === TODAY && q('.queue li[data-el]'), 'the day is what opens, its rows drawn', 20000);
@@ -14946,11 +14946,11 @@ export async function smokeSweep(vault: Vault): Promise<void> {
       await poll(async () => { try { return (JSON.parse(await vault.fs.readText(vault.abs('.ilmi/state.json'))) as { focus?: string }).focus === 'read'; } catch { return false; } }, 'the focus is kept with the collection\'s view state on this device', 8000);
       // the tweak: a focus keeps to the day's budget (off as it comes: a focus walks everything due of its kind)
       {
-        const { setBudget } = await import('./vault.js');
-        const was = { budget: useApp.getState().budget, keep: useApp.getState().focusBudget };
+        const { setMinutes } = await import('./vault.js');
+        const was = { budget: useApp.getState().minutes, keep: useApp.getState().focusBudget };
         try {
           must(!was.keep, 'the tweak is off as it comes');
-          setBudget(40);
+          setMinutes(40);
           setFocus('all');
           await poll(() => q('.qlist li.fold'), 'a budget of 40 folds the day');
           const above = shown().filter((r) => r.dataset.below !== '1');
@@ -14972,7 +14972,7 @@ export async function smokeSweep(vault: Vault): Promise<void> {
           await poll(() => q('.queue .focus-row'), 'back at the queue');
         } finally {
           useApp.getState().setFocusBudget(was.keep);
-          setBudget(was.budget);
+          setMinutes(was.budget);
         }
       }
       setFocus('all');
@@ -24146,3 +24146,71 @@ export async function smokePractice(vault: Vault): Promise<void> {
 }
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * `ILMI_SMOKE=minutes`: the day as time. The top strip says what is left of the default 20 minutes, the queue draws its
+ * line where they are reckoned to run out; at one minute a session from the queue goes until the minute is spent (each
+ * card a few seconds) and waits at `done for today`, and ⏎ keeps going.
+ */
+export async function smokeMinutes(_vault: Vault): Promise<void> {
+  const log = (s: string) => void info(`smoke minutes: ${s}`);
+  const shot = async (name: string, ms = 1500) => { await sleep(500); log(`shot: ${name}`); await sleep(ms); };
+  const q = <T extends Element>(sel: string) => document.querySelector<T>(sel);
+  const must = (ok: unknown, what: string) => { if (!ok) throw new Error(what); log(`ok: ${what}`); };
+  const poll = async <T,>(probe: () => T | null | undefined | false, what: string, ms = 8000): Promise<T> => {
+    const t0 = Date.now();
+    for (;;) {
+      const v = probe();
+      if (v) { log(`ok: ${what}`); return v; }
+      if (Date.now() - t0 > ms) throw new Error(`${what} (waited ${ms} ms)`);
+      await sleep(100);
+    }
+  };
+  const key = (k: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  const { setMinutes } = await import('./vault.js');
+  const strip = () => q('.top .right span')?.textContent ?? '';
+  try {
+    useApp.getState().setTheme('light');
+    await poll(() => useApp.getState().files.length === 66, 'the sample is in the collection', 15000);
+    must(useApp.getState().minutes === 20, 'twenty minutes a day when none was set');
+    openNode(queueId('today'));
+    await poll(() => q('.queue .qlist li'), 'the queue');
+    await poll(() => /^20 min left$/.test(strip()), `the strip: ${strip()}`);
+    must(/^\d+ due$/.test(q('.top .right span')?.getAttribute('title') ?? ''), `what is due, under the pointer: ${q('.top .right span')?.getAttribute('title')}`);
+    await poll(() => q('.queue .qlist li.fold'), 'a line where twenty minutes run out');
+    await shot('minutes-queue');
+    setMinutes(1);
+    await poll(() => strip() === '1 min left', 'at one minute, the strip');
+    const above = () => Array.from(document.querySelectorAll<HTMLElement>('.queue .qlist li:not(.fold)')).filter((r) => r.dataset.below === '0').length;
+    await poll(() => above() > 0 && above() <= 8, `the line moves up: ${above()} above it`);
+    key('Enter');
+    await poll(() => q('.sess-time')?.textContent === '1 min left' || q('.sb-count'), `a session, the time in its header: ${q('.sess-count')?.textContent}`);
+    let n = 0;
+    for (; n < 40 && !q('.day-end'); n++) {
+      await poll(() => q('.day-end') || q('.grades') || q('.pane[data-active="1"] .sb-actions'), `element ${n + 1} up`, 15000);
+      if (q('.day-end')) break;
+      await sleep(4000);
+      if (q('.recall-wrap .card')) {
+        if (q('.recall-wrap .card')!.getAttribute('data-revealed') !== '1') { key(' '); await sleep(300); }
+        const learn = q<HTMLElement>('.grades [data-act="learnt"]');
+        if (learn) learn.click(); else key('3');
+      } else key('Enter');
+      await sleep(600);
+      if (n === 2) await shot('minutes-session');
+    }
+    await poll(() => q('.day-end'), `the minute spent after ${n} elements: done for today`, 20000);
+    must(/^\d+ more due$/.test(q('.day-end .pe-sub')?.textContent ?? ''), `what is left says so: ${q('.day-end .pe-sub')?.textContent}`);
+    await poll(() => strip() === 'done for today', 'the strip agrees: done for today', 5000);
+    await shot('minutes-done');
+    key('Enter');
+    await poll(() => !q('.day-end') && (q('.recall-wrap .card') || q('.pane[data-active="1"] .sb-actions')), 'keep going: on to the rest');
+    must(!q('.sess-time'), `no time in the header: ${q('.sess-count')?.textContent}`);
+    await shot('minutes-on');
+    setMinutes(0);
+    await poll(() => /^\d+ due$/.test(strip()), 'no limit: the strip counts again');
+    log('done');
+  } catch (e) {
+    log(`failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+

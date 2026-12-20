@@ -489,13 +489,14 @@ describe('the fold', () => {
     parse(`---\npri: ${pri}\n${kind}: due=2026-05-27 ivl=${ivl} reps=1${kind === 'write' ? ' done=false' : ''}\n---\n\nprose\n`).doc;
   const key = (i: QueueItem) => `${i.kind}:${i.kind === 'card' ? i.id ?? '?' : i.path}`;
 
-  it('splits a sorted day at the budget; no budget is no fold', () => {
+  it('splits a sorted day at the budget; no budget (Infinity) is no fold, 0 is nothing above', () => {
     const items = queueItems([['a.md', doc('read', 10)], ['b.md', doc('read', 20)], ['c.md', doc('write', 30)]], NOW);
     expect(fold(items, 2).above).toEqual(items.slice(0, 2));
     expect(fold(items, 2).below).toEqual(items.slice(2));
     expect(fold(items, 3)).toEqual({ above: items, below: [] });
-    expect(fold(items, 0)).toEqual({ above: items, below: [] });
-    expect(fold(items, -1)).toEqual({ above: items, below: [] });
+    expect(fold(items, Infinity)).toEqual({ above: items, below: [] });
+    expect(fold(items, 0)).toEqual({ above: [], below: items });
+    expect(fold(items, -1)).toEqual({ above: [], below: items });
     expect(fold([], 2)).toEqual({ above: [], below: [] });
   });
 

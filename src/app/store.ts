@@ -253,6 +253,10 @@ export interface Session {
   cram?: boolean;
   /** Reps (`practice.ts`): every card asked as a test until it is got right twice; its answers are reviews only under a scheduler without dates. */
   practice?: boolean;
+  /** Kept to the day's minutes (`dayTime.ts`): what was left of them when it began, and the time spent on its elements since (each as the log counts it). */
+  timed?: { left: number; spent: number };
+  /** The minutes ran out: the session waits at `done for today` until `keep going`. */
+  stopped?: boolean;
 }
 
 /**
@@ -378,7 +382,8 @@ export interface AppState {
   queue: QueueItem[];
   queueAt: Date;
   /** How many elements the day holds; the day's queue folds there. 0 is no fold. Per vault, in `.ilmi/state.json`. */
-  budget: number;
+  /** Minutes a day for the queue (`dayTime.ts`); 0, no limit. */
+  minutes: number;
   /** Where an `ilmi://new` link lands a clipping when it names no folder; `''` is the root. Per vault, in `.ilmi/state.json`. */
   clipDir: string;
   /** The last few things done in a session, newest first. */
@@ -514,7 +519,7 @@ export const useApp = create<AppState>((set, get) => ({
   intakeDir: '',
   queue: [],
   queueAt: new Date(0),
-  budget: 0,
+  minutes: 0,
   clipDir: '',
   log: [],
   notice: null,

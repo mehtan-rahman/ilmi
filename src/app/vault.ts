@@ -17,7 +17,8 @@ import { laySlot, slotInUse, startPlugins, stopPlugins } from '../plugins/index.
 import { cleanClipDir } from './clip.js';
 import { collectionFs, importCollection } from './collections.js';
 import { cleanViews, type DeckView } from './deck.js';
-import { cleanBudget, cleanFocus, cleanSieve, sameSieve, sessionItems, sieved, walkOf, type Focus, type Sieve } from './items.js';
+import { budgetFor, cleanMinutes, dayTimeOf } from './dayTime.js';
+import { cleanFocus, cleanSieve, sameSieve, sessionItems, sieved, walkOf, type Focus, type Sieve } from './items.js';
 import { INTAKE, SESSION, cardsId, cardsPath, notesPath, queueId, queueScope } from './names.js';
 import { bookShown, inspectorShown } from './layout.js';
 import { activeTab, closedBy, dropTabs, emptyPanes, openTab, restorePanes, retarget, savedPanes, tabNode, type OpenOpts, type Panes, openBeside } from './panes.js';
@@ -473,8 +474,8 @@ export function logReading(doc: string, read: ReadKind, more: { sec?: string | u
 }
 
 /** One of the three done to a queue's topic, as its reading: ⏎ a pass, `p` later, `d` done; a section's by its heading; a pass with where it was read to. */
-export function logDocAction(item: { kind: string; path: string; heading?: string }, action: 'on' | 'postpone' | 'done', to?: number): void {
-  logReading(item.path, action === 'on' ? 'pass' : action === 'postpone' ? 'later' : 'done', { sec: item.kind === 'section' ? item.heading : undefined, to: action === 'on' ? to : undefined });
+export function logDocAction(item: { kind: string; path: string; heading?: string }, action: 'on' | 'postpone' | 'done', to?: number, ms?: number): void {
+  logReading(item.path, action === 'on' ? 'pass' : action === 'postpone' ? 'later' : 'done', { sec: item.kind === 'section' ? item.heading : undefined, to: action === 'on' ? to : undefined, ms: ms === undefined ? undefined : Math.max(0, Math.round(ms)) });
 }
 
 /**
@@ -847,7 +848,7 @@ async function openVaultNow(path: string): Promise<Vault> {
   tookBack.clear();
   const s0 = useApp.getState();
   useApp.setState({
-    open, sidebar, inspector, panes, docs: {}, queue: [], budget: cleanBudget(state.budget), clipDir: cleanClipDir(state.clippings), log: [], session: null, sessionEl: null, selectedCard: null, cardAt: {}, reveal: null,
+    open, sidebar, inspector, panes, docs: {}, queue: [], minutes: cleanMinutes(state.minutes), clipDir: cleanClipDir(state.clippings), log: [], session: null, sessionEl: null, selectedCard: null, cardAt: {}, reveal: null,
     started: true, sideSheet: false, namingVault: false, gone: s0.gone.filter((p) => p !== path), notice: null, fileOver: null, intakeFiles: [], order: vault.order, railFolded, railWidth: clampRail(state.railWidth ?? RAIL_DEFAULT), deckViews: cleanViews(state.decks), lastDeck: typeof state.lastDeck === 'string' ? state.lastDeck : null, quickCard: null,
     folds: cleanFolds(state.folds), reviews, readings, lensViews: {}, examFilter: null, queueFocus: cleanFocus(state.focus), queueSieve: cleanSieve(state.sieve), bookZooms: cleanZooms(state.zooms), closedTabs: [],
     notSame: await vault.loadNotSame().catch(() => []),
@@ -1172,8 +1173,8 @@ export function openInitialVault(): Promise<void> {
       if (path) {
         const vault = await openVault(await devCollection(path));
         if (mode) {
-          const { smoke, smokeReader, smokeCards, smokeIntake, smokeQueue, smokeLoop, smokeShots, smokeDeck, smokePri, smokeGrowth, smokeOverload, smokeFaces, smokeCardsText, smokeAnki, smokeMath, smokeEpub, smokeClip, smokeClipping, smokePlugins, smokeDictionary, smokeRender, smokeLive, smokeBlocks, smokeUse, smokeLand, smokeNest, smokeTabs, smokeDecks, smokeTour, smokeNotes, smokeEditing, smokeTree, smokeInsert, smokeTabs2, smokeListCards, smokeArabic, smokeRest, smokeBothWays, smokeNumbers, smokeOpen, smokeExam, smokeSame, smokeSections, smokeBook, smokeBooks, smokeTextSections, smokeZoom, smokeBelow, smokeLearn, smokeCadence, smokeReadme, smokeSync, smokeNudge, smokeStore, smokeCrdt, smokeStorage, smokeSearch, smokeFinish, smokeTouchMac, smokePhoneMac, smokeInkMac, smokePageInkMac, smokeCardView, smokeSweep, smokeSweepEdit, smokeSioyek, smokeCollections, smokeBlanks, smokeWritten, smokePair, smokeTreeSel, smokeRemote, smokePractice, smokeClaude } = await import('./smoke.js');
-          const run = { reader: smokeReader, cards: smokeCards, intake: smokeIntake, queue: smokeQueue, loop: smokeLoop, shots: smokeShots, deck: smokeDeck, pri: smokePri, growth: smokeGrowth, overload: smokeOverload, faces: smokeFaces, 'cards-text': smokeCardsText, anki: smokeAnki, math: smokeMath, epub: smokeEpub, clip: smokeClip, clipping: smokeClipping, plugins: smokePlugins, dictionary: smokeDictionary, render: smokeRender, live: smokeLive, blocks: smokeBlocks, use: smokeUse, land: smokeLand, nest: smokeNest, tabs: smokeTabs, decks: smokeDecks, tour: smokeTour, notes: smokeNotes, editing: smokeEditing, tree: smokeTree, insert: smokeInsert, tabs2: smokeTabs2, listcards: smokeListCards, arabic: smokeArabic, rest: smokeRest, bothways: smokeBothWays, numbers: smokeNumbers, open: smokeOpen, exam: smokeExam, same: smokeSame, sections: smokeSections, book: smokeBook, books: smokeBooks, textsections: smokeTextSections, zoom: smokeZoom, below: smokeBelow, learn: smokeLearn, cadence: smokeCadence, readme: smokeReadme, sync: smokeSync, nudge: smokeNudge, store: smokeStore, crdt: smokeCrdt, storage: smokeStorage, search: smokeSearch, finish: smokeFinish, touch: smokeTouchMac, phone: smokePhoneMac, ink: smokeInkMac, pageink: smokePageInkMac, cardview: smokeCardView, sweep: smokeSweep, sweepedit: smokeSweepEdit, sioyek: smokeSioyek, collections: smokeCollections, blanks: smokeBlanks, written: smokeWritten, pair: smokePair, treesel: smokeTreeSel, remote: smokeRemote, practice: smokePractice, claude: smokeClaude }[mode] ?? smoke;
+          const { smoke, smokeReader, smokeCards, smokeIntake, smokeQueue, smokeLoop, smokeShots, smokeDeck, smokePri, smokeGrowth, smokeOverload, smokeFaces, smokeCardsText, smokeAnki, smokeMath, smokeEpub, smokeClip, smokeClipping, smokePlugins, smokeDictionary, smokeRender, smokeLive, smokeBlocks, smokeUse, smokeLand, smokeNest, smokeTabs, smokeDecks, smokeTour, smokeNotes, smokeEditing, smokeTree, smokeInsert, smokeTabs2, smokeListCards, smokeArabic, smokeRest, smokeBothWays, smokeNumbers, smokeOpen, smokeExam, smokeSame, smokeSections, smokeBook, smokeBooks, smokeTextSections, smokeZoom, smokeBelow, smokeLearn, smokeCadence, smokeReadme, smokeSync, smokeNudge, smokeStore, smokeCrdt, smokeStorage, smokeSearch, smokeFinish, smokeTouchMac, smokePhoneMac, smokeInkMac, smokePageInkMac, smokeCardView, smokeSweep, smokeSweepEdit, smokeSioyek, smokeCollections, smokeBlanks, smokeWritten, smokePair, smokeTreeSel, smokeRemote, smokePractice, smokeClaude , smokeMinutes} = await import('./smoke.js');
+          const run = { reader: smokeReader, cards: smokeCards, intake: smokeIntake, queue: smokeQueue, loop: smokeLoop, shots: smokeShots, deck: smokeDeck, pri: smokePri, growth: smokeGrowth, overload: smokeOverload, faces: smokeFaces, 'cards-text': smokeCardsText, anki: smokeAnki, math: smokeMath, epub: smokeEpub, clip: smokeClip, clipping: smokeClipping, plugins: smokePlugins, dictionary: smokeDictionary, render: smokeRender, live: smokeLive, blocks: smokeBlocks, use: smokeUse, land: smokeLand, nest: smokeNest, tabs: smokeTabs, decks: smokeDecks, tour: smokeTour, notes: smokeNotes, editing: smokeEditing, tree: smokeTree, insert: smokeInsert, tabs2: smokeTabs2, listcards: smokeListCards, arabic: smokeArabic, rest: smokeRest, bothways: smokeBothWays, numbers: smokeNumbers, open: smokeOpen, exam: smokeExam, same: smokeSame, sections: smokeSections, book: smokeBook, books: smokeBooks, textsections: smokeTextSections, zoom: smokeZoom, below: smokeBelow, learn: smokeLearn, cadence: smokeCadence, readme: smokeReadme, sync: smokeSync, nudge: smokeNudge, store: smokeStore, crdt: smokeCrdt, storage: smokeStorage, search: smokeSearch, finish: smokeFinish, touch: smokeTouchMac, phone: smokePhoneMac, ink: smokeInkMac, pageink: smokePageInkMac, cardview: smokeCardView, sweep: smokeSweep, sweepedit: smokeSweepEdit, sioyek: smokeSioyek, collections: smokeCollections, blanks: smokeBlanks, written: smokeWritten, pair: smokePair, treesel: smokeTreeSel, remote: smokeRemote, minutes: smokeMinutes, practice: smokePractice, claude: smokeClaude }[mode] ?? smoke;
           // the smokes before 40 expect the inspector wherever they open it: the room rule is the tour's to check
           if (mode !== 'tour') useApp.setState({ inspForced: true });
           await run(vault);
@@ -1245,11 +1246,21 @@ export function openIntake(dir = '', opts: OpenOpts = {}): void {
   openNode(INTAKE, opts);
 }
 
-/** What a session walks: the day's work, or with the queue narrowed to an exam (`only`, its `examKey`) or to a focus what is due of that, as the queue shows it. */
+/**
+ * What a session walks: what is due, or with the queue narrowed to an exam (`only`, its `examKey`) or to a focus what
+ * is due of that, as the queue shows it. Under minutes a day it is all of it, and the session stops when they are spent
+ * (`timed`), not at the fold, which is only where they are reckoned to run out.
+ */
 function sessionQueue(only: string | null, focus: Focus): QueueItem[] {
   const s = useApp.getState();
-  return walkOf(sieved(s.queue, s.queueSieve), appNow(), s.budget, only, focus, s.focusBudget);
+  return walkOf(sieved(s.queue, s.queueSieve), appNow(), Infinity, only, focus, s.focusBudget);
 }
+
+/** Whether a session over the day keeps to its minutes: there are some, and it is the whole day or a focus kept to them. */
+const timedWalk = (only: string | null, focus: Focus): boolean => {
+  const s = useApp.getState();
+  return s.minutes > 0 && only === null && (focus === 'all' || s.focusBudget);
+};
 
 /**
  * Start a session at `item`: today's queue rotated to begin there, or the
@@ -1268,7 +1279,8 @@ export function openSession(item: QueueItem, opts: OpenOpts = {}, only: string |
   const ahead = !walk.some((i) => sameItem(i, item)) || (focus !== 'all' && focus !== 'recall') ? []
     : stepsAhead(sieved(s.queue, s.queueSieve), now).filter((i) => only === null || (!!i.exam && examKey(i.exam) === only));
   const items = [...sessionItems(walk, item), ...ahead];
-  useApp.setState({ session: { seq: (s.session?.seq ?? 0) + 1, items } });
+  const day = timedWalk(only, focus) ? dayTimeOf(s, now) : null;
+  useApp.setState({ session: { seq: (s.session?.seq ?? 0) + 1, items, ...(day ? { timed: { left: day.left, spent: 0 }, ...(day.left <= 0 ? { stopped: true } : {}) } : {}) } });
   openNode(SESSION, opts);
 }
 
@@ -1449,11 +1461,11 @@ export function setRailFolded(nb: string, folded: boolean): void {
   queueSave({ rails: Object.keys(railFolded) });
 }
 
-/** The day's budget, 0 for none; kept with the vault's other view state. */
-export function setBudget(n: number): void {
-  const budget = cleanBudget(n);
-  useApp.setState({ budget });
-  queueSave({ budget });
+/** Minutes a day, 0 for no limit; kept with the vault's other view state. */
+export function setMinutes(n: number): void {
+  const minutes = n > 0 ? cleanMinutes(n) : 0;
+  useApp.setState({ minutes });
+  queueSave({ minutes });
 }
 
 /** Folds as read from `.ilmi/state.json`: a list of strings per path, anything else dropped. */

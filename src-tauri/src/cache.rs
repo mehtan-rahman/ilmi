@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 const DEVICE: &str = ".device";
 
 /// A plugin may keep this much on a device for a collection, and as much again for the device, over all its keys.
-pub const CACHE_MAX: u64 = 64 * 1024 * 1024;
+pub const CACHE_MAX: u64 = 256 * 1024 * 1024;
 
 /// A name that is one path segment of lowercase letters, digits, `-`, `_` and `.`, not starting with a dot.
 fn segment(s: &str) -> Option<&str> {

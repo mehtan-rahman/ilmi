@@ -83,7 +83,7 @@ function unmount() { if (root) { act(() => root!.unmount()); host.remove(); root
 afterEach(() => { unmount(); logged.n = 0; });
 
 const base = (tab: string) => useApp.setState({
-  vault: dir, tree: vault.tree, files: vault.documents(), docs: { ...docs }, order: vault.order, reveal: null, examFilter: null, log: [], budget: 0,
+  vault: dir, tree: vault.tree, files: vault.documents(), docs: { ...docs }, order: vault.order, reveal: null, examFilter: null, log: [], minutes: 0,
   learnNew: false, phone: false, session: null, queue: [], notice: null, selectedCard: null, cardAt: {}, panes: openTab(emptyPanes(), tab),
 });
 const key = (k: string, more: KeyboardEventInit = {}) => act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...more })); });

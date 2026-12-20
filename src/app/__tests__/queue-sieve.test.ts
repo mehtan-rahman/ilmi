@@ -74,7 +74,7 @@ beforeAll(() => {
 let host: HTMLDivElement;
 let root: Root | null = null;
 async function mount() {
-  useApp.setState({ vault: '/x', docs, queue, examFilter: null, queueFocus: 'all', queueSieve: NO_SIEVE, log: [], budget: 0, phone: false, session: null, sideSheet: false, panes: openTab(emptyPanes(), ':queue/today') });
+  useApp.setState({ vault: '/x', docs, queue, examFilter: null, queueFocus: 'all', queueSieve: NO_SIEVE, log: [], minutes: 0, phone: false, session: null, sideSheet: false, panes: openTab(emptyPanes(), ':queue/today') });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
   await act(async () => { root!.render(createElement(Queue, { scope: 'today', active: true })); });
@@ -169,7 +169,7 @@ describe('the sieve, as a model', () => {
 
   it('⏎ walks the day as sieved', () => {
     const s = { only: ['#نصر'], not: [] };
-    expect(walkOf(sieved(queue, s), appNow(), 0, null, 'all').every((i) => matchesEntry(i, '#نصر'))).toBe(true);
+    expect(walkOf(sieved(queue, s), appNow(), Infinity, null, 'all').every((i) => matchesEntry(i, '#نصر'))).toBe(true);
   });
 });
 

@@ -10271,3 +10271,18 @@ Under a scheduler with `recall` an answer is written as any grade is (`practiceC
 a rep it is not told of leaves it wrong, and it has no date to push about. The log has the repeats too, each its own
 line. Not a card never reviewed: a run through a new deck would begin all of it in one day. Under dates nothing is
 written, as before. The exam's day and name are a row in a deck's inspector (`ExamField`), other exams on the line kept.
+
+### [x] 97. Time a day, not a count; practice counts new cards too
+Asked by the user: "I like woz's / supermemo's framing of the queue in that it was never meant for you to try and beat
+every single day. especially with the rwkv algorithm, i think healthier framing is just allocate some set time every
+day", and of practice leaving new cards unwritten: "I think we should change the practice thing no? And find how to
+accomodate?" The count budget gave way to minutes (`dayTime.ts`, the one place): 20 when never set, empty for none,
+kept in `.ilmi/state.json` as `minutes`. The pace is the median of your latest 300 answers and readings from the log
+(8 s and 4 min before there are five); the time spent today is the log's, a card at most a minute, a reading twenty, so
+devices agree. `budgetFor` turns what is left into the count the fold already took (`fold` now reads `Infinity` as no
+budget and 0 as nothing above). The top strip says `12 min left`, then `done for today`, the count due under the
+pointer. A session from the queue walks everything due and keeps the time it spends (`session.timed`, counted as the
+log counts it); spent, it waits at `done for today · n more due` with `keep going` (⏎). Practice under a scheduler
+without dates writes every answer, a new card's too: the deck is in the queue at once, the minutes keep it from being a
+wall. The plugin cache went from 64 to 256 MB a plugin (RWKV's state, about 80 KB a card: about 3,000 cards kept).
+The queue-session model runs with no minutes: its rule is the session's counter, which a timed session does not show.

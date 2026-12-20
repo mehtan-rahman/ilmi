@@ -4,8 +4,8 @@
 // by title, whether the backlog is postponed when the day starts, whether
 // a card never tested is first shown to learn, haptics where the device has
 // them (an iPhone), the
-// day's budget, and where clippings land. ⌘, opens it. The first ten live
-// in the webview's storage, not in any vault; the budget and the clippings
+// minutes a day for the queue, and where clippings land. ⌘, opens it. The first ten live
+// in the webview's storage, not in any vault; the minutes and the clippings
 // folder are the open vault's, in its `.ilmi/state.json`. Under the sync
 // rows, the storage the collection syncs through (a folder, an S3 bucket, a
 // WebDAV folder) and what this device keeps of its files (milestone 63).
@@ -26,21 +26,21 @@ import { connectStorage, joinStorage, setStorage, signInStorage, signOutStorage,
 import { StorageFields, TextField } from './StorageFields.js';
 import { keepOf, storageReady } from './storage.js';
 import { open as pickDirectory } from '@tauri-apps/plugin-dialog';
-import { currentVault, openVault, setBudget, setClipDir } from './vault.js';
+import { currentVault, openVault, setClipDir, setMinutes } from './vault.js';
 import { Glyph } from './icons.js';
 import { PairButton, PairCode, PairField, RenewButton } from './PairRows.js';
 
 const THEME_LABEL: Record<Theme, string> = { light: 'light', dark: 'dark', eink: 'e-ink' };
 
-/** The budget as a number field: empty is none; commits on blur or ⏎, escape restores. */
-function BudgetField({ value }: { value: number }) {
+/** Minutes a day as a number field: empty is no limit; commits on blur or ⏎, escape restores. */
+function MinutesField({ value }: { value: number }) {
   const shown = value ? String(value) : '';
   const [text, setText] = useState(shown);
   useEffect(() => { setText(shown); }, [shown]);
   const commit = () => {
     const n = text.trim() === '' ? 0 : Math.floor(Number(text));
     if (!Number.isFinite(n) || n < 0) { setText(shown); return; }
-    setBudget(n);
+    setMinutes(n);
     setText(n ? String(n) : '');
   };
   return (
@@ -304,7 +304,7 @@ export function Tweaks() {
   const haptics = useApp((s) => s.haptics);
   const canHaptics = useApp((s) => s.canHaptics);
   const vault = useApp((s) => s.vault);
-  const budget = useApp((s) => s.budget);
+  const minutes = useApp((s) => s.minutes);
   const clipDir = useApp((s) => s.clipDir);
   const mobile = useApp((s) => s.mobile);
   // a collection that syncs, by git or through a storage, is one to pair from; one that does not takes a code
@@ -403,7 +403,7 @@ export function Tweaks() {
         </div>
       </div>
       <div className="tw-row">
-        <span className="tw-lbl">focus stays within daily budget</span>
+        <span className="tw-lbl">a focus keeps to the time a day</span>
         <div className="tw-seg" data-tweak="focus-budget">
           <button type="button" data-active={focusBudget ? '1' : '0'} onClick={() => useApp.getState().setFocusBudget(true)}>on</button>
           <button type="button" data-active={focusBudget ? '0' : '1'} onClick={() => useApp.getState().setFocusBudget(false)}>off</button>
@@ -435,8 +435,8 @@ export function Tweaks() {
       )}
       {vault !== null && (
         <div className="tw-row">
-          <span className="tw-lbl">budget <span className="tw-val">a day</span></span>
-          <BudgetField value={budget} />
+          <span className="tw-lbl">time a day <span className="tw-val">minutes, empty for no limit</span></span>
+          <MinutesField value={minutes} />
         </div>
       )}
       {vault !== null && (

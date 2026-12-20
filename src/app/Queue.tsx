@@ -21,6 +21,7 @@ import type { OpenOpts } from './panes.js';
 import { clozeHTML, faceDir, richHTML } from './Reader.js';
 import { dirAttr } from '../reader/index.js';
 import { useApp } from './store.js';
+import { budgetFor } from './dayTime.js';
 import { currentVault, openCard, openNode, openSession, postponeRest, refreshQueue, setFocus, setSieve, startSession, unlogReading } from './vault.js';
 import { QueueSieve } from './QueueSieve.js';
 import { actWithNotice, actionWords, atEndOf, putBackDoc, twoLines, type DocAction } from './Session.js';
@@ -180,7 +181,8 @@ export function Queue({ scope, active }: Props) {
   const all = useMemo(() => (sieving ? sieved(whole, sieve) : whole), [whole, sieve, sieving]);
   const docs = useApp((s) => s.docs);
   const log = useApp((s) => s.log);
-  const budget = useApp((s) => s.budget);
+  // the day's minutes, and the log they are spent by: drawn again as either changes
+  useApp((s) => s.minutes + s.reviews.length + s.readings.length);
   // the row names its file by its path; the tweak brings the title back
   const by = useApp((s) => (s.queueTitles ? 'title' : 'path'));
   const focusBudget = useApp((s) => s.focusBudget);
@@ -196,6 +198,8 @@ export function Queue({ scope, active }: Props) {
   const exams = [...new Map(scoped.filter((i) => i.exam).map((i) => [examKey(i.exam!), i.exam!] as [string, ExamAt])).values()].sort((a, b) => (a.day < b.day ? -1 : 1));
   const filter = examFilter !== null && exams.some((e) => examKey(e) === examFilter) ? examFilter : null;
   const toward = filter === null ? scoped : scoped.filter((i) => i.exam && examKey(i.exam) === filter);
+  // the day's minutes as a count of these rows: how many are reckoned to fit
+  const budget = budgetFor(toward, useApp.getState(), now);
   // how many of each thing to do, of what the exam leaves; the focus shows one
   const tally = { all: toward.length, recall: 0, read: 0, write: 0 };
   for (const i of toward) tally[focusOf(i)]++;
@@ -210,7 +214,7 @@ export function Queue({ scope, active }: Props) {
   const deckTitle = useMemo(() => (where: string) => (where.endsWith('/') ? where : docTitle(where, docs)), [docs]);
   // the fold: where the day's budget ends; under it, the backlog (due before today) can be postponed. The budget is the whole day's: narrowed, the list has no fold
   // (unless the tweak keeps a focus to the budget: then the fold is where the day's falls among the focus's rows)
-  const dayFold = scope === 'today' && filter === null && budget > 0 && toward.length > budget;
+  const dayFold = scope === 'today' && filter === null && toward.length > budget;
   const foldAt = !dayFold ? items.length : focus === 'all' ? budget : focusBudget ? toward.slice(0, budget).filter((i) => inFocus(i, focus)).length : items.length;
   const rest = foldAt < items.length ? overflow(all, now) : [];
   const restWord = [rest.filter((i) => i.kind !== 'write').length, rest.filter((i) => i.kind === 'write').length]

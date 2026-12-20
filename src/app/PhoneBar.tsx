@@ -5,6 +5,7 @@
 
 import { appNow } from './clock.js';
 import { dueToday, sieved, walkOf } from './items.js';
+import { budgetFor } from './dayTime.js';
 import { queueId } from './names.js';
 import { activeTab } from './panes.js';
 import { openQuickCard } from './quick.js';
@@ -17,12 +18,12 @@ const TODAY = queueId('today');
 export function PhoneBar({ under = false }: { under?: boolean }) {
   const tab = useApp((s) => activeTab(s.panes)?.id);
   const sheet = useApp((s) => s.sideSheet);
-  const due = useApp((s) => dueToday(s.queue, appNow(), s.budget).length);
+  const due = useApp((s) => dueToday(s.queue, appNow(), budgetFor(s.queue, s, appNow())).length);
   const focus = useApp((s) => s.queueFocus);
   // where sync stands is in the sheet (a phone has no strip): what wants looking at there is marked on the button to it
   const alert = useApp((s) => s.sync.on && (s.sync.conflicts.length > 0 || !!s.sync.gone));
   // what entering would walk: the day, or the one thing to do it is narrowed to, as sieved
-  const walk = useApp((s) => walkOf(sieved(s.queue, s.queueSieve), appNow(), s.budget, null, s.queueFocus, s.focusBudget).length);
+  const walk = useApp((s) => walkOf(sieved(s.queue, s.queueSieve), appNow(), budgetFor(sieved(s.queue, s.queueSieve), s, appNow()), null, s.queueFocus, s.focusBudget).length);
   const home = tab === TODAY && !sheet;
   const go = home && walk > 0;
   const day = () => {

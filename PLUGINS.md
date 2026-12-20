@@ -196,8 +196,8 @@ predicted them) without being the one that schedules.
 this collection, under the app's data directory: not in the collection, not
 synced, not exported. It is for what is costly to make again and can be: a
 model's state over the review log, say, stamped with how much of the log it
-covers. 64 MB a plugin at most. `ilmi.cache.device` is the same for the
-device and no one collection, with 64 MB of its own: what every collection
+covers. 256 MB a plugin at most. `ilmi.cache.device` is the same for the
+device and no one collection, with 256 MB of its own: what every collection
 shares and none of them made, a model's weights loaded once from a picked
 file.
 

@@ -191,7 +191,8 @@ async function openApp(d: Device): Promise<void> {
   setPlatform({ mobile, documents: null });
   useApp.setState({ ...initial, panes: emptyPanes(), mobile, started: true, learnNew: true });
   await openVault(ROOT);
-  useApp.setState({ mobile });
+  // no minutes a day: the session's counter (`3 / 16`) is what this checks, and a timed session shows minutes instead
+  useApp.setState({ mobile, minutes: 0 });
   root = createRoot(host);
   await act(async () => { root!.render(createElement(App)); });
   await flush();

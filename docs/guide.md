@@ -819,7 +819,7 @@ studied toward it. The focus is this device's, kept per collection and never
 synced: a phone left on `recall` stays there while the Mac shows everything.
 The day's time is for the whole day: a narrowed list has no fold, and a focus
 walks everything due of its kind. To have a focus keep to it, turn
-on `a focus keeps to the time a day` in the settings (⌘,): the
+on `focus stays within time a day` in the settings (⌘,): the
 narrowed list then folds where the day's does, and ⏎ walks only what is
 above the fold of that kind.
 

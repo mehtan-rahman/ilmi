@@ -403,7 +403,7 @@ export function Tweaks() {
         </div>
       </div>
       <div className="tw-row">
-        <span className="tw-lbl">a focus keeps to the time a day</span>
+        <span className="tw-lbl">focus stays within time a day</span>
         <div className="tw-seg" data-tweak="focus-budget">
           <button type="button" data-active={focusBudget ? '1' : '0'} onClick={() => useApp.getState().setFocusBudget(true)}>on</button>
           <button type="button" data-active={focusBudget ? '0' : '1'} onClick={() => useApp.getState().setFocusBudget(false)}>off</button>
@@ -435,7 +435,7 @@ export function Tweaks() {
       )}
       {vault !== null && (
         <div className="tw-row">
-          <span className="tw-lbl">time a day <span className="tw-val">minutes, empty for no limit</span></span>
+          <span className="tw-lbl">time a day <span className="tw-val">minutes</span></span>
           <MinutesField value={minutes} />
         </div>
       )}

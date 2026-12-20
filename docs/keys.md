@@ -43,9 +43,9 @@ in a menu        ↓ ↑ move (round the ends), Home End, ⏎ or space runs the 
                  (over a book's pages they zoom the pages: see in a book)
 ⌘,               settings: theme, accent, density, text size, reopen the last vault on start,
                  download images when clipping, show remote images, queue
-                 shows titles, focus stays within daily budget,
+                 shows titles, focus stays within time a day,
                  postpone backlog at start of day
-                 (kept outside the vault); the day's budget,
+                 (kept outside the vault); time a day,
                  where clippings go, and plugins (kept in the vault's .ilmi)
 
 on the welcome   ⏎ open the selected collection, j k move, n new collection,

@@ -13,7 +13,7 @@
 // joins by, and where nothing syncs yet `pairing code` takes one (milestone
 // 84; `PairRows.tsx`).
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PluginsSection } from '../plugins/PluginsSection.js';
 import { SchedulerRow } from '../plugins/SchedulerRow.js';
 import { folderPaths, titleOf } from './names.js';
@@ -29,6 +29,11 @@ import { open as pickDirectory } from '@tauri-apps/plugin-dialog';
 import { currentVault, openVault, setClipDir, setMinutes } from './vault.js';
 import { Glyph } from './icons.js';
 import { PairButton, PairCode, PairField, RenewButton } from './PairRows.js';
+
+/** The settings' sections, in the order they are listed. */
+type Section = 'general' | 'appearance' | 'study' | 'clipping' | 'sync' | 'plugins';
+/** The section open last: settings open on it again. */
+let lastSection: Section = 'general';
 
 const THEME_LABEL: Record<Theme, string> = { light: 'light', dark: 'dark', eink: 'e-ink' };
 
@@ -310,6 +315,7 @@ export function Tweaks() {
   // a collection that syncs, by git or through a storage, is one to pair from; one that does not takes a code
   const syncs = useApp((s) => s.sync.on || s.storage.on);
   const close = () => useApp.setState({ tweaksOpen: false });
+  const [section, setSection] = useState<Section>(lastSection);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
@@ -317,12 +323,26 @@ export function Tweaks() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  return (
-    <div className="tweaks tw-rows">
-      <div className="tw-hd">
-        <span>settings</span>
-        <button type="button" className="tw-x" aria-label="close" onClick={close}><Glyph g="×" /></button>
+  const sections: [Section, ReactNode][] = [
+    ['general', <>
+      <div className="tw-row">
+        <span className="tw-lbl">reopen last collection on launch</span>
+        <div className="tw-seg">
+          <button type="button" data-active={reopen ? '1' : '0'} onClick={() => useApp.getState().setReopen(true)}>on</button>
+          <button type="button" data-active={reopen ? '0' : '1'} onClick={() => useApp.getState().setReopen(false)}>off</button>
+        </div>
       </div>
+      {canHaptics && (
+        <div className="tw-row" data-tw="haptics">
+          <span className="tw-lbl">haptics</span>
+          <div className="tw-seg">
+            <button type="button" data-active={haptics ? '1' : '0'} onClick={() => { useApp.getState().setHaptics(true); hapticTick(); }}>on</button>
+            <button type="button" data-active={haptics ? '0' : '1'} onClick={() => useApp.getState().setHaptics(false)}>off</button>
+          </div>
+        </div>
+      )}
+    </>],
+    ['appearance', <>
       <div className="tw-row">
         <span className="tw-lbl">theme</span>
         <div className="tw-seg">
@@ -375,33 +395,28 @@ export function Tweaks() {
         />
       </div>
       <div className="tw-row">
-        <span className="tw-lbl">reopen last collection on launch</span>
-        <div className="tw-seg">
-          <button type="button" data-active={reopen ? '1' : '0'} onClick={() => useApp.getState().setReopen(true)}>on</button>
-          <button type="button" data-active={reopen ? '0' : '1'} onClick={() => useApp.getState().setReopen(false)}>off</button>
-        </div>
-      </div>
-      <div className="tw-row">
-        <span className="tw-lbl">download images when clipping</span>
-        <div className="tw-seg">
-          <button type="button" data-active={clipImages ? '1' : '0'} onClick={() => useApp.getState().setClipImages(true)}>on</button>
-          <button type="button" data-active={clipImages ? '0' : '1'} onClick={() => useApp.getState().setClipImages(false)}>off</button>
-        </div>
-      </div>
-      <div className="tw-row">
-        <span className="tw-lbl">show remote images</span>
-        <div className="tw-seg">
-          <button type="button" data-active={remoteImages ? '1' : '0'} onClick={() => useApp.getState().setRemoteImages(true)}>on</button>
-          <button type="button" data-active={remoteImages ? '0' : '1'} onClick={() => useApp.getState().setRemoteImages(false)}>off</button>
-        </div>
-      </div>
-      <div className="tw-row">
         <span className="tw-lbl">show titles in queue</span>
         <div className="tw-seg">
           <button type="button" data-active={queueTitles ? '1' : '0'} onClick={() => useApp.getState().setQueueTitles(true)}>on</button>
           <button type="button" data-active={queueTitles ? '0' : '1'} onClick={() => useApp.getState().setQueueTitles(false)}>off</button>
         </div>
       </div>
+    </>],
+    ['study', <>
+      {vault !== null && (
+        <div className="tw-row">
+          <span className="tw-lbl">time a day <span className="tw-val">minutes</span></span>
+          <MinutesField value={minutes} />
+        </div>
+      )}
+      <div className="tw-row" data-tw="learn-new">
+        <span className="tw-lbl">new cards <span className="tw-val">first time seen</span></span>
+        <div className="tw-seg">
+          <button type="button" data-active={learnNew ? '1' : '0'} onClick={() => useApp.getState().setLearnNew(true)}>learn</button>
+          <button type="button" data-active={learnNew ? '0' : '1'} onClick={() => useApp.getState().setLearnNew(false)}>test</button>
+        </div>
+      </div>
+      {vault !== null && <SchedulerRow />}
       <div className="tw-row">
         <span className="tw-lbl">focus stays within time a day</span>
         <div className="tw-seg" data-tweak="focus-budget">
@@ -416,40 +431,62 @@ export function Tweaks() {
           <button type="button" data-active={backlog ? '0' : '1'} onClick={() => useApp.getState().setBacklog(false)}>off</button>
         </div>
       </div>
-      <div className="tw-row" data-tw="learn-new">
-        <span className="tw-lbl">new cards <span className="tw-val">first time seen</span></span>
+    </>],
+    ['clipping', <>
+      <div className="tw-row">
+        <span className="tw-lbl">download images when clipping</span>
         <div className="tw-seg">
-          <button type="button" data-active={learnNew ? '1' : '0'} onClick={() => useApp.getState().setLearnNew(true)}>learn</button>
-          <button type="button" data-active={learnNew ? '0' : '1'} onClick={() => useApp.getState().setLearnNew(false)}>test</button>
+          <button type="button" data-active={clipImages ? '1' : '0'} onClick={() => useApp.getState().setClipImages(true)}>on</button>
+          <button type="button" data-active={clipImages ? '0' : '1'} onClick={() => useApp.getState().setClipImages(false)}>off</button>
         </div>
       </div>
-      {vault !== null && <SchedulerRow />}
-      {canHaptics && (
-        <div className="tw-row" data-tw="haptics">
-          <span className="tw-lbl">haptics</span>
-          <div className="tw-seg">
-            <button type="button" data-active={haptics ? '1' : '0'} onClick={() => { useApp.getState().setHaptics(true); hapticTick(); }}>on</button>
-            <button type="button" data-active={haptics ? '0' : '1'} onClick={() => useApp.getState().setHaptics(false)}>off</button>
-          </div>
+      <div className="tw-row">
+        <span className="tw-lbl">show remote images</span>
+        <div className="tw-seg">
+          <button type="button" data-active={remoteImages ? '1' : '0'} onClick={() => useApp.getState().setRemoteImages(true)}>on</button>
+          <button type="button" data-active={remoteImages ? '0' : '1'} onClick={() => useApp.getState().setRemoteImages(false)}>off</button>
         </div>
-      )}
-      {vault !== null && (
-        <div className="tw-row">
-          <span className="tw-lbl">time a day <span className="tw-val">minutes</span></span>
-          <MinutesField value={minutes} />
-        </div>
-      )}
+      </div>
       {vault !== null && (
         <div className="tw-row">
           <span className="tw-lbl">save clippings to</span>
           <ClipDirPick value={clipDir} />
         </div>
       )}
-      {vault !== null && !mobile && <MirrorRow />}
-      {vault !== null && !syncs && <PairField />}
-      {vault !== null && <SyncRows />}
-      {vault !== null && <StorageRows />}
-      {vault !== null && <PluginsSection />}
-    </div>
+    </>],
+    ...(vault !== null ? [['sync', <>
+      {!mobile && <MirrorRow />}
+      {!syncs && <PairField />}
+      <SyncRows />
+      <StorageRows />
+    </>] as [Section, ReactNode], ['plugins', <PluginsSection />] as [Section, ReactNode]] : []),
+  ];
+  const on = sections.some(([k]) => k === section) ? section : 'general';
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const pick = (k: Section) => { lastSection = k; setSection(k); bodyRef.current?.scrollTo({ top: 0 }); };
+
+  // a window over the app, as a notes app has it: the sections down its left, the one picked beside them. On a phone
+  // every section, one under the other, in the sheet from the foot
+  return (
+    <>
+      <div className="settings-veil" onMouseDown={close} />
+      <div className="tweaks tw-rows settings" role="dialog" aria-label="settings">
+        <nav className="st-nav">
+          <div className="st-title">settings</div>
+          {sections.map(([k]) => (
+            <button key={k} type="button" className="st-tab" data-sec={k} data-on={k === on ? '1' : '0'} onClick={() => pick(k)}>{k}</button>
+          ))}
+        </nav>
+        <div className="st-body" ref={bodyRef}>
+          <button type="button" className="tw-x" aria-label="close" onClick={close}><Glyph g="×" /></button>
+          {sections.map(([k, rows]) => (
+            <section key={k} className="st-sec" data-sec={k} hidden={k !== on}>
+              <h2 className="st-h">{k}</h2>
+              {rows}
+            </section>
+          ))}
+        </div>
+      </div>
+    </>
   );
 }

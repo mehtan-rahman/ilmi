@@ -35,6 +35,8 @@
 .ctx-menu { animation: m-pop 110ms ease-out; }
 .palette-overlay { animation: m-fade 110ms ease-out; }
 .tweaks { animation: m-rise 150ms ease-out; }
+.settings-veil { animation: m-fade 120ms ease-out; }
+.settings-veil.m-out { animation: m-out-fade 120ms ease-in forwards; }
 html[data-shape="phone"] .tweaks { animation: m-from-foot 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .notice { animation: m-rise 160ms ease-out; }
 

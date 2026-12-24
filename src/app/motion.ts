@@ -18,6 +18,7 @@ const LEAVING: readonly [selector: string, ms: number][] = [
   ['.ctx-menu', 120],
   ['.palette-overlay', 120],
   ['.tweaks', 180],
+  ['.settings-veil', 140],
   ['.notice', 140],
   ['.ink-pop', 120],
   ['.page-setup', 120],

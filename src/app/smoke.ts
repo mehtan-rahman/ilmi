@@ -24214,3 +24214,42 @@ export async function smokeMinutes(_vault: Vault): Promise<void> {
   }
 }
 
+/** `ILMI_SMOKE=settings`: the settings window, each section in turn, light and dark; Escape and a press outside close it. */
+export async function smokeSettings(_vault: Vault): Promise<void> {
+  const log = (s: string) => void info(`smoke settings: ${s}`);
+  const shot = async (name: string, ms = 1500) => { await sleep(900); log(`shot: ${name}`); await sleep(ms); };
+  const q = <T extends Element>(sel: string) => document.querySelector<T>(sel);
+  const must = (ok: unknown, what: string) => { if (!ok) throw new Error(what); log(`ok: ${what}`); };
+  try {
+    await sleep(6000);
+    useApp.getState().setTheme('light');
+    useApp.setState({ tweaksOpen: true });
+    await sleep(500);
+    must(q('.settings .st-nav') && q('.settings-veil'), 'a window over the app');
+    const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.settings .st-tab')).map((b) => b.dataset.sec!);
+    must(tabs.join(' ') === 'general appearance study clipping sync plugins', `the sections: ${tabs.join(' ')}`);
+    for (const t of tabs) {
+      q<HTMLButtonElement>(`.settings .st-tab[data-sec="${t}"]`)!.click();
+      await sleep(200);
+      must(q(`.settings .st-sec[data-sec="${t}"]:not([hidden])`), `${t} shown`);
+      await shot(`settings-${t}`);
+    }
+    q<HTMLButtonElement>('.settings .st-tab[data-sec="appearance"]')!.click();
+    useApp.getState().setTheme('dark');
+    await shot('settings-dark');
+    useApp.getState().setTheme('light');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(400);
+    must(!q('.settings'), 'escape closes it');
+    useApp.setState({ tweaksOpen: true });
+    await sleep(400);
+    must(q('.settings .st-tab[data-on="1"]')?.textContent === 'appearance', 'it opens on the section open last');
+    q<HTMLElement>('.settings-veil')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    await sleep(400);
+    must(!q('.settings'), 'a press outside closes it');
+    log('done');
+  } catch (e) {
+    log(`failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+

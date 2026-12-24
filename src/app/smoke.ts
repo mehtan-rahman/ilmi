@@ -24217,7 +24217,8 @@ export async function smokeMinutes(_vault: Vault): Promise<void> {
 /** `ILMI_SMOKE=settings`: the settings window, each section in turn, light and dark; Escape and a press outside close it. */
 export async function smokeSettings(_vault: Vault): Promise<void> {
   const log = (s: string) => void info(`smoke settings: ${s}`);
-  const shot = async (name: string, ms = 1500) => { await sleep(900); log(`shot: ${name}`); await sleep(ms); };
+  // a simulator's screenshot is slow: wait out each one there
+  const shot = async (name: string, ms = useApp.getState().mobile ? 4000 : 1500) => { await sleep(900); log(`shot: ${name}`); await sleep(ms); };
   const q = <T extends Element>(sel: string) => document.querySelector<T>(sel);
   const must = (ok: unknown, what: string) => { if (!ok) throw new Error(what); log(`ok: ${what}`); };
   try {
@@ -24231,7 +24232,10 @@ export async function smokeSettings(_vault: Vault): Promise<void> {
     for (const t of tabs) {
       q<HTMLButtonElement>(`.settings .st-tab[data-sec="${t}"]`)!.click();
       await sleep(200);
-      must(q(`.settings .st-sec[data-sec="${t}"]:not([hidden])`), `${t} shown`);
+      const sec = q<HTMLElement>(`.settings .st-sec[data-sec="${t}"]`);
+      // on a phone every section is in the sheet: bring this one up
+      if (useApp.getState().phone) sec?.scrollIntoView({ block: 'start' });
+      else must(sec && !sec.hidden, `${t} shown`);
       await shot(`settings-${t}`);
     }
     // the day as items: the strip counts what is due of them, the queue folds after that many
@@ -24247,11 +24251,12 @@ export async function smokeSettings(_vault: Vault): Promise<void> {
     await sleep(400);
     must(useApp.getState().dayBy === 'items' && useApp.getState().items === 30, 'thirty items a day');
     const strip = q('.top')?.textContent ?? '';
-    must(/30 due/.test(strip), `the strip: ${strip.match(/\d+ (due|min left)/)?.[0] ?? strip.slice(0, 60)}`);
+    // a phone's strip names the collection, not the day
+    if (!useApp.getState().phone) must(/30 due/.test(strip), `the strip: ${strip.match(/\d+ (due|min left)/)?.[0] ?? strip.slice(0, 60)}`);
     await shot('settings-items');
     Array.from(document.querySelectorAll<HTMLButtonElement>('.settings [data-tw="day-by"] button')).find((b) => b.textContent === 'time')!.click();
     await sleep(300);
-    must(useApp.getState().dayBy === 'time' && /20 min left/.test(q('.top')?.textContent ?? ''), 'back to time: 20 min left');
+    must(useApp.getState().dayBy === 'time' && (useApp.getState().phone || /20 min left/.test(q('.top')?.textContent ?? '')), 'back to time: 20 min left');
     q<HTMLButtonElement>('.settings .st-tab[data-sec="appearance"]')!.click();
     useApp.getState().setTheme('dark');
     await shot('settings-dark');

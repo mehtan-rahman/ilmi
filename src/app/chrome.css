@@ -499,7 +499,7 @@ html:not([data-shape="phone"]) .settings .tw-row > .tw-lbl:first-child .tw-val {
 html:not([data-shape="phone"]) .settings .tw-row:last-child { border-bottom: 0; }
 /* what has more in it than a control (the plugins, a pairing code, a storage's fields) takes the whole width */
 html:not([data-shape="phone"]) .settings .tw-row.tw-plugins { display: flex; flex-direction: column; align-items: stretch; border-bottom: 0; }
-html:not([data-shape="phone"]) .settings .tw-row.tw-plugins > .tw-lbl:first-child { display: none; }
+.settings .tw-row.tw-plugins > .tw-lbl:first-child { display: none; }
 /* on a phone: the sheet from the foot, every section in it under its name */
 html[data-shape="phone"] .settings .st-nav .st-tab { display: none; }
 html[data-shape="phone"] .settings .st-sec[hidden] { display: flex; }

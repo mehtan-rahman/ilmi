@@ -2001,7 +2001,7 @@ dependencies = [
 
 [[package]]
 name = "ilmi"
-version = "0.3.8"
+version = "0.3.9"
 dependencies = [
  "base64 0.22.1",
  "fsrs",

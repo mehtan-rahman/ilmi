@@ -9,7 +9,7 @@
 // in the list, never by its being in the DOM.
 
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
-import { PRI_DEFAULT, PRI_MAX, PRI_MIN, cardFields, meta, parsePri, parseTags, type Card, type CardForm } from '../format/index.js';
+import { PRI_DEFAULT, PRI_MAX, PRI_MIN, cardFields, meta, parsePri, parseTags, parseTime, type Card, type CardForm } from '../format/index.js';
 import type { Dir } from '../reader/index.js';
 import { FaceField, pressIntoFace } from './FaceField.js';
 import { whenToDate } from '../schedule/index.js';
@@ -593,8 +593,9 @@ export function DeckBrowser({ home, active }: BrowserProps) {
   const dateless = !!schedulerSlot()?.active()?.recall;
   const [similar, setSimilar] = useState(false);
   const [menu, setMenu] = useState<RowMenu | null>(null);
-  const [bulkMenu, setBulkMenu] = useState<'move' | 'pri' | 'tag' | 'reset' | null>(null);
+  const [bulkMenu, setBulkMenu] = useState<'move' | 'pri' | 'time' | 'tag' | 'reset' | null>(null);
   const [priText, setPriText] = useState('');
+  const [timeText, setTimeText] = useState('');
   const [tagText, setTagText] = useState('');
   // every tag chip, or the most used (`+ n more`); kept for the deck while the app is open
   const [tagsOpen, setTagsOpen] = useState(mem.tagsOpen ?? false);
@@ -1022,6 +1023,29 @@ export function DeckBrowser({ home, active }: BrowserProps) {
               />
             ) : (
               <button type="button" data-act="pri" onClick={() => { setPriText(''); setBulkMenu('pri'); }}>set priority</button>
+            )}
+            {bulkMenu === 'time' ? (
+              <input
+                className="db-pri db-time"
+                autoFocus
+                type="number"
+                min={1}
+                max={600}
+                placeholder="seconds"
+                value={timeText}
+                onChange={(e) => setTimeText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') { e.preventDefault(); setBulkMenu(null); }
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  const t = timeText.trim();
+                  const time = t === '' ? null : parseTime(t);
+                  if (t !== '' && time === null) return;
+                  run(chosen.map(refOf), { kind: 'time', time });
+                }}
+              />
+            ) : (
+              <button type="button" data-act="time" title="answered within so many seconds, or it is again; empty takes it off" onClick={() => { setTimeText(''); setBulkMenu('time'); }}>time limit</button>
             )}
             {bulkMenu === 'tag' ? (
               <input

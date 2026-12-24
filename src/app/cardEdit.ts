@@ -92,12 +92,14 @@ export function planEdit(card: Card, text: string): Plan {
   for (const [n, s] of lines) (keep.has(n) ? (kept[n] = structuredClone(s)) : gone.push([n, s]));
   // a two-sided card, or a cloze with no numbered blank, is graded on the bare line: the lowest old group line can become it
   const own = card.sched ?? {};
-  const hasBare = Object.keys(own).some((k) => k !== 'pri' && k !== 'suspended');
+  const hasBare = Object.keys(own).some((k) => k !== 'pri' && k !== 'suspended' && k !== 'tags' && k !== 'time');
   if (!hasBare && keep.size === 0 && gone.length) {
     const [, s] = gone.shift()!;
     const bare: CardSchedule = { ...structuredClone(s) };
     delete bare.suspended;
     if (own.pri !== undefined) bare.pri = own.pri;
+    if (own.tags?.length) bare.tags = own.tags;
+    if (own.time !== undefined) bare.time = own.time;
     if (own.suspended || s.suspended) bare.suspended = true;
     next.sched = bare;
   }

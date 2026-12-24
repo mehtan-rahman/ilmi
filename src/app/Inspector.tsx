@@ -8,7 +8,7 @@
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  AF_MIN, PRI_DEFAULT, PRI_MAX, PRI_MIN, READ_AF, RETENTION_MAX, RETENTION_MIN, WRITE_AF, cardForm, docPri, meta, pagesLabel, parse, parseAf, parseBoxes, parseCount, parsePri, parseRetention, setField,
+  AF_MIN, PRI_DEFAULT, PRI_MAX, PRI_MIN, READ_AF, RETENTION_MAX, RETENTION_MIN, WRITE_AF, cardForm, docPri, meta, pagesLabel, parse, parseAf, parseBoxes, parseCount, parsePri, parseRetention, parseTime, setField,
   type Block, type Card, type CardForm, type CardSchedule, type Doc, type ReadSchedule, type SectionSchedule, type WriteSchedule,
 } from '../format/index.js';
 import { activeExam, addDays, advanceWrite, cadence, cadenceWords, cardGroups, isSuspended, scheduleOf, dayOf, elapsedBase, examKey, examLeft, finishes, inScope, nextIntervals, passagesOf, readPri, readingLeft, sectionState, type CardItem, type OptionKey } from '../schedule/index.js';
@@ -369,7 +369,7 @@ function cardAt(doc: Doc, index: number, card: Card): Card | undefined {
 }
 
 /** Anything the scheduler wrote; a line carrying only `pri` is not a schedule. */
-const hasSchedule = (s: CardSchedule | undefined): boolean => !!s && Object.keys(s).some((k) => k !== 'pri' && k !== 'extra');
+const hasSchedule = (s: CardSchedule | undefined): boolean => !!s && Object.keys(s).some((k) => k !== 'pri' && k !== 'time' && k !== 'tags' && k !== 'extra');
 
 /** Cards of a document as a list, each with when it comes up. */
 function CardList({ title, doc, now }: { title: string; doc: Doc; now: Date }) {
@@ -875,6 +875,14 @@ function CardBlock({ path, index, doc, group, dir, now }: { path: string; index:
     else if (c.sched) { delete c.sched.pri; if (!Object.keys(c.sched).length) delete c.sched; }
   }).catch(failed('priority'));
   rows.push(['priority', <PriField key={`${path}:${b.id ?? index}`} value={b.sched?.pri} fallback={docPri(meta(doc))} onCommit={setPri} />]);
+  // the card's own time to answer in, seconds, on its bare line; empty, none (FORMAT.md §6.2)
+  const setTime = (n: number | null) => currentVault()?.update(path, (d) => {
+    const c = cardAt(d, index, b);
+    if (!c) return;
+    if (n !== null) c.sched = { ...c.sched, time: n };
+    else if (c.sched) { delete c.sched.time; if (!Object.keys(c.sched).length) delete c.sched; }
+  }).catch(failed('time limit'));
+  rows.push(['time limit', <NumField key={`time:${path}:${b.id ?? index}`} className="pri-field time-field" value={b.sched?.time} fallback="none" min={1} max={600} step={1} parse={parseTime} onCommit={setTime} />]);
   // the same fact elsewhere: the card it is linked to, else the likeliest other card (same.ts)
   const linked = b.sched?.link !== undefined ? linkedTo(b.sched.link) : undefined;
   const alike = linked ? [] : pairsOf(path, index);

@@ -37,6 +37,7 @@ export function withState(from: CardSchedule | undefined, to: CardSchedule | und
   if (to?.suspended) out.suspended = true;
   if (to?.link !== undefined) out.link = to.link;
   if (to?.tags?.length) out.tags = to.tags;
+  if (to?.time !== undefined) out.time = to.time;
   if (to?.extra?.length) out.extra = to.extra;
   return Object.keys(out).length ? out : undefined;
 }

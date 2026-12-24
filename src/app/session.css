@@ -173,6 +173,23 @@
 }
 .recall-wrap .card-meta .cm-type { color: var(--fg-2); font-weight: 500; display: inline-block; }
 .recall-wrap .card-meta .cm-due[data-due="1"] { color: var(--accent); font-weight: 500; }
+.recall-wrap .card-meta .cm-late { color: var(--late); font-weight: 500; }
+/* a card with its own time: a hairline under the question that runs out in that time (transform only) */
+.recall-wrap .card .card-time {
+  flex: none;
+  height: 2px;
+  background: var(--accent);
+  opacity: 0.55;
+  transform-origin: left center;
+  animation: card-time linear forwards;
+}
+/* the time is the card's, not a flourish: it runs its whole length where motion is otherwise settled at once (a smoke,
+   e-ink, less motion asked), and there it steps down a second at a time instead of sliding */
+html .recall-wrap .card .card-time { animation-duration: var(--limit) !important; }
+[data-theme="eink"] .recall-wrap .card .card-time { animation-timing-function: steps(var(--ticks)) !important; }
+@media (prefers-reduced-motion: reduce) { html .recall-wrap .card .card-time { animation-timing-function: steps(var(--ticks)) !important; } }
+@keyframes card-time { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.grades button:disabled { opacity: 0.35; }
 
 /* the four grades */
 .grades {

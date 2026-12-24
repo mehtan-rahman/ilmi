@@ -416,7 +416,7 @@ describe('the lens', () => {
     await act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', metaKey: true, bubbles: true, cancelable: true })); });
     expect(selected()).toEqual(keys);
     expect(host.querySelector('.db-sel')?.textContent).toBe('7 selected');
-    expect(Array.from(host.querySelectorAll('.db-actions button')).map((b) => b.textContent)).toEqual(['move to…', 'delete', 'suspend', 'reset', 'set priority', 'tag…', 'study these']);
+    expect(Array.from(host.querySelectorAll('.db-actions button')).map((b) => b.textContent)).toEqual(['move to…', 'delete', 'suspend', 'reset', 'set priority', 'time limit', 'tag…', 'study these']);
   });
 
   it('the chips and the sort are remembered for the deck', async () => {

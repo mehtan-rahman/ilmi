@@ -362,6 +362,8 @@ export type BulkAction =
   | { kind: 'reset' }
   /** A card's own priority; null goes back to the document's. */
   | { kind: 'pri'; pri: number | null }
+  /** A card's own time to answer in, seconds; null takes it off. */
+  | { kind: 'time'; time: number | null }
   /** Tags put on and taken off (folded alike: `Nasara` takes off `nasara`); a card left with none loses the attribute. */
   | { kind: 'tag'; add: string[]; remove: string[] }
   | { kind: 'move'; to: string };
@@ -398,8 +400,8 @@ export function changeCard(card: Card, action: BulkAction): void {
     case 'reset': {
       // the schedule goes, both directions'; what is the card's and not the scheduler's (priority, suspension, link, tags) stays
       const keep = (s: CardSchedule | undefined): CardSchedule | undefined =>
-        s?.pri !== undefined || s?.suspended || s?.link !== undefined || s?.tags?.length
-          ? { ...(s.pri !== undefined ? { pri: s.pri } : {}), ...(s.suspended ? { suspended: true as const } : {}), ...(s.link !== undefined ? { link: s.link } : {}), ...(s.tags?.length ? { tags: s.tags } : {}) }
+        s?.pri !== undefined || s?.suspended || s?.link !== undefined || s?.tags?.length || s?.time !== undefined
+          ? { ...(s.pri !== undefined ? { pri: s.pri } : {}), ...(s.suspended ? { suspended: true as const } : {}), ...(s.link !== undefined ? { link: s.link } : {}), ...(s.tags?.length ? { tags: s.tags } : {}), ...(s.time !== undefined ? { time: s.time } : {}) }
           : undefined;
       const bare = keep(card.sched);
       const rev = keep(card.reverse);
@@ -413,6 +415,10 @@ export function changeCard(card: Card, action: BulkAction): void {
     case 'pri':
       if (action.pri === null) { if (card.sched) delete card.sched.pri; }
       else card.sched = { ...card.sched, pri: action.pri };
+      break;
+    case 'time':
+      if (action.time === null) { if (card.sched) delete card.sched.time; }
+      else card.sched = { ...card.sched, time: action.time };
       break;
     case 'tag': {
       const off = new Set([...action.remove, ...action.add].map(fold));
@@ -533,13 +539,14 @@ export async function restoreCards(store: CardStore, snaps: readonly Snapshot[],
 }
 
 const VERB: Record<BulkAction['kind'], string> = {
-  delete: 'deleted', suspend: 'suspended', unsuspend: 'unsuspended', reset: 'reset', pri: 'priority', tag: 'tagged', move: 'moved',
+  delete: 'deleted', suspend: 'suspended', unsuspend: 'unsuspended', reset: 'reset', pri: 'priority', time: 'time', tag: 'tagged', move: 'moved',
 };
 
 /** The notice's line: `suspended · 3 cards`, `priority 20 · 2 cards`, `moved · 1 card to german · A1`. */
 export function bulkLine(action: BulkAction, n: number, toTitle?: string): string {
   const what = `${n} card${n === 1 ? '' : 's'}`;
   if (action.kind === 'pri') return `${VERB.pri} ${action.pri ?? 'of the document'} · ${what}`;
+  if (action.kind === 'time') return `${action.time === null ? 'no time limit' : `answer within ${action.time} s`} · ${what}`;
   if (action.kind === 'move') return `${VERB.move} · ${what} to ${toTitle ?? action.to}`;
   if (action.kind === 'tag') return [...action.add.map((t) => `#${t}`), ...action.remove.map((t) => `−#${t}`)].join(' ') + ` · ${what}`;
   return `${VERB[action.kind]} · ${what}`;

@@ -19,7 +19,7 @@
 // practice (`practice.ts`) a card goes back among what is left instead, until
 // it is got right twice, and the end says how it went.
 
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { usePaneSlot } from './paneSlot.js';
 import { emitDocAction, emitGrade, runBlockHooks, schedulerSlot, usePlugins, useSlotGaps } from '../plugins/index.js';
@@ -257,12 +257,21 @@ function CardElement({ item, active, given, locked, onGrade, onSkip, onGone, onE
   const gaps = practice !== undefined ? practiceGaps(practice) : slotGaps ?? gapLabels(from, now, optionsAt(item.path).opts.retention, exam && { exam, key: lineKey(card?.id ?? item.id, text, item.group, item.dir) });
   // the answer shown, felt under the finger where the device can (`haptics.ts`)
   const reveal = () => { if (!revealed) hapticReveal(); setRevealed(true); };
-  const grade = (g: Grade) => { if (revealed) onGrade(g, sched); else reveal(); };
   // the card, or the line it asks, no longer in the file: no grade reaches it, space moves on
   const gone = !!loaded && !card;
   useEffect(() => { onGone(gone); }, [gone]);
   // suspended (here with `s`, or anywhere since): it is not graded, space is on to the next, `s` brings it back
   const suspended = !!card && cardSuspended(card, item.group, item.dir);
+  // the card's own time to answer in (`time=` on its bare line): not revealed by then, the answer shows and it is again
+  const limit = card?.sched?.time;
+  const [late, setLate] = useState(false);
+  const timing = active && limit !== undefined && !revealed && !given && !learning && !suspended && !locked && !gone && !editing;
+  useEffect(() => {
+    if (!timing) return;
+    const t = setTimeout(() => { hapticReveal(); setLate(true); setRevealed(true); }, limit * 1000);
+    return () => clearTimeout(t);
+  }, [timing, limit]);
+  const grade = (g: Grade) => { if (!revealed) reveal(); else if (!late || g === 1) onGrade(g, sched); };
 
   useKeys(active, (key, e) => {
     // a key held down: the system repeats it, and it does nothing more (not the page's scroll either)
@@ -278,12 +287,12 @@ function CardElement({ item, active, given, locked, onGrade, onSkip, onGone, onE
       if (key >= '1' && key <= '4') return true;
     } else {
       if (learning && (key === ' ' || key === 'Enter')) { onLearnt?.(); return true; }
-      if (key === ' ') { grade(3); return true; }
+      if (key === ' ') { grade(late ? 1 : 3); return true; }
       if (key >= '1' && key <= '4') { grade(Number(key) as Grade); return true; }
     }
     if (key === 'e' && card) { setRevealed(true); setPressAt(undefined); setEditing(true); return true; }
     return false;
-  }, [revealed, item, editing, card, gone, learning, suspended, locked, sched]);
+  }, [revealed, item, editing, card, gone, learning, suspended, locked, sched, late]);
 
   // an edit written: the card's text in the file, and this session's other items of it, follow
   const saveEdit = (text: string, was: string) => {
@@ -380,10 +389,12 @@ function CardElement({ item, active, given, locked, onGrade, onSkip, onGone, onE
         {!revealed && (
           <button type="button" className="face-hint" onClick={reveal}><kbd className="kbd">space</kbd> <span className="lbl">reveal</span></button>
         )}
+        {timing && <div className="card-time" style={{ '--limit': `${limit}s`, '--ticks': limit } as CSSProperties} />}
       </div>
       <div className="card-meta">
         <span className="cm-type" data-form={f?.form}>{f ? FORM_LABEL[f.form] : 'card'}</span>
         {schedule}
+        {late && <span className="cm-late">over {limit} s</span>}
         {/* under a finger the way into editing is said (a press on a face does it too; the Mac has `e`): once the answer is up */}
         {mobile && revealed && card && <button type="button" className="cm-edit" data-act="edit" onClick={() => setEditing(true)}>edit</button>}
       </div>
@@ -415,8 +426,8 @@ function CardElement({ item, active, given, locked, onGrade, onSkip, onGone, onE
         : (
           <div className="grades" data-revealed={revealed ? '1' : '0'}>
             {GRADES.map((g) => (
-              <button key={g} type="button" data-grade={g} data-given={given?.g === g ? '1' : '0'} onClick={() => grade(g)}>
-                <span className="label">{GRADE_WORD[g]}<kbd>{g}</kbd></span>
+              <button key={g} type="button" data-grade={g} data-given={given?.g === g ? '1' : '0'} disabled={late && g !== 1} onClick={() => grade(g)}>
+                <span className="label">{GRADE_WORD[g]}<kbd>{late && g === 1 ? 'space' : g}</kbd></span>
                 <span className="gap">{gaps[g]}</span>
               </button>
             ))}

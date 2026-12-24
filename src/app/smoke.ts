@@ -24276,3 +24276,69 @@ export async function smokeSettings(_vault: Vault): Promise<void> {
   }
 }
 
+/** `ILMI_SMOKE=cardtime`: a deck's cards given four seconds each; one left past them shows its answer and is again, one answered in time is graded as ever. */
+export async function smokeCardTime(vault: Vault): Promise<void> {
+  const log = (s: string) => void info(`smoke cardtime: ${s}`);
+  const shot = async (name: string, ms = 1500) => { await sleep(300); log(`shot: ${name}`); await sleep(ms); };
+  const q = <T extends Element>(sel: string) => document.querySelector<T>(sel);
+  const qa = <T extends Element>(sel: string) => Array.from(document.querySelectorAll<T>(sel));
+  const must = (ok: unknown, what: string) => { if (!ok) throw new Error(what); log(`ok: ${what}`); };
+  const poll = async <T,>(probe: () => T | null | undefined | false, what: string, ms = 8000): Promise<T> => {
+    const t0 = Date.now();
+    for (;;) {
+      const v = probe();
+      if (v) { log(`ok: ${what}`); return v; }
+      if (Date.now() - t0 > ms) throw new Error(`${what} (waited ${ms} ms)`);
+      await sleep(100);
+    }
+  };
+  const key = (k: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  const { bulkCards } = await import('./deckOps.js');
+  const { cardRef } = await import('./deck.js');
+  const { parse } = await import('../format/index.js');
+  try {
+    useApp.getState().setTheme('light');
+    await poll(() => useApp.getState().files.length === 66, 'the sample is in the collection', 15000);
+    const docs = useApp.getState().docs;
+    const deck = Object.keys(docs).filter((p) => docs[p]?.type === 'deck' && (docs[p]?.cards ?? 0) >= 4).sort((a, b) => (docs[a]!.cards ?? 0) - (docs[b]!.cards ?? 0))[0]!;
+    const doc = (await vault.read(deck, true)).doc;
+    const refs = doc.blocks.flatMap((b, i) => (b.kind === 'card' ? [cardRef(deck, i, b)] : []));
+    await bulkCards(refs, { kind: 'time', time: 4 });
+    const text = (await vault.read(deck, true)).text;
+    must((text.match(/ time=4/g) ?? []).length === refs.length, `${refs.length} cards in ${deck} carry time=4`);
+    must(parse(text).diagnostics.length === 0, 'the file reads clean');
+    openNode(deck);
+    await poll(() => q('.deck-study .ds-study'), 'the deck lens');
+    q<HTMLInputElement>('.ds-practice input')!.click();
+    await poll(() => q('.deck-study .ds-study')?.textContent?.startsWith('practice'), 'practice');
+    await shot('cardtime-deck');
+    q<HTMLElement>('.deck-study .ds-study')!.click();
+    await poll(() => q('.recall-wrap .card .face.front'), 'a session over the deck');
+    const bar = q<HTMLElement>('.recall-wrap .card .card-time');
+    must(bar && bar.getBoundingClientRect().width > 0 && getComputedStyle(bar).animationDuration === '4s', `the time runs under the question, over ${bar ? getComputedStyle(bar).animationDuration : '-'}`);
+    await shot('cardtime-running', 300);
+    await poll(() => q('.cm-late'), 'four seconds on, it is late', 6000);
+    must(q('.recall-wrap .card[data-revealed="1"]'), 'the answer shows');
+    const off = qa<HTMLButtonElement>('.grades button[data-grade]').filter((b) => b.disabled).map((b) => b.dataset.grade).join(',');
+    must(off === '2,3,4', `only again is open: ${off} closed`);
+    must(q('.cm-late')?.textContent === 'over 4 s', `it says ${q('.cm-late')?.textContent}`);
+    await shot('cardtime-late');
+    const first = (useApp.getState().session!.at ?? 0);
+    key('3');
+    await sleep(300);
+    must((useApp.getState().session!.at ?? 0) === first, '3 does nothing');
+    key(' ');
+    await poll(() => (useApp.getState().session!.at ?? 0) === first + 1, 'space grades it again and moves on');
+    await poll(() => q('.recall-wrap .card .card-time'), 'the next one is timed afresh');
+    await sleep(400);
+    key(' ');
+    await poll(() => q('.recall-wrap .card[data-revealed="1"]'), 'revealed in time');
+    await sleep(4500);
+    must(!q('.cm-late') && qa<HTMLButtonElement>('.grades button[data-grade]').every((b) => !b.disabled), 'in time: every grade open, past the four seconds too');
+    await shot('cardtime-in-time');
+    log('done');
+  } catch (e) {
+    log(`failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+

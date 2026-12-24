@@ -1214,6 +1214,14 @@ due now; so is a card whose bare line carries only `pri`. `pri` belongs to the
 card, so it sits on the bare line only: on an `sr cN` line it is dropped with
 a diagnostic. Grading rewrites the schedule and carries `pri` across.
 
+**A time limit.** `time=5` on a card's bare line asks for the answer within
+five seconds, whole seconds from 1 to 600: a session shows the answer once
+they pass, and the card can only be graded again. It is the card's, as `pri`
+is: on an `sr r` or `sr cN` line it is dropped with a diagnostic, it holds for
+every direction and blank of the card, and grading, a link's shared state and
+a reset carry it across. A card whose bare line carries only `time` is a new
+card, due now.
+
 **Tags.** `tag=nasara,sahih` on a card's bare line gives the card its tags. A
 tag is letters and digits of any script, `_`, `-`, `/` and `.` (`a/b` for a
 hierarchy; no spaces, no commas); one that is not is dropped with a

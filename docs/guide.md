@@ -790,6 +790,14 @@ is a part of a deck to drill on its own. Tags are written on the card's
 schedule line (`tag=nasara,sahih`), so they sync and survive grading and
 `reset`. Cards imported from Anki keep their notes' tags.
 
+A card can have a time limit: `time limit` in the inspector, in seconds, or
+for several cards at once, select them in a deck and press `time limit`
+(empty takes it off). In a session a line under the question runs down over
+that time. Reveal before it runs out and you grade as usual. If it runs out,
+the answer shows, the card says `over 5 s`, and only `again` is open (space
+gives it). The limit is written on the card's schedule line (`time=5`), and
+applies to both directions of a two-way card and to every blank of a cloze.
+
 The cards of a deck are sorted by the menu beside the search: `deck order`,
 `a–z` (the front), `created`, `last reviewed`, `due`, `interval`,
 `stability`, `difficulty`, `lapses`, `reviews`, `priority`. The arrow after it turns

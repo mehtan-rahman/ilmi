@@ -39,7 +39,7 @@ export function toFsrs(s: CardSchedule | undefined, now: Date): FsrsCard {
  * out, an instant while it is in learning steps measured in minutes. What is
  * not the scheduler's (`pri`, `sus`, `link`, `tag`, unknown attributes) is carried over from `prev`.
  */
-export function fromFsrs(c: FsrsCard, grade: Grade, prev?: Pick<CardSchedule, 'pri' | 'suspended' | 'link' | 'tags' | 'extra'>): CardSchedule {
+export function fromFsrs(c: FsrsCard, grade: Grade, prev?: Pick<CardSchedule, 'pri' | 'suspended' | 'link' | 'tags' | 'time' | 'extra'>): CardSchedule {
   const out: CardSchedule = {
     due: c.scheduled_days >= 1 ? dayOf(c.due) : instantOf(c.due),
     state: STATES[c.state] ?? 'new',
@@ -56,6 +56,7 @@ export function fromFsrs(c: FsrsCard, grade: Grade, prev?: Pick<CardSchedule, 'p
   if (prev?.suspended) out.suspended = true;
   if (prev?.link !== undefined) out.link = prev.link;
   if (prev?.tags?.length) out.tags = prev.tags;
+  if (prev?.time !== undefined) out.time = prev.time;
   if (prev?.extra?.length) out.extra = prev.extra;
   return out;
 }

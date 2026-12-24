@@ -26,7 +26,7 @@ import { connectStorage, joinStorage, setStorage, signInStorage, signOutStorage,
 import { StorageFields, TextField } from './StorageFields.js';
 import { keepOf, storageReady } from './storage.js';
 import { open as pickDirectory } from '@tauri-apps/plugin-dialog';
-import { currentVault, openVault, setClipDir, setMinutes } from './vault.js';
+import { currentVault, openVault, setClipDir, setDayBy, setItems, setMinutes } from './vault.js';
 import { Glyph } from './icons.js';
 import { PairButton, PairCode, PairField, RenewButton } from './PairRows.js';
 
@@ -37,15 +37,15 @@ let lastSection: Section = 'general';
 
 const THEME_LABEL: Record<Theme, string> = { light: 'light', dark: 'dark', eink: 'e-ink' };
 
-/** Minutes a day as a number field: empty is no limit; commits on blur or ⏎, escape restores. */
-function MinutesField({ value }: { value: number }) {
+/** A number a day (minutes or items) as a field: empty is no limit; commits on blur or ⏎, escape restores. */
+function DayField({ value, set }: { value: number; set(n: number): void }) {
   const shown = value ? String(value) : '';
   const [text, setText] = useState(shown);
   useEffect(() => { setText(shown); }, [shown]);
   const commit = () => {
     const n = text.trim() === '' ? 0 : Math.floor(Number(text));
     if (!Number.isFinite(n) || n < 0) { setText(shown); return; }
-    setMinutes(n);
+    set(n);
     setText(n ? String(n) : '');
   };
   return (
@@ -310,6 +310,8 @@ export function Tweaks() {
   const canHaptics = useApp((s) => s.canHaptics);
   const vault = useApp((s) => s.vault);
   const minutes = useApp((s) => s.minutes);
+  const dayBy = useApp((s) => s.dayBy);
+  const items = useApp((s) => s.items);
   const clipDir = useApp((s) => s.clipDir);
   const mobile = useApp((s) => s.mobile);
   // a collection that syncs, by git or through a storage, is one to pair from; one that does not takes a code
@@ -405,8 +407,12 @@ export function Tweaks() {
     ['study', <>
       {vault !== null && (
         <div className="tw-row">
-          <span className="tw-lbl">time a day <span className="tw-val">minutes</span></span>
-          <MinutesField value={minutes} />
+          <span className="tw-lbl">a day</span>
+          <div className="tw-seg" data-tw="day-by">
+            <button type="button" data-active={dayBy === 'time' ? '1' : '0'} onClick={() => setDayBy('time')}>time</button>
+            <button type="button" data-active={dayBy === 'items' ? '1' : '0'} onClick={() => setDayBy('items')}>items</button>
+          </div>
+          {dayBy === 'time' ? <DayField key="time" value={minutes} set={setMinutes} /> : <DayField key="items" value={items} set={setItems} />}
         </div>
       )}
       <div className="tw-row" data-tw="learn-new">
@@ -418,7 +424,7 @@ export function Tweaks() {
       </div>
       {vault !== null && <SchedulerRow />}
       <div className="tw-row">
-        <span className="tw-lbl">focus stays within time a day</span>
+        <span className="tw-lbl">focus stays within the day</span>
         <div className="tw-seg" data-tweak="focus-budget">
           <button type="button" data-active={focusBudget ? '1' : '0'} onClick={() => useApp.getState().setFocusBudget(true)}>on</button>
           <button type="button" data-active={focusBudget ? '0' : '1'} onClick={() => useApp.getState().setFocusBudget(false)}>off</button>

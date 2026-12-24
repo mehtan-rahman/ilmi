@@ -10,8 +10,8 @@
 
 import { useEffect, useState } from 'react';
 import { baseOf } from '../vault/index.js';
-import { dayLabel, dueNow } from './items.js';
-import { dayTimeOf, minutesWord } from './dayTime.js';
+import { dayLabel, dueNow, dueToday } from './items.js';
+import { budgetFor, dayTimeOf, minutesWord } from './dayTime.js';
 import { useApp } from './store.js';
 import { toggleInspector, toggleSidebar } from './vault.js';
 import { shapeOf } from './platform.js';
@@ -80,12 +80,13 @@ export function TopStrip() {
   const queue = useApp((s) => s.queue);
   // drawn or not by the room rule (`layout.ts`); App draws this strip again on a resize
   const shown = useApp((s) => inspectorShown(s, window.innerWidth));
-  // with minutes a day, what is left of them; the count of what is due is under the pointer
-  const minutes = useApp((s) => s.minutes);
-  useApp((s) => s.reviews.length + s.readings.length);
+  // with minutes a day, what is left of them (the count of what is due under the pointer); with items a day, what is due of them
+  useApp((s) => `${s.dayBy} ${s.minutes} ${s.items} ${s.reviews.length} ${s.readings.length}`);
+  const st = useApp.getState();
   const due = dueNow(queue, appNow()).length;
-  const day = minutes > 0 ? dayTimeOf(useApp.getState(), appNow()) : null;
-  const word = !day || !due ? `${due} due` : day.left > 0 ? `${minutesWord(day.left)} left` : 'done for today';
+  const day = dayTimeOf(st, appNow());
+  const word = st.dayBy === 'items' ? `${dueToday(queue, appNow(), budgetFor(queue, st, appNow())).length} due`
+    : !day || !due ? `${due} due` : day.left > 0 ? `${minutesWord(day.left)} left` : 'done for today';
   const mobile = useApp((s) => s.mobile);
   // a phone's strip names the collection and where sync stands; what the rest does is at its foot (`PhoneBar.tsx`)
   const phone = useApp((s) => s.phone);

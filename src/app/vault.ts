@@ -17,7 +17,7 @@ import { laySlot, slotInUse, startPlugins, stopPlugins } from '../plugins/index.
 import { cleanClipDir } from './clip.js';
 import { collectionFs, importCollection } from './collections.js';
 import { cleanViews, type DeckView } from './deck.js';
-import { budgetFor, cleanMinutes, dayTimeOf } from './dayTime.js';
+import { budgetFor, cleanDayBy, cleanItems, cleanMinutes, dayTimeOf, type DayBy } from './dayTime.js';
 import { cleanFocus, cleanSieve, sameSieve, sessionItems, sieved, walkOf, type Focus, type Sieve } from './items.js';
 import { INTAKE, SESSION, cardsId, cardsPath, notesPath, queueId, queueScope } from './names.js';
 import { bookShown, inspectorShown } from './layout.js';
@@ -848,7 +848,7 @@ async function openVaultNow(path: string): Promise<Vault> {
   tookBack.clear();
   const s0 = useApp.getState();
   useApp.setState({
-    open, sidebar, inspector, panes, docs: {}, queue: [], minutes: cleanMinutes(state.minutes), clipDir: cleanClipDir(state.clippings), log: [], session: null, sessionEl: null, selectedCard: null, cardAt: {}, reveal: null,
+    open, sidebar, inspector, panes, docs: {}, queue: [], minutes: cleanMinutes(state.minutes), dayBy: cleanDayBy(state.dayBy), items: cleanItems(state.items), clipDir: cleanClipDir(state.clippings), log: [], session: null, sessionEl: null, selectedCard: null, cardAt: {}, reveal: null,
     started: true, sideSheet: false, namingVault: false, gone: s0.gone.filter((p) => p !== path), notice: null, fileOver: null, intakeFiles: [], order: vault.order, railFolded, railWidth: clampRail(state.railWidth ?? RAIL_DEFAULT), deckViews: cleanViews(state.decks), lastDeck: typeof state.lastDeck === 'string' ? state.lastDeck : null, quickCard: null,
     folds: cleanFolds(state.folds), reviews, readings, lensViews: {}, examFilter: null, queueFocus: cleanFocus(state.focus), queueSieve: cleanSieve(state.sieve), bookZooms: cleanZooms(state.zooms), closedTabs: [],
     notSame: await vault.loadNotSame().catch(() => []),
@@ -1253,13 +1253,15 @@ export function openIntake(dir = '', opts: OpenOpts = {}): void {
  */
 function sessionQueue(only: string | null, focus: Focus): QueueItem[] {
   const s = useApp.getState();
-  return walkOf(sieved(s.queue, s.queueSieve), appNow(), Infinity, only, focus, s.focusBudget);
+  const day = sieved(s.queue, s.queueSieve);
+  // a number of items a day: the session walks those; minutes: all of it, and stops when they are spent
+  return walkOf(day, appNow(), s.dayBy === 'items' ? budgetFor(day, s, appNow()) : Infinity, only, focus, s.focusBudget);
 }
 
 /** Whether a session over the day keeps to its minutes: there are some, and it is the whole day or a focus kept to them. */
 const timedWalk = (only: string | null, focus: Focus): boolean => {
   const s = useApp.getState();
-  return s.minutes > 0 && only === null && (focus === 'all' || s.focusBudget);
+  return s.dayBy === 'time' && s.minutes > 0 && only === null && (focus === 'all' || s.focusBudget);
 };
 
 /**
@@ -1459,6 +1461,19 @@ export function setRailFolded(nb: string, folded: boolean): void {
   else delete railFolded[nb];
   useApp.setState({ railFolded });
   queueSave({ rails: Object.keys(railFolded) });
+}
+
+/** What the day is measured in, time or items; kept with the vault's other view state. */
+export function setDayBy(dayBy: DayBy): void {
+  useApp.setState({ dayBy });
+  queueSave({ dayBy });
+}
+
+/** Items a day, 0 for no limit. */
+export function setItems(n: number): void {
+  const items = cleanItems(n);
+  useApp.setState({ items });
+  queueSave({ items });
 }
 
 /** Minutes a day, 0 for no limit; kept with the vault's other view state. */

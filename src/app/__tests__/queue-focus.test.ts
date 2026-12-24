@@ -200,7 +200,7 @@ describe('the focus in the queue', () => {
   it('with a budget: all folds the day, a focus shows everything of its kind with no fold, and ⏎ walks it', async () => {
     base();
     // a minute at eight seconds a card (no log to go by): the day folds
-    useApp.setState({ minutes: 1, reviews: [], readings: [] });
+    useApp.setState({ dayBy: 'time', minutes: 1, reviews: [], readings: [] });
     await mount(createElement(Queue, { scope: 'today', active: true }));
     expect(host.querySelector('.qlist li.fold')).not.toBeNull();
     await key('f');

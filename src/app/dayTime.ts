@@ -54,9 +54,15 @@ export function spentToday(reviews: readonly Review[], readings: readonly Readin
   return ms;
 }
 
-/** The day's time as it stands: null with no minutes set. */
-export function dayTimeOf(s: { minutes: number; reviews: readonly Review[]; readings: readonly Reading[] }, now: Date): DayTime | null {
-  if (s.minutes <= 0) return null;
+/** What the day is measured in: minutes (a scheduler without dates has nothing overdue to clear), or a number of items. */
+export type DayBy = 'time' | 'items';
+
+/** What the day's limit reads of the app's state. */
+export interface DayState { dayBy: DayBy; minutes: number; items: number; reviews: readonly Review[]; readings: readonly Reading[] }
+
+/** The day's time as it stands: null when the day is items, or no minutes are set. */
+export function dayTimeOf(s: DayState, now: Date): DayTime | null {
+  if (s.dayBy !== 'time' || s.minutes <= 0) return null;
   return { left: s.minutes * 60_000 - spentToday(s.reviews, s.readings, now), pace: paceOf(s.reviews, s.readings) };
 }
 
@@ -79,9 +85,15 @@ export function dayCount(due: readonly QueueItem[], day: DayTime | null): number
   return n;
 }
 
-/** How many of what is due in `items` fit in what is left of the day: the count the queue folds at. */
-export const budgetFor = (items: readonly QueueItem[], s: Parameters<typeof dayTimeOf>[0], now: Date): number =>
-  dayCount(items.filter((i) => isDue(i, now)), dayTimeOf(s, now));
+/** How many of what is due in `items` the day holds: the count the queue folds at (a number of items, or what fits in the minutes left). */
+export function budgetFor(items: readonly QueueItem[], s: DayState, now: Date): number {
+  if (s.dayBy === 'items') return s.items > 0 ? s.items : Infinity;
+  return dayCount(items.filter((i) => isDue(i, now)), dayTimeOf(s, now));
+}
+
+/** Items a day as kept: a whole number, 0 for no limit. */
+export const cleanItems = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.min(99_999, Math.floor(n)) : 0);
+export const cleanDayBy = (v: unknown): DayBy => (v === 'items' ? 'items' : 'time');
 
 /** Minutes as kept: a whole number, 0 for none; absent, the default. */
 export function cleanMinutes(n: unknown): number {

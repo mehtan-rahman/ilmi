@@ -24234,6 +24234,24 @@ export async function smokeSettings(_vault: Vault): Promise<void> {
       must(q(`.settings .st-sec[data-sec="${t}"]:not([hidden])`), `${t} shown`);
       await shot(`settings-${t}`);
     }
+    // the day as items: the strip counts what is due of them, the queue folds after that many
+    q<HTMLButtonElement>('.settings .st-tab[data-sec="study"]')!.click();
+    await sleep(200);
+    Array.from(document.querySelectorAll<HTMLButtonElement>('.settings [data-tw="day-by"] button')).find((b) => b.textContent === 'items')!.click();
+    await sleep(200);
+    const field = q<HTMLInputElement>('.settings [data-tw="day-by"] + input, .settings [data-tw="day-by"] ~ input');
+    must(field && field.value === '', 'items: empty, no limit');
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    set.call(field, '30'); field!.dispatchEvent(new Event('input', { bubbles: true }));
+    field!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await sleep(400);
+    must(useApp.getState().dayBy === 'items' && useApp.getState().items === 30, 'thirty items a day');
+    const strip = q('.top')?.textContent ?? '';
+    must(/30 due/.test(strip), `the strip: ${strip.match(/\d+ (due|min left)/)?.[0] ?? strip.slice(0, 60)}`);
+    await shot('settings-items');
+    Array.from(document.querySelectorAll<HTMLButtonElement>('.settings [data-tw="day-by"] button')).find((b) => b.textContent === 'time')!.click();
+    await sleep(300);
+    must(useApp.getState().dayBy === 'time' && /20 min left/.test(q('.top')?.textContent ?? ''), 'back to time: 20 min left');
     q<HTMLButtonElement>('.settings .st-tab[data-sec="appearance"]')!.click();
     useApp.getState().setTheme('dark');
     await shot('settings-dark');

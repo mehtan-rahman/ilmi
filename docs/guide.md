@@ -819,7 +819,7 @@ studied toward it. The focus is this device's, kept per collection and never
 synced: a phone left on `recall` stays there while the Mac shows everything.
 The day's time is for the whole day: a narrowed list has no fold, and a focus
 walks everything due of its kind. To have a focus keep to it, turn
-on `focus stays within time a day` in the settings (⌘,): the
+on `focus stays within the day` in the settings (⌘,): the
 narrowed list then folds where the day's does, and ⏎ walks only what is
 above the fold of that kind.
 
@@ -881,7 +881,7 @@ you ask, and it is offered once the log has 64 reviews of cards seen before,
 the least the fit trains from. The fitted weights are the collection's and
 sync with it. Fit again after some months of reviews.
 
-### Priority, growth, and the time a day
+### Priority, growth, and the day's limit
 
 The inspector sets a priority, 0 first and 100 last, on a document or on the
 selected card; what is due sorts by a draw around it, the same all day and
@@ -892,8 +892,11 @@ reading left shows its cadence instead), and a reading's interval outright
 (`ivl` and `due = today + ivl`, nothing else: come back in 100 days for what
 is not understood yet); postpone grows the interval by 1.2.
 
-`time a day` in the settings is how long you give the queue, 20 minutes
-unless you change it (empty for no limit). The queue isn't something to
+`a day` in the settings (study) is how much you give the queue, as time or
+as items. Time is 20 minutes unless you change it; items is a number of cards
+and readings, the way a scheduler with dates usually counts a day. Either is
+empty for no limit. With items, the queue draws its line after that many and a
+session from it walks those; the rest of this section is about time. The queue isn't something to
 finish. What's left at the end of your time waits for another day, and with
 a scheduler without dates (fsrs-7, a plugin's) it is the least urgent part:
 cards come in order of how likely you are to have forgotten them. The top

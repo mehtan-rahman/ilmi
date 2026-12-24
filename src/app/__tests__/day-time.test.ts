@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Reading, Review } from '../../format/index.js';
 import type { QueueItem } from '../../schedule/index.js';
-import { DEFAULT_MINUTES, budgetFor, cleanMinutes, dayCount, dayTimeOf, minutesWord, paceOf, spentToday } from '../dayTime.js';
+import { DEFAULT_MINUTES, budgetFor, cleanDayBy, cleanItems, cleanMinutes, dayCount, dayTimeOf, minutesWord, paceOf, spentToday } from '../dayTime.js';
 
 const NOW = new Date('2026-12-19T15:00:00');
 const at = (h: number, day = '2026-12-19') => new Date(`${day}T${String(h).padStart(2, '0')}:00:00`).toISOString().slice(0, 19) + 'Z';
@@ -37,14 +37,20 @@ describe('where the minutes run out', () => {
     expect(dayCount([card, card], null)).toBe(Infinity);
   });
   it('the day as it stands: minutes less what was spent, over what is due', () => {
-    const s = { minutes: 1, reviews: [5000, 5000, 5000, 5000, 5000].map((ms) => review(ms)), readings: [] };
+    const s = { dayBy: 'time' as const, items: 0, minutes: 1, reviews: [5000, 5000, 5000, 5000, 5000].map((ms) => review(ms)), readings: [] };
     expect(dayTimeOf(s, NOW)).toEqual({ left: 35_000, pace: { card: 5000, topic: 240_000 } });
     const later = { ...card, dueAt: new Date('2026-12-30') } as QueueItem;
     expect(budgetFor([card, later, card, card, card, card, card, card, card, card], s, NOW)).toBe(7);
     expect(dayTimeOf({ ...s, minutes: 0 }, NOW)).toBeNull();
+    // a number of items a day instead: that many, whatever the time; none set, no limit
+    expect(dayTimeOf({ ...s, dayBy: 'items' }, NOW)).toBeNull();
+    expect(budgetFor([card, card], { ...s, dayBy: 'items', items: 30 }, NOW)).toBe(30);
+    expect(budgetFor([card, card], { ...s, dayBy: 'items', items: 0 }, NOW)).toBe(Infinity);
   });
   it('minutes as kept: the default when never set, 0 for no limit; the words', () => {
     expect([cleanMinutes(undefined), cleanMinutes(0), cleanMinutes(30), cleanMinutes(12.7), cleanMinutes('5'), cleanMinutes(-1)]).toEqual([DEFAULT_MINUTES, 0, 30, 12, 0, 0]);
     expect([minutesWord(61_000), minutesWord(-5)]).toEqual(['2 min', '0 min']);
+    expect([cleanDayBy('items'), cleanDayBy(undefined), cleanDayBy('cards')]).toEqual(['items', 'time', 'time']);
+    expect([cleanItems(50), cleanItems(7.9), cleanItems(0), cleanItems('5')]).toEqual([50, 7, 0, 0]);
   });
 });

@@ -45,6 +45,9 @@ export interface VaultState {
   inspector?: { width?: number; open?: boolean; panel?: string | undefined };
   /** Minutes a day for the queue; 0 is no limit, absent the default (`dayTime.ts`). */
   minutes?: number;
+  /** What the day is measured in (`time` when absent), and the items a day when it is items. */
+  dayBy?: string;
+  items?: number;
   /** The folder an `ilmi://new` link lands in when it names none; `''` or absent is the root. */
   clippings?: string;
   /** Notebooks (documents with `tabs: true`) whose tab rail is folded to a strip. */

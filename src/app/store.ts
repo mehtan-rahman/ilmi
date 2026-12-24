@@ -384,6 +384,9 @@ export interface AppState {
   /** How many elements the day holds; the day's queue folds there. 0 is no fold. Per vault, in `.ilmi/state.json`. */
   /** Minutes a day for the queue (`dayTime.ts`); 0, no limit. */
   minutes: number;
+  /** What the day is measured in, and the items a day when it is items (0, no limit). */
+  dayBy: import('./dayTime.js').DayBy;
+  items: number;
   /** Where an `ilmi://new` link lands a clipping when it names no folder; `''` is the root. Per vault, in `.ilmi/state.json`. */
   clipDir: string;
   /** The last few things done in a session, newest first. */
@@ -520,6 +523,8 @@ export const useApp = create<AppState>((set, get) => ({
   queue: [],
   queueAt: new Date(0),
   minutes: 0,
+  dayBy: 'time',
+  items: 0,
   clipDir: '',
   log: [],
   notice: null,

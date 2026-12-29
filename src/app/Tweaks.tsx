@@ -416,7 +416,7 @@ export function Tweaks() {
         </div>
       )}
       <div className="tw-row" data-tw="learn-new">
-        <span className="tw-lbl">new cards <span className="tw-val">first time seen</span></span>
+        <span className="tw-lbl" title="the first time a card comes up: shown with its answer to learn, or asked as a test">new cards</span>
         <div className="tw-seg">
           <button type="button" data-active={learnNew ? '1' : '0'} onClick={() => useApp.getState().setLearnNew(true)}>learn</button>
           <button type="button" data-active={learnNew ? '0' : '1'} onClick={() => useApp.getState().setLearnNew(false)}>test</button>

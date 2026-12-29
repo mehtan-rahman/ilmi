@@ -183,6 +183,8 @@ html[data-mobile="1"] .top .right button.sync { padding: 12px 6px; margin: -12px
   overflow-wrap: anywhere;
 }
 .insp .kv .insp-link:hover { text-decoration-color: var(--accent); }
+/* an address on one line, the whole of it under the pointer: a button of several lines sits off the row's baseline */
+.insp .kv .insp-url { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .insp .kv .insp-same { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
 .insp .kv .insp-other { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; font-size: var(--t-sm); color: var(--fg-1); text-decoration: none; }
 .insp .kv .insp-other .io-where, .insp .kv .insp-other .io-more { font-size: var(--t-xs); color: var(--fg-3); }
@@ -499,7 +501,7 @@ html:not([data-shape="phone"]) .settings .tw-row > .tw-lbl:first-child .tw-val {
 html:not([data-shape="phone"]) .settings .tw-row:last-child { border-bottom: 0; }
 /* what has more in it than a control (the plugins, a pairing code, a storage's fields) takes the whole width */
 html:not([data-shape="phone"]) .settings .tw-row.tw-plugins { display: flex; flex-direction: column; align-items: stretch; border-bottom: 0; }
-.settings .tw-row.tw-plugins > .tw-lbl:first-child { display: none; }
+.settings .tw-row.tw-plugins > .tw-lbl:first-child { display: none !important; }
 /* on a phone: the sheet from the foot, every section in it under its name */
 html[data-shape="phone"] .settings .st-nav .st-tab { display: none; }
 html[data-shape="phone"] .settings .st-sec[hidden] { display: flex; }

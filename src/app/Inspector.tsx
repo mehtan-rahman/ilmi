@@ -52,7 +52,7 @@ export function openInBrowser(url: string): void {
 
 /** The `url` row: the address as a link. */
 function UrlLink({ url }: { url: string }) {
-  return <button type="button" className="insp-link" title={url} onClick={() => openInBrowser(url)}>{urlLabel(url)}</button>;
+  return <button type="button" className="insp-link insp-url" title={url} onClick={() => openInBrowser(url)}>{urlLabel(url)}</button>;
 }
 
 function KV({ rows }: { rows: [string, ReactNode][] }) {
@@ -544,7 +544,7 @@ function DocInspector({ id, info, doc, now }: { id: string; info: DocInfo; doc: 
     return (
       <>
         <Block title="draft">
-          <KV rows={[['path', <span className="mono">{id}</span>], ['length', plural(words(doc.blocks), 'word')], ...(cards ? [cardsRow] : []), docPriRow(id, m), ...childrenRow(id, tree)]} />
+          <KV rows={[['length', plural(words(doc.blocks), 'word')], ...(cards ? [cardsRow] : []), docPriRow(id, m), ...childrenRow(id, tree)]} />
           {w && (
             <div className="frozen-row">
               <span className="fr-state">{state}</span>
@@ -569,7 +569,6 @@ function DocInspector({ id, info, doc, now }: { id: string; info: DocInfo; doc: 
   const extracts = (node?.kind === 'doc' ? node.children ?? [] : []).filter((c) => c.kind === 'doc' && docs[c.path]?.type === 'extract');
   const rows: [string, ReactNode][] = [];
   if (parent && docs[parent]) rows.push(['of', titleOf(parent, docs, null)]);
-  rows.push(['path', <span className="mono">{id}</span>]);
   // a PDF on its own (milestone 70): its pages are itself; the note attached to it, when one is
   const pdfAlone = isPdfPath(id);
   // a written notebook (milestone 82): its pages are its own sheets; its paper, how many, and the notes attached to it as a PDF's are
@@ -846,7 +845,7 @@ function SchedKV({ sched, none, now }: { sched: CardSchedule | undefined; none: 
       ['lapses', sched.lapses ?? 0],
       ['stability', sched.stability !== undefined ? `${sched.stability.toFixed(2)} d` : ''],
       ['difficulty', sched.difficulty !== undefined ? sched.difficulty.toFixed(2) : ''],
-      ['due', <>{dueLabel(sched.due, now)} {sched.due && <span className="dim">{sched.due}</span>}</>],
+      ['due', <>{dueLabel(sched.due, now)} {sched.due && <span className="dim">{sched.due.slice(0, 10)}</span>}</>],
       ['last', sched.last ? sched.last.slice(0, 10) : 'never'],
     ]} />
   );

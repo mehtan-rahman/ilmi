@@ -243,20 +243,20 @@ export function searchContents(rows: Entry[], q: string): Entry[] {
   return q.trim() ? search(rows, q) : rows;
 }
 
-/** Everything the palette can open by name: saved queries, folders, documents, commands, and the other vaults under `vaults`. Cards are found by their words, through the search index. */
+/** Everything the palette can open by name: saved queries, folders, documents, commands, and the other vaults under `vaults`. Cards are found by their words, through the search index. A row's second line is where it is; its kind is said once, on the right. */
 export function buildIndex(tree: TreeNode[], docs: Record<string, DocInfo>, commands: Command[], vaults: VaultRef[] = []): Entry[] {
   const out: Entry[] = [];
-  for (const scope of SCOPES) out.push({ key: `q:${scope}`, title: QUEUE_TITLE[scope], sub: 'saved query', tag: 'query', target: { open: queueId(scope) } });
+  for (const scope of SCOPES) out.push({ key: `q:${scope}`, title: QUEUE_TITLE[scope], sub: '', tag: 'query', target: { open: queueId(scope) } });
   const title = (path: string) => docs[path]?.title ?? slugName(nameOf(path));
   const visit = (nodes: TreeNode[], parent: string) => {
     for (const n of nodes) {
       if (n.kind === 'folder') {
-        out.push({ key: `p:${n.path}`, title: n.name, sub: notebookTrail(tree, n.path, docs, null) ?? (parent || 'folder'), tag: 'folder', target: { open: n.path } });
+        out.push({ key: `p:${n.path}`, title: n.name, sub: notebookTrail(tree, n.path, docs, null) ?? parent, tag: 'folder', target: { open: n.path } });
         visit(n.children, n.name);
       } else {
         const tag = docs[n.path]?.type ?? 'note';
         // a tab is indexed under its notebook: `linear algebra › unit-2`
-        out.push({ key: `p:${n.path}`, title: title(n.path), sub: notebookTrail(tree, n.path, docs, null) ?? (parent || tag), tag, target: { open: n.path } });
+        out.push({ key: `p:${n.path}`, title: title(n.path), sub: notebookTrail(tree, n.path, docs, null) ?? parent, tag, target: { open: n.path } });
         if (n.children) visit(n.children, title(n.path));
       }
     }

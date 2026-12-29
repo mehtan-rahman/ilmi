@@ -24097,9 +24097,9 @@ export async function smokePractice(vault: Vault): Promise<void> {
     await poll(() => q('.recall-wrap .card .face.front'), 'a session over the deck');
     const s = useApp.getState().session!;
     must(s.practice === true && !s.cram, 'the session is practice');
-    must(q('.recall-meta .sess-deck')?.textContent?.includes('· practice'), `the header says so: ${q('.recall-meta .sess-deck')?.textContent}`);
-    must(q('.cm-practice')?.textContent === 'practice · not scheduled', 'the card says nothing is scheduled');
-    must(!q('.cm-learn:not(.cm-practice)') && !q('[data-act="learnt"]'), 'no card is up to learn: each is a test');
+    must(q('.recall-meta .sess-practice')?.textContent === 'practice', `the header says so: ${q('.recall-meta .sess-practice')?.textContent}`);
+    must(q('.sess-practice')?.getAttribute('title')?.startsWith('not scheduled'), 'the header says nothing is scheduled');
+    must(!q('.cm-learn') && !q('[data-act="learnt"]'), 'no card is up to learn: each is a test');
     const total = s.items.length;
     await sleep(600);
     key(' ');
@@ -24336,6 +24336,60 @@ export async function smokeCardTime(vault: Vault): Promise<void> {
     await sleep(4500);
     must(!q('.cm-late') && qa<HTMLButtonElement>('.grades button[data-grade]').every((b) => !b.disabled), 'in time: every grade open, past the four seconds too');
     await shot('cardtime-in-time');
+    log('done');
+  } catch (e) {
+    log(`failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/** `ILMI_SMOKE=look`: the screens most used, each held for a capture: the day, a card asked and answered, a deck, a source, the palette, the settings. */
+export async function smokeLook(_vault: Vault): Promise<void> {
+  const log = (s: string) => void info(`smoke look: ${s}`);
+  const q = <T extends Element>(sel: string) => document.querySelector<T>(sel);
+  const shot = async (name: string) => { await sleep(900); log(`shot: ${name}`); await sleep(1500); };
+  const poll = async (probe: () => unknown, what: string, ms = 10000) => {
+    const t0 = Date.now();
+    while (!probe()) { if (Date.now() - t0 > ms) throw new Error(`${what} (waited ${ms} ms)`); await sleep(100); }
+  };
+  const key = (k: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  try {
+    useApp.getState().setTheme('light');
+    await poll(() => useApp.getState().files.length === 66, 'the sample', 15000);
+    setInspector({ open: true });
+    openNode(queueId('today'));
+    await poll(() => q('.queue'), 'the day');
+    await shot('look-warm');
+    await shot('look-queue');
+    const sc = q<HTMLElement>('.queue')?.closest('.pane-body') as HTMLElement | null;
+    log(`the queue's scroll: left ${sc?.scrollLeft} of ${sc ? sc.scrollWidth - sc.clientWidth : '-'}`);
+    const docs0 = useApp.getState().docs;
+    const small = Object.keys(docs0).filter((p) => docs0[p]?.type === 'deck' && (docs0[p]?.cards ?? 0) >= 4).sort((x, y) => (docs0[x]!.cards ?? 0) - (docs0[y]!.cards ?? 0))[0]!;
+    openNode(small);
+    await poll(() => q('.deck-study .ds-study'), 'the deck lens');
+    q<HTMLInputElement>('.ds-practice input')!.click();
+    await sleep(300);
+    await shot('look-deck-practice');
+    q<HTMLElement>('.deck-study .ds-study')!.click();
+    await poll(() => q('.recall-wrap .card .face.front'), 'a card');
+    await shot('look-card');
+    key(' ');
+    await sleep(500);
+    await shot('look-answer');
+    const docs = useApp.getState().docs;
+    const deck = Object.keys(docs).find((p) => docs[p]?.type === 'deck' && (docs[p]?.cards ?? 0) >= 10);
+    if (deck) { openNode(deck); await poll(() => q('.deck-view, .deck-study'), 'a deck'); await shot('look-deck'); }
+    const source = Object.keys(docs).find((p) => docs[p]?.type === 'source' && !docs[p]?.pdf);
+    if (source) { openNode(source); await poll(() => q('.doc-view'), 'a source'); await shot('look-source'); }
+    useApp.setState({ paletteOpen: true });
+    await poll(() => q('.palette-panel'), 'the palette');
+    await shot('look-palette');
+    useApp.setState({ paletteOpen: false });
+    useApp.setState({ tweaksOpen: true });
+    await poll(() => q('.settings'), 'the settings');
+    await shot('look-settings');
+    q<HTMLButtonElement>('.settings .st-tab[data-sec="plugins"]')?.click();
+    await shot('look-plugins');
+    useApp.setState({ tweaksOpen: false });
     log('done');
   } catch (e) {
     log(`failed: ${e instanceof Error ? e.message : String(e)}`);

@@ -937,7 +937,7 @@ export function DeckBrowser({ home, active }: BrowserProps) {
         )}
         <label className="ds-cram ds-practice" title={dateless ? 'every card, the weakest first, until each is right twice; answers count as reviews' : 'every card, the weakest first, until each is right twice; nothing is written to the schedule'}>
           <input type="checkbox" checked={practice} onChange={(e) => setPractice(e.target.checked)} />
-          <span className="lbl">{dateless ? 'practice' : 'practice · not scheduled'}</span>
+          <span className="lbl" title={dateless ? undefined : 'not scheduled: answers here leave the due dates as they are'}>practice</span>
         </label>
         <span className="grow" />
         {!phone && <button type="button" className="deck-add" onClick={newCard}><Plus text="+ card" /> <kbd className="kbd">m</kbd></button>}

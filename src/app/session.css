@@ -29,6 +29,7 @@
 }
 .recall-meta .el-tag { display: inline-block; font-weight: 500; }
 .recall-meta .sess-count { flex-shrink: 0; }
+.recall-meta .sess-practice { flex-shrink: 0; color: var(--accent); font-weight: 500; }
 .recall-meta .el-tag[data-el="card"] { color: var(--el-card); }
 .recall-meta .meta-srclink {
   appearance: none;

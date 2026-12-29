@@ -147,7 +147,7 @@ describe('studyDeck', () => {
     expect(s.deck).toEqual({ id: DECK, title: 'german · A1' });
     expect(s.items).toHaveLength(13);
     expect(opened).toEqual([SESSION]);
-    expect(studyHeader(s.deck!.title, s.items.length - 8)).toBe('german · A1 · 5 left');
+    expect(studyHeader(s.items.length - 8)).toBe('5 left');
   });
 
   it('with nothing due, a notice and no session', () => {

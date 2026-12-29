@@ -126,7 +126,7 @@ describe('the rail', () => {
     const index = buildIndex(TREE, DOCS, []);
     expect(index.find((e) => e.key === `p:${EIGEN}`)).toMatchObject({ sub: 'linear algebra › unit 2', target: { open: EIGEN } });
     expect(index.find((e) => e.key === `p:${PSET}`)).toMatchObject({ sub: 'linear algebra' });
-    expect(index.find((e) => e.key === 'p:german.md')).toMatchObject({ sub: 'deck' });
+    expect(index.find((e) => e.key === 'p:german.md')).toMatchObject({ sub: '' });
   });
 });
 

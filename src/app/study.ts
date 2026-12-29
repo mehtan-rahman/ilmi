@@ -67,5 +67,5 @@ export function studyItems(docs: Iterable<[string, Doc]>, now: Date, opts: Study
   return [...rest, ...fresh];
 }
 
-/** `german · A1 · 12 left`: the session header over a deck. */
-export const studyHeader = (title: string, left: number): string => `${title} · ${left} left`;
+/** `12 left`: the session header over a deck (its name is the tab's, and the card's trail beside it). */
+export const studyHeader = (left: number): string => `${left} left`;

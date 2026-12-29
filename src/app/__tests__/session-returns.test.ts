@@ -330,7 +330,7 @@ describe('what does not bring a card back', () => {
     const [a, b] = reviewed(2);
     const before = [await line(a!), await line(b!)];
     await start([a!, b!], { practice: true });
-    expect(host.querySelector('.cm-practice')?.textContent).toBe('practice · not scheduled');
+    expect(host.querySelector('.sess-practice')?.getAttribute('title')).toMatch(/^not scheduled/);
     const asked = front();
     const gaps = () => [...host.querySelectorAll('.grades .gap')].map((g) => g.textContent);
     await key(' ');
@@ -365,9 +365,9 @@ describe('what does not bring a card back', () => {
     slot.dateless = true;
     try {
       await start([a!, fresh], { practice: true });
-      expect(host.querySelector('.cm-practice')?.textContent).toBe('practice · counts as a review');
+      expect(host.querySelector('.sess-practice')?.getAttribute('title')).toBe('counts as a review');
       await grade(1);
-      expect(host.querySelector('.cm-practice')?.textContent).toBe('practice · counts as a review');
+      expect(host.querySelector('.sess-practice')?.getAttribute('title')).toBe('counts as a review');
       await grade(4);
       await grade(3);
       await grade(3);

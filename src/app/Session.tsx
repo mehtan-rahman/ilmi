@@ -364,7 +364,6 @@ function CardElement({ item, active, given, locked, onGrade, onSkip, onGone, onE
       {pri !== PRI_DEFAULT && <span>p {pri}</span>}
       {given && <span className="cm-given">graded {GRADE_WORD[given.g]}</span>}
       {learning && <span className="cm-learn">first time · learn it</span>}
-      {practice !== undefined && <span className="cm-learn cm-practice">practice · {practiceCounts(sched) ? 'counts as a review' : 'not scheduled'}</span>}
       {suspended
         ? <span className="cm-due" data-due="0" data-st={dueTone('suspended')}>suspended</span>
         : <span className="cm-due" data-due={!sched?.due || item.dueAt <= now ? '1' : '0'} data-st={dueTone(dueWord(sched?.due, now))}>{dueWord(sched?.due, now)}</span>}
@@ -1082,8 +1081,9 @@ export function Session({ active, onOpen }: Props) {
     <div className="recall-wrap">
       <div className="recall-meta">
         <Nav idx={place} total={asked} onPrev={goPrev} onNext={goNext} onOut={onOut} past={past} />
+        {session?.practice && <span className="sess-practice" title={practiceCounts() ? 'counts as a review' : 'not scheduled: the due date stays as it is'}>practice</span>}
         {deck
-          ? <span className="sess-count sess-deck">{studyHeader(session?.practice ? `${deck.title} · practice` : deck.title, session?.practice ? stands.solid.length + stands.shaky.length + stands.unasked.length - stands.done : shownTotal - place)}</span>
+          ? <span className="sess-count sess-deck" title={deck.title}>{studyHeader(session?.practice ? stands.solid.length + stands.shaky.length + stands.unasked.length - stands.done : shownTotal - place)}</span>
           : session?.timed
             ? <span className="sess-count sess-time">{minutesWord(session.timed.left - session.timed.spent)} left</span>
             : <span className="sess-count">{place + 1} / {shownTotal}</span>}

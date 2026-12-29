@@ -260,11 +260,8 @@ function DeckLens({ id, active }: { id: string; active: boolean }) {
   if (!info) return <Gone />;
   return (
     <div className="reader-wrap">
+      {/* the title alone over the deck: what is due is on its study button, the counts in the inspector */}
       <div className="reader deck-view folder-view">
-        <div className="meta">
-          <span className="crumb">{info.type}</span>
-          <span className="right" title={`${plural(info.cards, 'card')}${info.due ? `, ${info.due} due` : ''}`}>{info.due ? `${info.due} due` : plural(info.cards, 'card')}</span>
-        </div>
         <h1>{titleOf(id, docs, root)}</h1>
         <ViewSwitch id={id} view={view} views={['cards', 'numbers']} />
         {view === 'numbers' ? <NumbersView home={id} /> : <DeckBrowser home={id} active={active} />}

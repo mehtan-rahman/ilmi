@@ -9394,9 +9394,19 @@ export async function smokeReadme(vault: Vault): Promise<void> {
       await open(CH3);
       await until(() => q('.pane-body .book .pdf-page :is(canvas, .pg-tiles > img)'), 20000);
       await sleep(2500);
-      q('.pane-body .book .pdf-page[data-page="24"]')?.scrollIntoView({ block: 'start' });
+      // the pages and the notes on them side by side, a boxed passage in view
+      setSidebar({ hidden: true });
+      await (await import('./book.js')).openNotes(CH3);
+      await until(() => q('.pane-body .draft-doc'), 10000);
+      await sleep(1500);
+      const pg = q('.book .pdf-page[data-page="26"]');
+      pg?.closest('.book-scroll, .pdf-scroll, [data-scroll]')?.scrollBy(0, 0);
+      pg?.scrollIntoView({ block: 'start' });
+      await sleep(400);
+      (pg?.closest('.pdf-pages, .book-pages, .pane-body') as HTMLElement | null)?.scrollBy(0, pg ? pg.clientHeight * 0.45 : 0);
       await sleep(2500);
     }],
+    ['book-unhide', async () => { setSidebar({ hidden: false }); (await import('./book.js')).toggleNotes(CH3); await sleep(600); }],
     ['note', async () => { await open(PT); scrollTo('second order'); }],
     ['notebook', () => open(QM)],
     ['arabic', async () => { await open('courses/fall-2026/arab-401-advanced-grammar/kana-and-its-sisters.md'); scrollTo('خبر'); }],
@@ -9418,11 +9428,14 @@ export async function smokeReadme(vault: Vault): Promise<void> {
     setInspector({ open: false });
     useApp.setState({ railFolded: {} });
     for (const p of ['courses', 'courses/fall-2026', 'courses/fall-2026/phys-412-quantum-ii', 'library', 'library/lindqvist-statistical-physics', 'arabic']) toggleOpen(p, true);
+    // the first capture of a run is lost: one to spare
+    await shot('warm', 500);
     for (const theme of ['light', 'dark'] as const) {
       useApp.getState().setTheme(theme);
       await until(() => (document.documentElement.dataset.theme === theme ? true : null));
       for (const [name, go] of screens) {
         await go();
+        if (name === 'book-unhide') continue;
         await shot(theme === 'light' ? name : `${name}-${theme}`);
       }
     }
@@ -24411,3 +24424,91 @@ export async function smokeLook(_vault: Vault): Promise<void> {
   }
 }
 
+
+// `ILMI_SMOKE=devices` on an iPad or an iPhone, over a copy of
+// `samples/double-major`: the README's pictures of each, nothing asserted. A
+// phone gives four (the queue, a card with its grades, the tree, a note in the
+// dark theme); an iPad on its side the book with its notes; upright, a written
+// page with the pen's settings open, and the queue in the dark theme.
+export async function smokeDevices(_vault: Vault): Promise<void> {
+  const log = (s: string) => info(`smoke devices: ${s}`);
+  const q = <T extends Element>(sel: string) => document.querySelector<T>(sel);
+  const shot = async (name: string) => { await sleep(1500); log(`shot: ${name}`); await sleep(4000); };
+  const open = async (path: string) => {
+    openNode(path);
+    await until(() => (activeTab(useApp.getState().panes)?.id === path ? q('.pane-body :is(.doc-view .draft-doc, .book)') : null), 20000);
+    await sleep(1500);
+  };
+  const CH3 = 'library/lindqvist-statistical-physics/ch-3-the-canonical-ensemble.md';
+  const phone = document.documentElement.dataset.shape === 'phone';
+  const wide = window.innerWidth > window.innerHeight;
+  try {
+    useApp.getState().setTheme('light');
+    await shot('warm');
+    if (phone) {
+      openNode(queueId('today'));
+      await until(() => q('.queue .qlist li'), 15000);
+      await shot('phone-queue');
+      q<HTMLElement>('.phone-bar .pb-day')!.click();
+      await until(() => q('.recall-wrap .card, .doc-session'), 10000);
+      for (let i = 0; i < 80 && !q('.recall-wrap .card .cloze-text'); i++) { press(']'); await sleep(120); }
+      const btn = (word: string) => [...document.querySelectorAll<HTMLElement>('button')].find((x) => (x.textContent?.trim() ?? '').startsWith(word) && x.getClientRects().length);
+      q<HTMLElement>('.recall-wrap :is(.face-hint, .reveal-all)')?.click();
+      await until(() => q('.grades[data-revealed="1"]') ?? btn('again') ?? null, 8000);
+      await shot('phone-card');
+      [...document.querySelectorAll<HTMLElement>('button')].find((x) => /^(×|✕)$/.test(x.textContent?.trim() ?? '') || x.getAttribute('aria-label') === 'stop' || x.getAttribute('aria-label') === 'close')?.click();
+      await sleep(800);
+      openNode(queueId('today'));
+      await sleep(600);
+      q<HTMLElement>('.phone-bar .pb-more')!.click();
+      await shot('phone-tree');
+      q<HTMLElement>('.phone-bar .pb-more')!.click();
+      await sleep(600);
+      useApp.getState().setTheme('dark');
+      await open('courses/fall-2026/phys-415-stat-mech.md');
+      await shot('phone-note');
+    }
+    if (!phone) {
+      useApp.getState().setTheme('light');
+      setSidebar({ hidden: true });
+      await open(CH3);
+      await until(() => q('.pane-body .book .pdf-page :is(canvas, .pg-tiles > img)'), 20000);
+      await (await import('./book.js')).openNotes(CH3);
+      await until(() => q('.pane-body .draft-doc'), 10000);
+      await sleep(2000);
+      const pg = q<HTMLElement>('.book .pdf-page[data-page="26"]');
+      pg?.scrollIntoView({ block: 'start' });
+      await sleep(400);
+      // the boxed passage on that page in the middle of the view
+      const mark = pg ? [...pg.querySelectorAll<HTMLElement>('.pgut, .pbox')][0] : null;
+      if (mark) mark.scrollIntoView({ block: 'center' });
+      else (pg?.closest('.book-pages') as HTMLElement | null)?.scrollBy(0, pg ? pg.clientHeight * 0.3 : 0);
+      await sleep(2500);
+      await shot(wide ? 'ipad-wide' : 'ipad-book');
+      (await import('./book.js')).toggleNotes(CH3);
+      await sleep(600);
+    }
+    if (!phone && !wide) {
+      setSidebar({ hidden: true });
+      const { createWritten } = await import('./written.js');
+      await createWritten('fleeting', 'sketches');
+      await open('fleeting/sketches.md');
+      const pen = await until(() => q<HTMLElement>('[data-ink-tool="pen"]'), 15000);
+      pen.click();
+      await sleep(400);
+      if (!q('.ink-pop')) { pen.click(); await sleep(400); }
+      await until(() => q('.ink-pop[data-ink-pop="pen"]'), 8000);
+      await shot('ipad-pen');
+      press('Escape');
+      useApp.getState().setTheme('dark');
+      openNode(queueId('today'));
+      await until(() => q('.queue .qlist li'), 15000);
+      await shot('ipad-queue');
+    }
+    useApp.getState().setTheme('light');
+    log('done');
+  } catch (e) {
+    useApp.getState().setTheme('light');
+    log(`failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}

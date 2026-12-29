@@ -183,7 +183,7 @@ export async function gradeCard(item: CardItem, g: Grade, now: Date, ms?: number
     }
   }
   if (w) {
-    if (wasLeeched(w.prev, w.next, opts.leech)) note(`leech · ${opts.leechAction === 'suspend' ? 'suspended' : `${w.next.lapses ?? 0} lapses`}`);
+    if (wasLeeched(w.prev, w.next, opts.leech)) note(`leech, ${opts.leechAction === 'suspend' ? 'suspended' : `${w.next.lapses ?? 0} lapses`}`);
     const staged = line as Review | null;
     const logged = store && staged ? staged : logLine(w);
     told?.({ line: logged, ...(w.prev ? { prev: w.prev } : {}), next: w.next });

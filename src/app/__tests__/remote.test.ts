@@ -166,7 +166,7 @@ describe('the controller', () => {
     expect(slots(root)).toEqual({ up: 'prev', left: 'postpone', tap: 'on', right: 'done' });
     expect(f.felt).toEqual(['look']);
     // the end of the queue: the system's success
-    f.show(view({ v: 3, kind: 'none', title: '', main: [], nav: [], note: 'all done, 12 items · back to the queue' }));
+    f.show(view({ v: 3, kind: 'none', title: '', main: [], nav: [], note: 'all done, 12 items' }));
     expect(f.felt).toEqual(['look', 'end']);
   });
 
@@ -174,8 +174,8 @@ describe('the controller', () => {
     const root = document.body.appendChild(document.createElement('div'));
     const f = fake();
     fromSource(root, f.t);
-    f.show(view({ main: [], nav: [], note: 'all done, 12 items · back to the queue', count: '' }));
-    expect(root.querySelector('.rm-pad .rm-note')!.textContent).toBe('all done, 12 items · back to the queue');
+    f.show(view({ main: [], nav: [], note: 'all done, 12 items', count: '' }));
+    expect(root.querySelector('.rm-pad .rm-note')!.textContent).toBe('all done, 12 items');
     f.show(view({ v: 2, note: 'next for today', main: [{ id: 'pass', label: 'next' }] }));
     expect(root.querySelector('.rm-line .rm-note')!.textContent).toBe('next for today');
     expect(root.querySelector('.rm-pad .rm-note')).toBeNull();
@@ -341,8 +341,8 @@ describe('the mac\'s reading of the session', () => {
   });
 
   it('the end says itself; outside a session, enter queue when there is something to do', () => {
-    drawn('<div class="recall-wrap"><div class="empty center session-end">all done, 12 items · back to the queue</div></div>');
-    expect(readView().view).toMatchObject({ kind: 'none', note: 'all done, 12 items · back to the queue', main: [] });
+    drawn('<div class="recall-wrap"><div class="empty center session-end">all done, 12 items</div></div>');
+    expect(readView().view).toMatchObject({ kind: 'none', note: 'all done, 12 items', main: [] });
     // a deck's card view, browsed with ‹ ›, is not a session (its count was taken for one, and nothing could be pressed)
     drawn('<div class="recall-wrap card-view"><div class="recall-meta"><span class="sess-count cv-count">1 / 35</span></div><div class="card"></div></div>');
     useApp.setState({ vault: '/c', queue: [], minutes: 0 });

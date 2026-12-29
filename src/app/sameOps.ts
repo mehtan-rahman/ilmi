@@ -66,14 +66,14 @@ export const refOf = (c: SameCard): CardRef => (c.id === undefined ? { path: c.p
 export async function linkCards(a: SameCard, b: SameCard): Promise<void> {
   const vault = need();
   const snaps = await linkPair(vault, refOf(a), refOf(b), takenIds(allDocs()));
-  notify('linked · 2 cards', null, () => restore(vault, snaps));
+  notify('2 cards linked', null, () => restore(vault, snaps));
 }
 
 /** Take a link off both cards. Its notice holds the undo. */
 export async function unlinkCards(a: SameCard, b: SameCard): Promise<void> {
   const vault = need();
   const snaps = await unlinkPair(vault, refOf(a), refOf(b));
-  notify('unlinked · 2 cards', null, () => restore(vault, snaps));
+  notify('2 cards unlinked', null, () => restore(vault, snaps));
 }
 
 /** Merge a pair into `keep`, where it is, with the stronger schedule; `drop` removed. Its notice holds the undo. */
@@ -82,7 +82,7 @@ export async function mergeCards(keep: SameCard, drop: SameCard): Promise<void> 
   const snaps = await mergePair(vault, refOf(keep), refOf(drop));
   const s = useApp.getState();
   if (s.selectedCard && s.selectedCard.path === drop.path && s.selectedCard.index === drop.block) useApp.setState({ selectedCard: null });
-  notify('merged · 2 cards into 1', null, () => restore(vault, snaps));
+  notify('2 cards merged into 1', null, () => restore(vault, snaps));
 }
 
 async function saveNotSame(keys: string[]): Promise<void> {
@@ -96,5 +96,5 @@ export async function notTheSame(a: SameCard, b: SameCard): Promise<void> {
   const was = useApp.getState().notSame;
   if (was.includes(key)) return;
   await saveNotSame([...was, key]);
-  notify('not the same · 2 cards', null, () => saveNotSame(useApp.getState().notSame.filter((k) => k !== key)));
+  notify('2 cards marked not the same', null, () => saveNotSame(useApp.getState().notSame.filter((k) => k !== key)));
 }

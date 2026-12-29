@@ -370,7 +370,7 @@ describe('the files on disk', () => {
     await fs.put(`${ROOT}/.ilmi/plugins/hello/main.js`, `module.exports.activate = (ilmi) => { ilmi.commands.add({ id: 'two', name: 'hello: two', run() {} }); };`);
     await vault.changed([`${ROOT}/.ilmi/plugins/hello/main.js`]);
     await sleep(600);
-    expect(bridge.notices).toEqual(['reloaded · hello']);
+    expect(bridge.notices).toEqual(['reloaded hello']);
     expect(host.pluginCommands().map((c) => c.title)).toEqual(['hello: two']);
     expect(document.head.querySelector('style[data-plugin="hello"]')).not.toBeNull();
     // the same text again: nothing happens
@@ -383,7 +383,7 @@ describe('the files on disk', () => {
     await fs.remove(`${ROOT}/.ilmi/plugins/hello`);
     await vault.changed([`${ROOT}/.ilmi/plugins/hello/main.js`, `${ROOT}/.ilmi/plugins/hello`]);
     await sleep(600);
-    expect(bridge.notices).toEqual(['removed · hello']);
+    expect(bridge.notices).toEqual(['removed hello']);
     expect(host.rows()).toEqual([]);
     expect(host.pluginCommands()).toEqual([]);
     await addPlugin(fs, 'hello', KEEP_HANDLE, { version: '0.2.0' });
@@ -428,7 +428,7 @@ describe('adding one from a file', () => {
     bridge.notices.length = 0;
     const r = await host.install(dist());
     expect(r).toEqual({ status: 'added', id: 'hello', name: 'hello' });
-    expect(bridge.notices).toEqual(['added · hello']);
+    expect(bridge.notices).toEqual(['added hello']);
     expect(host.rows()[0]).toMatchObject({ id: 'hello', enabled: true, state: 'on' });
     expect(await fs.has(`${ROOT}/.ilmi/plugins/hello/style.css`)).toBe(true);
     expect(JSON.parse((await fs.get(`${ROOT}/.ilmi/plugins.json`))!)).toEqual(['hello']);
@@ -450,7 +450,7 @@ describe('adding one from a file', () => {
     expect(host.rows()[0]?.version).toBe('0.1.0');
     expect(await host.install(files, { replace: true })).toEqual({ status: 'added', id: 'hello', name: 'hello' });
     expect(host.rows()[0]).toMatchObject({ version: '0.2.0', state: 'on' });
-    expect(bridge.notices).toEqual(['added · hello']);
+    expect(bridge.notices).toEqual(['added hello']);
   });
 });
 

@@ -334,7 +334,7 @@ export class PluginHost {
     if (f) this.found.set(id, f);
     else this.found.delete(id);
     if (f && this.enabled.has(id)) await this.activate(id);
-    if (f) this.bridge.notice(`reloaded · ${this.nameOf(id)}`);
+    if (f) this.bridge.notice(`reloaded ${this.nameOf(id)}`);
     this.bump();
   }
 
@@ -699,7 +699,7 @@ export class PluginHost {
     this.enabled.add(manifest.id);
     await this.saveEnabled();
     await this.activate(manifest.id);
-    this.bridge.notice(`added · ${manifest.name}`);
+    this.bridge.notice(`added ${manifest.name}`);
     this.bump();
     return { status: 'added', id: manifest.id, name: manifest.name };
   }
@@ -772,7 +772,7 @@ export class PluginHost {
     this.teardown(id);
     this.found.delete(id);
     this.states.delete(id);
-    this.bridge.notice(`removed · ${name}`);
+    this.bridge.notice(`removed ${name}`);
   }
 
   /** A plugin's files changed on disk: reloaded when it is running and anything differs. */
@@ -792,7 +792,7 @@ export class PluginHost {
       if (f.manifestText === inst.manifestText && main === inst.mainText && style === inst.styleText) return;
       this.teardown(id);
       await this.activate(id);
-      if (this.instances.has(id)) this.bridge.notice(`reloaded · ${this.nameOf(id)}`);
+      if (this.instances.has(id)) this.bridge.notice(`reloaded ${this.nameOf(id)}`);
     } else if (this.enabled.has(id) && f.manifest && this.states.get(id)?.state !== 'failed') {
       await this.activate(id);
     }

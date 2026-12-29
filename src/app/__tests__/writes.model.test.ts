@@ -615,7 +615,7 @@ describe('the schedules that broke the writes', () => {
   it('an edit dropped for an outside one is told', async () => {
     const w = await atRest(['type', 'ext']);
     expect(w.errors).toEqual([]);
-    expect(w.told).toEqual(['changed elsewhere · the last edit here was not kept']);
+    expect(w.told).toEqual(['changed elsewhere, the last edit here was not kept']);
     expect(w.page.shows).toBe('x');
     await w.dispose();
   });

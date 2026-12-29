@@ -226,7 +226,7 @@ describe('bookmarks', () => {
     expect(px(mark, 'left')).toBeLessThan(0);
     expect(px(mark, 'top')).toBeCloseTo(px(page(2), 'top') + 0.25 * H - 5);
     expect(view().dataset.bookmarks).toBe('1');
-    expect(notice()).toContain('bookmark · the second law · p. 2');
+    expect(notice()).toContain('bookmark the second law on p. 2');
   });
 
   it('is named after the nearest heading above the place; esc cancels, and nothing is kept', async () => {
@@ -246,9 +246,9 @@ describe('bookmarks', () => {
     await mountBook();
     expect(host.querySelectorAll('.bmark').length).toBe(2);
     await drawPalette();
-    await runCommand('bookmarks ·');
+    await runCommand('bookmarks in');
     expect(rows().map((r) => [r.querySelector('.pt')!.textContent, r.querySelector('.ptag')!.textContent, r.dataset.t])).toEqual([['heat', 'p. 1', 'place'], ['ensembles', 'p. 4', 'place']]);
-    expect(palInput().placeholder).toContain('bookmarks ·');
+    expect(palInput().placeholder).toContain('bookmarks in');
     await typeIn(palInput(), 'ens');
     expect(rows().map((r) => r.querySelector('.pt')!.textContent)).toEqual(['ensembles']);
     await key('Enter', {}, palInput());
@@ -285,7 +285,7 @@ describe('bookmarks', () => {
     await settle();
     expect(host.querySelector('.bmark')).toBeNull();
     expect(stored()).toEqual({});
-    expect(useApp.getState().notice).toMatchObject({ line: 'bookmark removed · heat', undo: true });
+    expect(useApp.getState().notice).toMatchObject({ line: 'bookmark heat removed', undo: true });
   });
 
   it('a chapter cut from the book shows the same marks: one outside its pages is listed, and said, not gone to', async () => {
@@ -294,7 +294,7 @@ describe('bookmarks', () => {
     expect([...host.querySelectorAll<HTMLElement>('.bmark')].map((m) => m.title)).toEqual(['in the chapter']);
     expect(view().dataset.bookmarks).toBe('2');
     await drawPalette();
-    await runCommand('bookmarks ·');
+    await runCommand('bookmarks in');
     expect(rows().length).toBe(2);
     await act(async () => { rows()[1]!.click(); });
     await settle();
@@ -316,7 +316,7 @@ describe('marks', () => {
     expect((await key('a')).defaultPrevented).toBe(true);
     expect(bar()).toBeNull();
     expect(stored()['m-a']).toMatchObject({ kind: 'mark', letter: 'a', page: 3, y: 0.5 });
-    expect(notice()).toBe('mark a · p. 3');
+    expect(notice()).toBe('mark a on p. 3');
     await scrolled(0);
     await key("'");
     expect(bar()!.querySelector('[data-chord="go"]')!.textContent).toBe('go to mark…');
@@ -367,7 +367,7 @@ describe('marks', () => {
     expect(stored()['m-Q']).toMatchObject({ letter: 'Q', page: 4, y: 0.3 });
     // the collection has one Q: the other book's is gone
     expect(stored(OTHER)).toEqual({});
-    expect(notice()).toBe('mark Q · p. 4 · the collection\'s');
+    expect(notice()).toBe('mark Q on p. 4, the collection\'s');
     // in the same book it is a jump
     await scrolled(0);
     await key("'");
@@ -432,7 +432,7 @@ describe('highlights', () => {
     expect(px(hls()[0]!, 'width')).toBeCloseTo(0.5 * 800);
     // the selection is let go, and with it the cue
     expect(window.getSelection()!.isCollapsed).toBe(true);
-    expect(notice()).toBe('highlighted · 1–4 choose its ink');
+    expect(notice()).toBe('highlighted, 1–4 choose its ink');
     // zoomed, the same fractions of a larger page
     await key('=', { metaKey: true });
     expect(px(hls()[0]!, 'left')).toBeCloseTo(0.3 * 1000);
@@ -467,7 +467,7 @@ describe('highlights', () => {
     await key('h');
     expect(hls().length).toBe(0);
     expect(stored()).toEqual({});
-    expect(useApp.getState().notice).toMatchObject({ line: 'highlight cleared · k ln W', undo: true });
+    expect(useApp.getState().notice).toMatchObject({ line: 'highlight cleared: k ln W', undo: true });
     // undone, it is back as it was
     const { undoNotice } = await import('../land.js');
     await act(async () => { await undoNotice(); });
@@ -491,7 +491,7 @@ describe('highlights', () => {
     expect(hls().length).toBe(1);
     const acts = await menu(2, 0.5, 0.21);
     expect(acts.map((a) => a.dataset.act)).toEqual(['hl-section', 'hl-card', 'hl-clear', 'ink-1', 'ink-2', 'ink-3', 'ink-4']);
-    expect(acts.map((a) => a.textContent)).toEqual(['passage', 'card', 'clear', '1 · band ✓', '2 · rule', '3 · dashed rule', '4 · dotted rule']);
+    expect(acts.map((a) => a.textContent)).toEqual(['passage', 'card', 'clear', '1 band ✓', '2 rule', '3 dashed rule', '4 dotted rule']);
     await act(async () => { acts[5]!.click(); });
     await settle();
     expect(hls()[0]!.dataset.ink).toBe('3');
@@ -511,7 +511,7 @@ describe('highlights', () => {
     await mountBook();
     expect(view().dataset.highlights).toBe('2');
     await drawPalette();
-    await runCommand('highlights ·');
+    await runCommand('highlights in');
     expect(rows().map((r) => [r.querySelector('.pt')!.textContent, r.querySelector('.ptag')!.textContent])).toEqual([['the entropy never decreases', 'p. 2'], ['a canonical ensemble', 'p. 4']]);
     await typeIn(palInput(), 'canon');
     expect(rows().length).toBe(1);
@@ -523,9 +523,9 @@ describe('highlights', () => {
   it('a book with none says how one is made', async () => {
     await mountBook();
     await drawPalette();
-    await runCommand('highlights ·');
+    await runCommand('highlights in');
     expect(rows().length).toBe(0);
-    expect(document.querySelector('.palette-empty')!.textContent).toBe('no highlights in this pdf · h on a selection makes one');
+    expect(document.querySelector('.palette-empty')!.textContent).toBe('no highlights in this pdf, h on a selection makes one');
   });
 });
 
@@ -565,7 +565,7 @@ describe('portals', () => {
     const [id, m] = Object.entries(stored())[0]!;
     expect(id).toMatch(/^p-/);
     expect(m).toEqual({ kind: 'portal', page: 1, y: 0.5, to: { page: 4, y: 0.25 }, at: expect.any(Number) });
-    expect(notice()).toBe('portal · p. 1 shows p. 4');
+    expect(notice()).toBe('portal: p. 1 shows p. 4');
     // its source: a small mark in the page's right margin
     const mark = host.querySelector<HTMLElement>('.pmark')!;
     expect(mark.dataset.to).toBe('4');
@@ -610,7 +610,7 @@ describe('portals', () => {
     await act(async () => { document.querySelector<HTMLElement>('.ctx-menu [data-act="portal-remove"]')!.click(); });
     await settle();
     expect(host.querySelector('.pmark')).toBeNull();
-    expect(useApp.getState().notice).toMatchObject({ line: 'portal removed · p. 1', undo: true });
+    expect(useApp.getState().notice).toMatchObject({ line: 'portal removed from p. 1', undo: true });
   });
 
   it('`portals beside`: the book in the pane beside follows, shown each portal\'s destination as its source is read past; closed, nothing follows', async () => {
@@ -618,7 +618,7 @@ describe('portals', () => {
     const lead = await mountBook({ id: 'library/followed.pdf' });
     useApp.setState({ panes: { panes: [{ tabs: [{ key: 1, id: BOOK }], active: 0 }], active: 0 } as never });
     await drawPalette();
-    await runCommand('portals beside ·');
+    await runCommand('portals beside');
     expect(useApp.getState().paletteOpen).toBe(false);
     // the pane beside is there, on the same book, the pane in front kept
     const panes = useApp.getState().panes;
@@ -799,7 +799,7 @@ describe('passages', () => {
     await settle();
     expect(stored()[ID]).toBeUndefined();
     expect(pboxes().length).toBe(0);
-    expect(useApp.getState().notice).toMatchObject({ line: '§ p. 2 · removed', undo: true });
+    expect(useApp.getState().notice).toMatchObject({ line: '§ p. 2 removed', undo: true });
     await act(async () => { await undoNotice(); });
     await settle();
     expect(stored()[ID]).toMatchObject({ kind: 'passage', boxes: BOXES });
@@ -859,7 +859,7 @@ describe('passages', () => {
     await mountBook();
     expect((await markList('passages', BOOK)).map((r) => [r.title, r.sub, r.page])).toEqual([['p. 2', 'due today', 2], ['p. 4', 'back in 4d', 4]]);
     await drawPalette();
-    await runCommand('passages · ');
+    await runCommand('passages in ');
     expect(document.querySelector('.palette-list')!.getAttribute('data-places')).toBe('passages');
     const list = rows();
     expect(list.map((r) => r.querySelector('.pt')!.textContent)).toEqual(['p. 2', 'p. 4']);

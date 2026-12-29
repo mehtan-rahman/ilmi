@@ -38,7 +38,7 @@ A collection lives under the app's data directory as one database file, with
 its PDFs and images beside it. To get files back, `export collection ·
 folder` in the palette writes it to a place you choose as a folder of
 Markdown, each document at its path with its schedule lines in it, and
-`export collection · zip` writes the same as one file. An export is what
+`export collection as a zip` writes the same as one file. An export is what
 another editor, a script, or a backup works on; what is changed there comes
 back by importing that folder as a collection. Nothing else changes the live
 collection.
@@ -235,7 +235,7 @@ says when it is back and undoes it. Its boxes stay drawn on the page with
 its pages beside them (`p. 41`, `pp. 41–42`), dashed once dismissed; a
 press there says when it is next and offers `dismiss` (or `bring back`)
 and `remove`. `]` and `[` step between a book's passages in book order.
-`passages · <book>` in the palette lists them with when each is next, and
+`passages in <book>` in the palette lists them with when each is next, and
 the inspector lists them too, each with a quiet × that removes it. In the
 queue a passage is a row tagged `passage`, named by its book and its
 pages; its session opens the pages at its boxes, with `next`, `later` and
@@ -290,7 +290,7 @@ caret has left it; the hits stay lit until esc), `g` goes to a page, and
 it is nested, each entry's page at the right, the one you are in marked;
 type to narrow it, ⏎ goes. A PDF with no outline says so and lists the
 passages you have boxed instead; a chapter cut from a book lists what lies
-in its own pages. The palette offers the same list as `contents · <book>`.
+in its own pages. The palette offers the same list as `contents of <book>`.
 
 The PDF's own links work: a press on a citation, an equation's number or a
 line of a contents page goes where it points, and a web address opens in
@@ -333,7 +333,7 @@ collection` until then.
   search does, filled in with the nearest numbered heading above the place
   (or the page); change it or not, ⏎ keeps it, esc does not. A bookmark is
   a small mark in the left gutter with its name as its tooltip; a
-  right-click on it removes it. `bookmarks · <book>` in the palette lists
+  right-click on it removes it. `bookmarks in <book>` in the palette lists
   the book's, with their pages; ⏎ goes there, and ⌫ comes back. `bookmarks`
   lists every book's and opens the book at the one you pick. The inspector
   lists the book's too, each with a quiet × that removes it (the notice
@@ -357,7 +357,7 @@ collection` until then.
   box around the words, and press `highlight` (or `look up`, which
   searches the web for them). A right-click on a
   highlight (a long press under a finger) offers `passage` and `card`, as
-  a selection does, `clear`, and the four inks. `highlights · <book>` in
+  a selection does, `clear`, and the four inks. `highlights in <book>` in
   the palette lists them by their words; type to search them, ⏎ goes. The
   inspector shows how many there are and the first few.
 - **Portals.** A portal ties a place to another: the paragraph that
@@ -367,7 +367,7 @@ collection` until then.
   another, and press ⇧P again; esc in between lets it go. The first place
   gets a small `↗` in the page's right margin: a press on it peeks at the
   destination, and ⏎ goes there (one that leads into another book opens
-  that book). A right-click removes it. Run `portals beside · <book>` from
+  that book). A right-click removes it. Run `portals beside <book>` from
   the palette and the same book opens in the pane beside, marked
   `following portals`: as you read past a portal's source in the first
   pane, the pane beside moves to its destination, and stays on the nearest
@@ -493,7 +493,7 @@ as you would from a PDF's. Drag a box around part of a page (hold, then
 drag, under a finger). `passage` on the box's bar (or `e`) keeps it: it
 comes back in the day's queue until you dismiss it, its session the page
 at its box, exactly as a PDF's passage does; `]` and `[` step between a
-notebook's passages, and `passages · <name>` in the palette lists them.
+notebook's passages, and `passages in <name>` in the palette lists them.
 `card` (or `m`) clips the box into a typed note on the notebook, with the
 caret under it for what you type: the bar's `create notes` picks or makes
 that note the first time, `open notes` opens it beside the pages, and `+`
@@ -618,9 +618,9 @@ stands in one line: a section `boxed oct 29, nothing written yet`, `written,
 no cards yet` or `written, 3 cards`, then `first time back` or `back for the
 2nd time`; a book `read on from p. 42`. A section opens in its document at
 its heading, in the editor, to write in and card; the same three choices
-everywhere: ⏎ **next · back in Nd**, `p` **later** (not counted), `d`
+everywhere: ⏎ **next, back in Nd**, `p` **later** (not counted), `d`
 **dismiss** (its notes and cards stay). A book or source with reading left
-comes back on its cadence (⏎ **done for today · back in Nd**, the interval
+comes back on its cadence (⏎ **done for today, back in Nd**, the interval
 never growing); once its marker is at its last block or page, ⏎ reads
 **dismiss**. A section, a note revisited or an extract grows from the time
 elapsed since the pass before, so sixty days late on three lands past
@@ -687,14 +687,14 @@ card opened in a deck or the card view, select the words and press ⌘B (with
 nothing selected, the word at the caret), or right-click and choose
 `cloze`. The answer is marked and a small number where it opens says which
 group it is; the braces the file keeps (`{{c1::…}}`) are not drawn. Each ⌘B
-is a group of its own, asked separately. `cloze · with 2` on the menu puts
+is a group of its own, asked separately. `cloze with 2` on the menu puts
 the selection in a group there already is (asked together with it), `move to
 group` moves the cloze you pressed in, `remove cloze` takes it away. So does
 backspace at a cloze's start: the cloze goes, its words stay. Typed braces
 still work, and become a cloze as they close.
 
 A word missed when a cloze was made is added to it the same way: select the
-word (with the cloze or without it) and choose `cloze · with N`, N the
+word (with the cloze or without it) and choose `cloze with N`, N the
 cloze's own group. Where the selection lies next to a cloze of that group,
 overlaps it or holds it, the cloze grows to cover the selection; it is one
 cloze after, not a cloze inside a cloze nor two beside each other. The
@@ -923,7 +923,7 @@ pushes on is only held over to tomorrow, its cadence kept, where `p` on it
 still grows the interval. A source you must have read by a day takes it in
 `finish by`, under the interval in the inspector: its passes are spread over
 the days left, sooner than its cadence when they have to be, and its queue row
-and the session's bar say `on pace · 9 passes left`, or `behind · 14 passes
+and the session's bar say `on pace, 9 passes left`, or `behind, 14 passes
 left` once a pass a day would no longer make it. Empty the field and it is back
 on its cadence; past the day nothing changes and the field stays as it was. An
 exam that comes first still wins. A chapter counts its pages; a PDF that is
@@ -1021,7 +1021,7 @@ into it after each pull. From then on the app commits what it writes after each 
 what changed), pulls on open, on focus, and every half minute, and pushes
 after a session, on close, and a few seconds after a commit. Press the
 strip's sync word to sync now; what went wrong, if anything did, is said. The top strip says
-where things stand: `synced · 2 s ago`, `3 to push`, `pulling…`, `offline`,
+where things stand: `synced 2 s ago`, `3 to push`, `pulling…`, `offline`,
 or `2 conflicts`. Offline is quiet; commits wait.
 
 A push also nudges the other devices, so a change crosses in seconds rather

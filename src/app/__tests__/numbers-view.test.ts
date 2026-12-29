@@ -99,7 +99,7 @@ describe('numbers', () => {
     // each says its date and counts, to the pointer and to a reader
     const busy = cells.filter((c) => Number(c.dataset.n) > 0);
     expect(busy.length).toBeGreaterThan(100);
-    expect(busy[0]!.title).toMatch(/^[a-z]{3}, [a-z]{3} \d+ · \d+ reviews?/);
+    expect(busy[0]!.title).toMatch(/^[a-z]{3}, [a-z]{3} \d+, \d+ reviews?/);
     expect(busy[0]!.getAttribute('aria-label')).toBe(busy[0]!.title);
     // one stop for Tab, the arrows walk from it
     expect(cells.filter((c) => c.tabIndex === 0)).toHaveLength(1);
@@ -131,7 +131,7 @@ describe('numbers', () => {
     await act(async () => { at.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })); });
     expect(grid.contains(document.activeElement)).toBe(true);
     expect((document.activeElement as HTMLElement).dataset.day).not.toBe(top.dataset.day);
-    expect(host.querySelector('.nb-hot')!.textContent).toMatch(/^[a-z]{3}, [a-z]{3} \d+ · /);
+    expect(host.querySelector('.nb-hot')!.textContent).toMatch(/^[a-z]{3}, [a-z]{3} \d+, /);
     await act(async () => { host.querySelector<HTMLElement>(`.nb-heat[data-of="past"] [data-day="${top.dataset.day}"]`)!.click(); });
     expect(host.querySelector('.nb-day')).toBeNull();
     // a day ahead lists what comes due on it
@@ -248,7 +248,7 @@ describe('the reading layer', () => {
     expect(host.querySelector('[data-sec="ahead"]')).toBeNull();
     const cell = host.querySelector<HTMLElement>(`[data-sec="reading"] button.nb-cell[data-day="${day}"]`)!;
     expect(cell.dataset.n).toBe('2');
-    expect(cell.title).toMatch(/^[a-z]{3}, [a-z]{3} \d+ · 1 read, 1 made$/);
+    expect(cell.title).toMatch(/^[a-z]{3}, [a-z]{3} \d+, 1 read, 1 made$/);
     expect(host.querySelector('[data-sum="read"] dd')!.textContent).toMatch(/^1 of 1 day, logged since /);
     expect(host.querySelector('[data-sum="passes"] dd')!.textContent).toBe('1 time');
     expect(host.querySelector('[data-sum="made"] dd')!.textContent).toBe('1 section');

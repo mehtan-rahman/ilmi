@@ -91,7 +91,7 @@ describe('the day\'s queue', () => {
     const row = rows[at]!;
     expect(row.querySelector('.mark')?.textContent).toBe('§');
     expect(row.querySelector('.sec-title')?.textContent).toContain('pset 4 #5, typed up from paper');
-    expect(row.querySelector('.ref-line')?.textContent).toBe('written, no cards yet · first time back');
+    expect(row.querySelector('.ref-line')?.textContent).toBe('written, no cards yet, first time back');
     expect(row.querySelector('.kindtag')?.textContent).toBe('section');
     // not grouped by kind: cards before it and after it
     expect(kinds.slice(0, at)).toContain('card');
@@ -105,7 +105,7 @@ describe('the day\'s queue', () => {
   it('the section with cards is not due: it waits upcoming, back for the 3rd time', async () => {
     await mount(createElement(Queue, { scope: 'upcoming', active: false }));
     const row = Array.from(host.querySelectorAll<HTMLElement>('.qlist li[data-el="section"]')).find((r) => r.textContent?.includes('lecture 13'));
-    expect(row?.querySelector('.ref-line')?.textContent).toBe('written, 4 cards · back for the 3rd time');
+    expect(row?.querySelector('.ref-line')?.textContent).toBe('written, 4 cards, back for the 3rd time');
     expect(row?.querySelector('.due')?.textContent).toBe('in 7d');
     unmount();
   });
@@ -119,7 +119,7 @@ describe('the inspector\'s section part', () => {
     const at = { path: CANON, nth, text: 'lecture 13 — two-level system, Schottky anomaly (Fri 10/2, Mon 10/5)' };
     await mount(createElement(SectionBlock, { path: CANON, doc, at, now: appNow() }));
     const row = (k: string) => Array.from(host.querySelectorAll('.kvr')).find((r) => r.querySelector('dt')?.textContent === k)?.querySelector('dd')?.textContent;
-    expect(row('stands')).toBe('written, 4 cards · back for the 3rd time');
+    expect(row('stands')).toBe('written, 4 cards, back for the 3rd time');
     expect(row('next')).toBe('in 7d');
     const button = host.querySelector<HTMLButtonElement>('.sec-block button')!;
     expect(button.textContent).toBe('dismiss');
@@ -179,7 +179,7 @@ describe('the inspector\'s section part', () => {
     const h = doc.blocks.find((b): b is Heading => b.kind === 'heading' && b.text.startsWith('lecture 12'))!;
     await mount(createElement(SectionBlock, { path: CANON, doc, at: { path: CANON, nth: -1, text: h.text }, now: appNow() }));
     const row = (k: string) => Array.from(host.querySelectorAll('.kvr')).find((r) => r.querySelector('dt')?.textContent === k)?.querySelector('dd')?.textContent;
-    expect(row('stands')).toBe('written, 4 cards · dismissed');
+    expect(row('stands')).toBe('written, 4 cards, dismissed');
     expect(row('next')).toBe('never: dismissed');
     const button = host.querySelector<HTMLButtonElement>('.sec-block button')!;
     expect(button.textContent).toBe('bring back');

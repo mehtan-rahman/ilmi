@@ -198,19 +198,19 @@ const dueOf = (l: Line): string => { const d = l.sched!.due!; return d.length ==
 /** A past day in words: `thu, nov 12 · 43 reviews · 12 min`. */
 function pastWords(n: Numbers, day: string): string {
   const a = n.counted.byDay.get(day);
-  return [dayLabel(day, true), a?.n ? plural(a.n, 'review') : 'no reviews', a?.ms ? spanLabel(a.ms) : ''].filter(Boolean).join(' · ');
+  return [dayLabel(day, true), a?.n ? plural(a.n, 'review') : 'no reviews', a?.ms ? spanLabel(a.ms) : ''].filter(Boolean).join(', ');
 }
 
 /** A day ahead in words: `thu, nov 19 · 12 due`; today says what of it is overdue. */
 function aheadWords(n: Numbers, c: Cell): string {
   const late = c.day === n.today.day && n.coming.overdue ? `${count(n.coming.overdue)} overdue` : '';
-  return [c.day === n.today.day ? `today, ${dayLabel(c.day)}` : dayLabel(c.day, true), c.n ? `${count(c.n)} due` : 'nothing due', late].filter(Boolean).join(' · ');
+  return [c.day === n.today.day ? `today, ${dayLabel(c.day)}` : dayLabel(c.day, true), c.n ? `${count(c.n)} due` : 'nothing due', late].filter(Boolean).join(', ');
 }
 
 /** A past day's reading in words: `thu, nov 12 · 3 read, 2 made · 12 min`. */
 function readWords(rn: ReadingNumbers, day: string): string {
   const a = rn.counted.byDay.get(day);
-  return [dayLabel(day, true), readDayWords(a), a?.ms ? spanLabel(a.ms) : ''].filter(Boolean).join(' · ');
+  return [dayLabel(day, true), readDayWords(a), a?.ms ? spanLabel(a.ms) : ''].filter(Boolean).join(', ');
 }
 
 /** A pressed day of the reading layer: what was read on it, oldest first, each row opening its document (at the section, when it names one). */

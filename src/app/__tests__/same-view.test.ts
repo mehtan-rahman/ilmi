@@ -141,7 +141,7 @@ describe('similar', () => {
     const [a, b] = [cardIn(MICRO, 'sm-def-T')!.sched!, cardIn(CH2, 'lq2-def-T')!.sched!];
     expect([a.due, a.stability, a.reps]).toEqual([strong.due, strong.stability, strong.reps]);
     expect([b.due, b.stability, b.reps]).toEqual([strong.due, strong.stability, strong.reps]);
-    expect(useApp.getState().notice?.line).toBe('linked · 2 cards');
+    expect(useApp.getState().notice?.line).toBe('2 cards linked');
     expect(pairEl('sm-def-T', 'lq2-def-T')).toBeNull();
   });
 
@@ -176,7 +176,7 @@ describe('similar', () => {
     expect(cardIn(CH3, 'lq3-F-lnZ')).toBeUndefined();
     const kept = cardIn(CANON, 'sm-F-lnZ')!.sched!;
     expect([kept.due, kept.stability, kept.reps]).toEqual([strong?.due, strong?.stability, strong?.reps]);
-    expect(useApp.getState().notice?.line).toBe('merged · 2 cards into 1');
+    expect(useApp.getState().notice?.line).toBe('2 cards merged into 1');
     expect(pairEl('sm-F-lnZ', 'lq3-F-lnZ')).toBeNull();
     await act(async () => { await undoNotice(); });
     await settle(async () => (await disk(CH3)) === before);
@@ -221,7 +221,7 @@ describe('similar', () => {
     await act(async () => { useApp.setState({ panes: openTab(emptyPanes(), MICRO), selectedCard: { path: MICRO, index: defT } }); });
     await click(row('linked to')!.querySelector('button[data-act="unlink"]'));
     await settle(async () => !(await disk(CH2)).includes('link=sm-def-T') && !(await disk(MICRO)).includes('link=lq2-def-T'));
-    expect(useApp.getState().notice?.line).toBe('unlinked · 2 cards');
+    expect(useApp.getState().notice?.line).toBe('2 cards unlinked');
     unmount();
   });
 });

@@ -65,7 +65,6 @@
 html[data-mobile="1"] .top .right button.sync { padding: 12px 6px; margin: -12px -6px; }
 .top .right .sync[data-sync="pending"], .top .right .sync[data-sync="offline"] { color: var(--fg-3); }
 .top .right .ago { color: var(--fg-4); margin-left: calc(-1 * var(--s-2)); }
-.top .right .ago::before { content: '· '; }
 .top .right .sync[data-sync="conflicts"] { color: var(--late); font-weight: 500; cursor: pointer; }
 .top .right .sync[data-sync="conflicts"]:hover { text-decoration: underline; text-underline-offset: 3px; }
 /* a narrow window drops the day and the due count, never where sync stands: `n conflicts` is the one way to them */

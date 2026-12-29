@@ -43,6 +43,6 @@ describe('a card’s own time', () => {
     const bare = cardOf('a :: b\n');
     changeCard(bare, { kind: 'time', time: 8 });
     expect(serialize({ ...parse('a :: b\n').doc, blocks: [bare] })).toContain('<!-- sr time=8 -->');
-    expect([bulkLine({ kind: 'time', time: 5 }, 3), bulkLine({ kind: 'time', time: null }, 1)]).toEqual(['answer within 5 s · 3 cards', 'no time limit · 1 card']);
+    expect([bulkLine({ kind: 'time', time: 5 }, 3), bulkLine({ kind: 'time', time: null }, 1)]).toEqual(['time limit 5 s on 3 cards', 'no time limit on 1 card']);
   });
 });

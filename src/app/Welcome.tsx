@@ -464,7 +464,7 @@ export function Welcome() {
                       ) : (
                         <span className="pt">{r.name}</span>
                       )}
-                      <span className="psub" title={no ?? why}>{no !== undefined ? no : why !== undefined ? `did not open · ${why}` : ''}</span>
+                      <span className="psub" title={no ?? why}>{no !== undefined ? no : why !== undefined ? `did not open: ${why}` : ''}</span>
                       <span className="ptag">{missing ? GONE : r.opened === NEVER ? '' : openedLabel(r.opened, now)}</span>
                       {missing && (
                         <button type="button" className="welcome-forget" onClick={(e) => { e.stopPropagation(); forgetVault(r.path); }}>forget</button>

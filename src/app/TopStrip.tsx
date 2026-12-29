@@ -1,5 +1,5 @@
 // The top strip: the vault's name, the palette, what is due, the day, where
-// sync stands (`synced · 2 s ago`, `3 to push`, `pulling…`, `offline`,
+// sync stands (`synced 2 s ago`, `3 to push`, `pulling…`, `offline`,
 // `2 conflicts`; nothing when the vault has no remote), and the inspector
 // toggle. The age beside `synced` is how long since the remote was last
 // reached, kept current by a tick: the nudge's latency, in view. After
@@ -40,7 +40,7 @@ export function syncAsked(): void {
   void Promise.all([syncNow(), crdtNow()]).then(() => {
     // still not reached: why, as git said it, rather than the strip's one word
     const why = useApp.getState().sync.offline ? lastUnreached() : '';
-    if (why) notify(`offline · ${why}`);
+    if (why) notify(`offline: ${why}`);
   }, (e: unknown) => notify(`sync: ${e instanceof Error ? e.message : String(e)}`));
 }
 

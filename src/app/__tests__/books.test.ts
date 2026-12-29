@@ -145,9 +145,9 @@ describe('the day\'s queue over the sample, 2026-11-02', () => {
 
   it('holds the books\' sections among the reading and the cards, each saying where it stands', () => {
     const boxed = sections.filter((s) => s.path.startsWith(LQ) || s.path === P12).map((s) => `${s.heading.slice(0, 24)} · ${standing(s, NOW)}`);
-    expect(boxed).toContain('the N! only works when s · written, 1 card · back for the 4th time');
-    expect(boxed).toContain('why the Boltzmann factor · written, 2 cards · back for the 4th time');
-    expect(boxed).toContain('analogy follows speech ( · written, 3 cards · back for the 3rd time');
+    expect(boxed).toContain('the N! only works when s · written, 1 card, back for the 4th time');
+    expect(boxed).toContain('why the Boltzmann factor · written, 2 cards, back for the 4th time');
+    expect(boxed).toContain('analogy follows speech ( · written, 3 cards, back for the 3rd time');
     expect(boxed.some((b) => b.startsWith('dukkān'))).toBe(false);
     expect(queue.some((i) => i.kind === 'read' && i.path === `${LQ}/ch-3-the-canonical-ensemble.md`)).toBe(true);
     const kinds = queue.map((i) => i.kind);

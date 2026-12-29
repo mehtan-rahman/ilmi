@@ -220,11 +220,11 @@ async function syncOnce(at: Open): Promise<Synced | null> {
     if (r.kept.length) {
       patch({ conflicts: [...useApp.getState().sync.conflicts, ...r.kept] });
       const k = r.kept[0]!;
-      notify(`both edited · ${nameOf(k.path)} § ${k.heading}${r.kept.length > 1 ? ` and ${r.kept.length - 1} more` : ''}`, k.path);
+      notify(`both edited: ${nameOf(k.path)} § ${k.heading}${r.kept.length > 1 ? ` and ${r.kept.length - 1} more` : ''}`, k.path);
     } else if (r.changed.length) {
       const id = activeTab(useApp.getState().panes)?.id ?? '';
-      if (r.changed.includes(id)) notify(`pulled · ${nameOf(id)} changed`);
-      else note(`pulled · ${r.changed.length} file${r.changed.length === 1 ? '' : 's'}`);
+      if (r.changed.includes(id)) notify(`pulled, ${nameOf(id)} changed`);
+      else note(`pulled ${r.changed.length} file${r.changed.length === 1 ? '' : 's'}`);
     }
     return r;
   } catch (e) {

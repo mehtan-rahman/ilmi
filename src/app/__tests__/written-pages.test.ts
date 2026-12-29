@@ -1465,7 +1465,7 @@ describe('a written notebook in the lens', () => {
     await wait(300);
     expect(await fs.readText(`${ROOT}/${TYPED}`)).toContain('<!-- box 3:0.100:0.100:0.500:0.300 -->');
     expect(await fs.readText(`${ROOT}/${NB}`)).toBe(nbText([1, 2, 3]));
-    expect(useApp.getState().notice?.line).toContain('clipped · p. 2');
+    expect(useApp.getState().notice?.line).toContain('clipped p. 2');
     await vault.update(TYPED, (d) => { d.blocks.splice(1); });
   });
 
@@ -1826,7 +1826,7 @@ describe('what an iPad\'s notebook hears of its surface', () => {
     // a second box: each is numbered, and the bar says how many
     await says('boxed', { ...B, y: 0.6, h: 0.2 });
     expect(spec().marks).toEqual([{ key: 'pending:0', ...B, pending: true, no: 1 }, { key: 'pending:1', ...B, y: 0.6, h: 0.2, pending: true, no: 2 }]);
-    expect(q('.pend [data-k="e"]')!.textContent).toBe('passage · 2 boxes');
+    expect(q('.pend [data-k="e"]')!.textContent).toBe('passage of 2 boxes');
     // a tap on the pages lets go of them
     await says('tap');
     expect(spec().marks).toEqual([]);
@@ -1857,7 +1857,7 @@ describe('what an iPad\'s notebook hears of its surface', () => {
     await down(q('.pend [data-k="m"]')!);
     await wait(300);
     expect(await fs.readText(`${ROOT}/${TYPED}`)).toContain('<!-- box 3:0.100:0.100:0.500:0.300 -->');
-    expect(useApp.getState().notice?.line).toContain('clipped · p. 2');
+    expect(useApp.getState().notice?.line).toContain('clipped p. 2');
     expect(spec().marks).toEqual([]);
     // the file itself was not touched for either
     expect(await fs.readText(`${ROOT}/${NB}`)).toBe(nbText([1, 2, 3]));

@@ -30,12 +30,12 @@ import { scanRemote } from './remoteClient.js';
 const COMMANDS: Command[] = [
   { id: 'enter', title: 'enter queue' },
   { id: 'study', title: 'study…' },
-  { id: 'practice', title: 'practice… · reps for an exam, the weakest first' },
+  { id: 'practice', title: 'practice…' },
   { id: 'postpone', title: 'postpone the rest' },
   // FSRS-7's weights fitted to the collection's own review log (`plugins/fsrs7.ts`), once there is enough of it
   { id: 'fit-fsrs7', title: 'fit fsrs-7 to my reviews' },
   // the whole collection's year of days and what is coming (`NumbersLens.tsx`)
-  { id: 'numbers', title: 'numbers · the whole collection' },
+  { id: 'numbers', title: 'numbers for the whole collection' },
   { id: 'intake', title: 'add from text or a link' },
   // a note, or written notes (milestone 82), beside what is in front; it opens
   { id: 'new-note', title: 'new note' },
@@ -48,15 +48,15 @@ const COMMANDS: Command[] = [
   { id: 'tweaks', title: 'settings' },
   // the phone as a remote (milestone 90): a Mac shows its code, a phone or an iPad scans one
   { id: 'remote', title: 'phone as a remote' },
-  { id: 'remote-scan', title: 'remote for a mac · scan its code' },
+  { id: 'remote-scan', title: 'scan a mac\'s code to be its remote' },
   // the File menu's four, by the same ids, so there is a path without the native menu
   { id: MENU_ID.open, title: 'import folder…' },
   { id: MENU_ID.new, title: 'new collection…' },
   { id: MENU_ID.close, title: 'close collection' },
   { id: MENU_ID.import, title: 'import…' },
   // the collection out as a vault again (milestone 59): a folder, or one zip
-  { id: 'export-folder', title: 'export collection · folder' },
-  { id: 'export-zip', title: 'export collection · zip' },
+  { id: 'export-folder', title: 'export collection as a folder' },
+  { id: 'export-zip', title: 'export collection as a zip' },
 ];
 
 /** What an iPad's palette leaves out: a second pane, and what goes through a folder picker (a folder in, a new collection, an export). */
@@ -79,16 +79,16 @@ function sectionCommand(): Command[] {
   if (!at) return [];
   const act = sectionActions(statusOf(at.read), at, at.read)[0]!;
   const mv = moveAction(at);
-  return [{ id: `section:${act.act}`, title: `${act.label} · ${plainMath(at.text)}` }, ...(canMove(at.path) ? [{ id: `section:${mv.act}`, title: `${mv.label} · ${plainMath(at.text)}` }] : [])];
+  return [{ id: `section:${act.act}`, title: `${act.label} ${plainMath(at.text)}` }, ...(canMove(at.path) ? [{ id: `section:${mv.act}`, title: `${mv.label} ${plainMath(at.text)}` }] : [])];
 }
 
-/** `contents · <book>`, while a book's pages are in the pane in front (milestone 76): its outline as a list, as `t` there opens it. */
+/** `contents of <book>`, while a book's pages are in the pane in front (milestone 76): its outline as a list, as `t` there opens it. */
 function contentsCommand(): Command[] {
   const book = bookInFront();
   const s = useApp.getState();
   // a written notebook has no outline and no text to make one from
   if (book === null || s.docs[book]?.written) return [];
-  return [{ id: 'contents', title: `contents · ${titleOf(book, s.docs, s.vault)}` }];
+  return [{ id: 'contents', title: `contents of ${titleOf(book, s.docs, s.vault)}` }];
 }
 
 /** The lists of what is left in books (milestone 77): the book in front's bookmarks and highlights, and its portals shown beside; every book's bookmarks; the marks by a letter. */
@@ -101,12 +101,12 @@ function marksCommands(): Command[] {
   const here = book !== null && pdfHashOf(book) !== null ? titleOf(book, s.docs, s.vault) : null;
   return [
     // a written notebook's sheets hold passages, and nothing a PDF's text gives
-    ...(here !== null && s.docs[book!]?.written ? [{ id: 'passages-here', title: `passages · ${here}` }] : here !== null ? [
-      { id: 'bookmarks-here', title: `bookmarks · ${here}` },
-      { id: 'highlights-here', title: `highlights · ${here}` },
-      { id: 'passages-here', title: `passages · ${here}` },
+    ...(here !== null && s.docs[book!]?.written ? [{ id: 'passages-here', title: `passages in ${here}` }] : here !== null ? [
+      { id: 'bookmarks-here', title: `bookmarks in ${here}` },
+      { id: 'highlights-here', title: `highlights in ${here}` },
+      { id: 'passages-here', title: `passages in ${here}` },
       // a second pane: not on an iPad or a phone, where a portal's mark peeks
-      ...(s.mobile ? [] : [{ id: 'portals-beside', title: followed(book!) ? `portals beside · close · ${here}` : `portals beside · ${here}` }]),
+      ...(s.mobile ? [] : [{ id: 'portals-beside', title: followed(book!) ? `close portals beside ${here}` : `portals beside ${here}` }]),
     ] : []),
     { id: 'bookmarks-all', title: 'bookmarks' },
     { id: 'marks', title: 'marks' },
@@ -149,8 +149,8 @@ function runCommand(id: string): void {
       const vault = currentVault();
       if (!vault) break;
       exportCollection(vault, id === 'export-zip' ? 'zip' : 'folder')
-        .then((dest) => { if (dest) notify(`exported · ${dest}`); })
-        .catch((e: unknown) => notify(`export · ${e instanceof Error ? e.message : String(e)}`));
+        .then((dest) => { if (dest) notify(`exported to ${dest}`); })
+        .catch((e: unknown) => notify(`export failed: ${e instanceof Error ? e.message : String(e)}`));
       break;
     }
     case MENU_ID.open:
@@ -370,11 +370,11 @@ export function Palette() {
       <div className="palette-panel" onMouseDown={(e) => e.stopPropagation()}>
         <div className="palette-input">
           <span className="g"><Glyph g="⌕" /></span>
-          <input dir="auto" ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder={attaching?.step === 'place' ? `${newName} in…` : attaching ? `${attaching.kind === 'written' ? 'written notes' : 'notes'} on ${titleOf(attaching.pdf, docs, vault).slice(0, 40)}` : moving ? `move § ${plainMath(moving.text).slice(0, 40)} to…` : listing ? `${MARK_LIST_NAME[listing.kind]}${listing.book !== null && listing.kind !== 'all-bookmarks' && listing.kind !== 'marks' ? ` · ${titleOf(listing.book, docs, vault).slice(0, 40)}` : ''}` : contents !== null ? `contents · ${titleOf(contents, docs, vault).slice(0, 40)}` : studying ? `${studying}…` : 'open or run'} spellCheck={false} />
+          <input dir="auto" ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder={attaching?.step === 'place' ? `${newName} in…` : attaching ? `${attaching.kind === 'written' ? 'written notes' : 'notes'} on ${titleOf(attaching.pdf, docs, vault).slice(0, 40)}` : moving ? `move § ${plainMath(moving.text).slice(0, 40)} to…` : listing ? `${MARK_LIST_NAME[listing.kind]}${listing.book !== null && listing.kind !== 'all-bookmarks' && listing.kind !== 'marks' ? ` in ${titleOf(listing.book, docs, vault).slice(0, 40)}` : ''}` : contents !== null ? `contents of ${titleOf(contents, docs, vault).slice(0, 40)}` : studying ? `${studying}…` : 'open or run'} spellCheck={false} />
           <kbd>esc</kbd>
         </div>
         <div className="palette-list" ref={listRef} data-found={found?.q} data-places={inPlaces && places !== null ? listing.kind : undefined}>
-          {inContents && toc && toc.from !== 'outline' && <div className="palette-empty palette-note" data-contents={toc.from}>this pdf has no contents{toc.from === 'sections' ? ' · its sections' : ''}</div>}
+          {inContents && toc && toc.from !== 'outline' && <div className="palette-empty palette-note" data-contents={toc.from}>this pdf has no contents{toc.from === 'sections' ? ', these are its sections' : ''}</div>}
           {inPlaces && places !== null && places.length === 0 && <div className="palette-empty palette-note" data-places={listing.kind}>{MARK_LIST_EMPTY[listing.kind]}</div>}
           {results.length === 0 && !(inContents && (!toc || (toc.from === 'none' && !q.trim()))) && !(inPlaces && (places === null || places.length === 0)) && (!asking || found?.q === asking) && <div className="palette-empty">{asking && reading < 1 ? 'nothing yet' : 'nothing'}</div>}
           {results.map((it, i) => (

@@ -519,7 +519,7 @@ export function goToMark(hash: string, place: { page: number; y: number }, from?
     return;
   }
   const id = bookFor(hash, place.page);
-  if (id === null) { notify('that pdf is no longer in the collection · its marks are kept'); return; }
+  if (id === null) { notify('that pdf is no longer in the collection, its marks are kept'); return; }
   const at = lensPlace(id, place);
   if (at) openBookAt(id, at);
 }
@@ -652,11 +652,11 @@ export type MarkList = 'bookmarks' | 'highlights' | 'passages' | 'all-bookmarks'
 export interface PlaceRow { title: string; sub: string; page: number; go(): void }
 /** What a list says when it is empty: how one is made. */
 export const MARK_LIST_EMPTY: Record<MarkList, string> = {
-  bookmarks: 'no bookmarks in this pdf · b names the place in view',
-  highlights: 'no highlights in this pdf · h on a selection makes one',
-  passages: 'no passages here · drag a box on a page, then e',
-  'all-bookmarks': 'no bookmarks yet · b in a book names the place in view',
-  marks: 'no marks yet · ⇧M and a letter in a book sets one',
+  bookmarks: 'no bookmarks in this pdf, b names the place in view',
+  highlights: 'no highlights in this pdf, h on a selection makes one',
+  passages: 'no passages here, drag a box on a page, then e',
+  'all-bookmarks': 'no bookmarks yet, b in a book names the place in view',
+  marks: 'no marks yet, ⇧M and a letter in a book sets one',
 };
 
 /** The rows of a list: `book` the book in front, for the lists that are one book's. */

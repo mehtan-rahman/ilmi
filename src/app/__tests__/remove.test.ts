@@ -41,11 +41,11 @@ describe('a delete', () => {
     const text = await fsp.readFile(join(dir, EIGEN), 'utf8');
     await deleteNode(EIGEN);
     expect(vault.documents()).not.toContain(EIGEN);
-    expect(useApp.getState().notice).toMatchObject({ line: 'deleted · eigenvalues', undo: true });
+    expect(useApp.getState().notice).toMatchObject({ line: 'deleted eigenvalues', undo: true });
     await undoNotice();
     expect(await fsp.readFile(join(dir, EIGEN), 'utf8')).toBe(text);
     expect(vault.documents()).toContain(EIGEN);
-    expect(useApp.getState().log[0]).toBe('undone · eigenvalues');
+    expect(useApp.getState().log[0]).toBe('undone: deleted eigenvalues');
   });
 
   it('writes what was typed on its page first, so undo puts back the last of it', async () => {
@@ -69,7 +69,7 @@ describe('a delete', () => {
     expect(vault.documents()).not.toContain(`${LA}/vectors.md`);
     expect(vault.documents()).not.toContain(EIGEN);
     expect(vault.documents()).not.toContain('german.md');
-    expect(useApp.getState().notice).toMatchObject({ line: 'deleted · 3 items', undo: true });
+    expect(useApp.getState().notice).toMatchObject({ line: 'deleted 3 items', undo: true });
     await undoNotice();
     expect(vault.documents()).toEqual(expect.arrayContaining([`${LA}/vectors.md`, EIGEN, 'german.md']));
     expect(await fsp.readFile(join(dir, EIGEN), 'utf8')).toBe(text);
@@ -84,7 +84,7 @@ describe('a delete', () => {
     vi.restoreAllMocks();
     expect(vault.documents()).not.toContain('german.md');
     expect(vault.documents()).toContain(EIGEN);
-    expect(useApp.getState().notice).toMatchObject({ line: 'deleted · 1 of 3 items', undo: true });
+    expect(useApp.getState().notice).toMatchObject({ line: 'deleted 1 of 3 items', undo: true });
     await undoNotice();
     expect(vault.documents()).toContain('german.md');
   });

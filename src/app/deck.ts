@@ -545,9 +545,9 @@ const VERB: Record<BulkAction['kind'], string> = {
 /** The notice's line: `suspended · 3 cards`, `priority 20 · 2 cards`, `moved · 1 card to german · A1`. */
 export function bulkLine(action: BulkAction, n: number, toTitle?: string): string {
   const what = `${n} card${n === 1 ? '' : 's'}`;
-  if (action.kind === 'pri') return `${VERB.pri} ${action.pri ?? 'of the document'} · ${what}`;
-  if (action.kind === 'time') return `${action.time === null ? 'no time limit' : `answer within ${action.time} s`} · ${what}`;
-  if (action.kind === 'move') return `${VERB.move} · ${what} to ${toTitle ?? action.to}`;
-  if (action.kind === 'tag') return [...action.add.map((t) => `#${t}`), ...action.remove.map((t) => `−#${t}`)].join(' ') + ` · ${what}`;
-  return `${VERB[action.kind]} · ${what}`;
+  if (action.kind === 'pri') return action.pri === null ? `the document's priority on ${what}` : `priority ${action.pri} on ${what}`;
+  if (action.kind === 'time') return `${action.time === null ? 'no time limit' : `time limit ${action.time} s`} on ${what}`;
+  if (action.kind === 'move') return `moved ${what} to ${toTitle ?? action.to}`;
+  if (action.kind === 'tag') return [...action.add.map((t) => `#${t}`), ...action.remove.map((t) => `−#${t}`)].join(' ') + ` on ${what}`;
+  return `${what} ${VERB[action.kind]}`;
 }

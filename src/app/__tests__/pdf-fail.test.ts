@@ -22,9 +22,9 @@ describe('why a pdf did not open', () => {
 
   it('a password, a file that is no pdf, a file too large, and the rest with what was said', () => {
     expect(pdfFail(named('PasswordException', 'No password given'), true, false, 1000)).toEqual({ kind: 'locked', said: 'this pdf is locked with a password', detail: '' });
-    expect(pdfFail(named('InvalidPDFException', 'Invalid PDF structure.'), true, false, 49_760_519)).toEqual({ kind: 'broken', said: 'this file does not read as a pdf', detail: '47 mb here · it may have been cut short on its way' });
+    expect(pdfFail(named('InvalidPDFException', 'Invalid PDF structure.'), true, false, 49_760_519)).toEqual({ kind: 'broken', said: 'this file does not read as a pdf', detail: '47 mb here, it may have been cut short on its way' });
     expect(pdfFail(named('RangeError', 'Array buffer allocation failed'), true, false, 49_760_519)).toMatchObject({ kind: 'other', said: 'too large to read on this device' });
-    expect(pdfFail(new Error('Worker was terminated'), true, false, 2_500_000)).toEqual({ kind: 'other', said: 'could not open this pdf', detail: '2.4 mb here · worker was terminated' });
+    expect(pdfFail(new Error('Worker was terminated'), true, false, 2_500_000)).toEqual({ kind: 'other', said: 'could not open this pdf', detail: '2.4 mb here, worker was terminated' });
     // every word of it lowercase
     for (const f of [pdfFail(named('InvalidPDFException', 'Invalid PDF'), true, false, 1), pdfFail(new Error('X Y Z'), true, true, 1)]) expect(`${f.said}${f.detail}`).toBe(`${f.said}${f.detail}`.toLowerCase());
   });

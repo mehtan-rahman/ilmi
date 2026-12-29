@@ -1039,7 +1039,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
       void pageFell().then((fell) => {
         if (!asking) return;
         if (fell) {
-          setFail({ kind: 'fell', said: 'this pdf closed the page the last time it was opened', detail: 'it may be too large for this device · it is not opened again by itself' });
+          setFail({ kind: 'fell', said: 'this pdf closed the page the last time it was opened', detail: 'it may be too large for this device, it is not opened again by itself' });
           setStatus('unreadable');
         } else {
           forgetOpening(rel);
@@ -2629,7 +2629,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
     });
     logReading(id, 'section', { sec: made.label });
     setLit(made.boxes);
-    notify(`§ ${plainMath(name || made.label)} · back in ${made.ivl}d, until dismissed`, null, async () => {
+    notify(`§ ${plainMath(name || made.label)}: back in ${made.ivl}d until dismissed`, null, async () => {
       unlogReading(id, made.label);
       await putPassage(made.hash, made.boxes, null);
       const was = before as Doc | null;
@@ -2655,7 +2655,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
       for (const text of clips) { d.blocks.splice(next, 0, { kind: 'raw', text }); at = next++; }
     });
     if (at < 0) return;
-    notify(`clipped · ${boxes.length === 1 ? `p. ${boxes[0]!.page}` : `${boxes.length} boxes`} · the card goes below it: word ::: meaning`, null, async () => {
+    notify(`clipped ${boxes.length === 1 ? `p. ${boxes[0]!.page}` : `${boxes.length} boxes`}, the card goes below it: word ::: meaning`, null, async () => {
       await writeDoc(to, (d) => {
         // the clips just written, each the last of its text
         for (const text of clips) {
@@ -2687,9 +2687,9 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
     popMenu({ left: tr.left, top: tr.bottom + 4, bottom: tr.bottom + 4 }, [
       { label: chipWhen(sched, appNow()), act: 'passage-when' },
       d.dismissed
-        ? { label: 'bring back', act: 'passage-back', run: () => void bringPassageBack(id, h, d.key).then(undoable(`§ ${d.name} · brought back`)).catch(console.error) }
+        ? { label: 'bring back', act: 'passage-back', run: () => void bringPassageBack(id, h, d.key).then(undoable(`§ ${d.name} brought back`)).catch(console.error) }
         : { label: 'dismiss', act: 'passage-dismiss', run: () => void changePassage(h, d.key, (x) => { const { due: _d, ivl: _i, reps: _r, af: _a, ...rest } = x; return rest; }).then((undo) => { logReading(id, 'done', { sec: d.name }); notify(`§ ${d.name} · dismissed`, null, async () => { unlogReading(id, d.name); await undo?.(); }); }).catch(console.error) },
-      { label: 'remove', act: 'passage-remove', run: () => { const was = marksRef.current[passageId(d.key)]; void putPassage(h, d.key, null).then(() => notify(`§ ${d.name} · removed`, null, was?.kind === 'passage' ? () => putPassage(h, d.key, was) : undefined)).catch(console.error); } },
+      { label: 'remove', act: 'passage-remove', run: () => { const was = marksRef.current[passageId(d.key)]; void putPassage(h, d.key, null).then(() => notify(`§ ${d.name} removed`, null, was?.kind === 'passage' ? () => putPassage(h, d.key, was) : undefined)).catch(console.error); } },
     ], 'book-menu');
   };
 
@@ -3025,7 +3025,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
       { label: 'card', act: 'hl-card', run: () => void cardOrClip(quadBoxes(hl.quads)).catch(console.error) },
       { label: 'clear', act: 'hl-clear', run: () => clearHighlight(hlId) },
       { label: '-' },
-      ...INK_NAMES.map((name, i): PopItem => ({ label: `${i + 1} · ${name}${hl.ink === i + 1 ? ' ✓' : ''}`, act: `ink-${i + 1}`, run: () => inkHighlight(hlId, i + 1) })),
+      ...INK_NAMES.map((name, i): PopItem => ({ label: `${i + 1} ${name}${hl.ink === i + 1 ? ' ✓' : ''}`, act: `ink-${i + 1}`, run: () => inkHighlight(hlId, i + 1) })),
     ] : [];
     const show = (first: PopItem[]) => {
       // over a highlight its own section and card stand for the selection's
@@ -3176,7 +3176,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
     const key = newMarkId('b');
     const name = n.name.replace(/\s+/g, ' ').trim() || `p. ${n.page}`;
     void setMark(hash, key, { kind: 'bookmark', ...placeOf(n.page, n.y), name, at: stamp() }).catch(console.error);
-    notify(`bookmark · ${name} · p. ${n.page}`, null, () => setMark(hash, key, null));
+    notify(`bookmark ${name} on p. ${n.page}`, null, () => setMark(hash, key, null));
   };
   useEffect(() => { if (naming) { nameRef.current?.focus(); nameRef.current?.select(); } }, [naming !== null]);
 
@@ -3187,7 +3187,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
     const mark: Mark = { kind: 'mark', letter, ...placeOf(at.page, at.y), at: stamp() };
     if (isCollectionMark(letter)) await setCollectionMark(hash, letter, mark);
     else await setMark(hash, letterId(letter), mark);
-    notify(`mark ${letter} · p. ${at.page}${isCollectionMark(letter) ? ' · the collection\'s' : ''}`);
+    notify(`mark ${letter} on p. ${at.page}${isCollectionMark(letter) ? ', the collection\'s' : ''}`);
   };
   const goLetter = async (letter: string) => {
     if (isCollectionMark(letter)) {
@@ -3204,7 +3204,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
   // highlights: `h` on a selection; `h` in one clears it; 1–4 choose its ink
   const clearHighlight = (key: string) => {
     const was = marksRef.current[key];
-    dropMark(key, `highlight cleared${was?.kind === 'highlight' && was.text ? ` · ${was.text.slice(0, 40)}` : ''}`);
+    dropMark(key, `highlight cleared${was?.kind === 'highlight' && was.text ? `: ${was.text.slice(0, 40)}` : ''}`);
     setLastHl(null);
   };
   const inkHighlight = (key: string, ink: number) => {
@@ -3240,7 +3240,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
     void setMark(hash, key, made).catch(console.error);
     hapticTick();
     clearBoxes();
-    notify(mobile ? 'highlighted · hold it for its inks' : `highlighted · 1–${INKS} choose its ink`, null, () => setMark(hash, key, null));
+    notify(mobile ? 'highlighted, hold it for its inks' : `highlighted, 1–${INKS} choose its ink`, null, () => setMark(hash, key, null));
     setLastHl({ id: key, seq: useApp.getState().notice?.seq ?? 0 });
   };
 
@@ -3254,7 +3254,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
     const key = newMarkId('p');
     const mark: Portal = { kind: 'portal', page: from.page, y: from.y, to: { ...placeOf(at.page, at.y), ...(from.hash !== hash ? { pdf: hash } : {}) }, at: stamp() };
     await setMark(from.hash, key, mark);
-    notify(`portal · p. ${from.page} shows p. ${at.page}`, null, () => setMark(from.hash, key, null));
+    notify(`portal: p. ${from.page} shows p. ${at.page}`, null, () => setMark(from.hash, key, null));
   };
   // ── a notebook's pages (milestone 82): one more, one fewer, their paper ──
   /** What a sheet holds: whether it is written on, and how many passages have a box on it. */
@@ -3360,7 +3360,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
     e.stopPropagation();
     popMenu({ left: e.clientX, top: e.clientY, bottom: e.clientY }, [
       { label: 'go there', act: 'portal-go', run: () => (p.to.pdf !== undefined ? goToMark(p.to.pdf, p.to, id) : goTo(p.to, true)) },
-      { label: 'remove', act: 'portal-remove', run: () => dropMark(key, `portal removed · p. ${p.page}`) },
+      { label: 'remove', act: 'portal-remove', run: () => dropMark(key, `portal removed from p. ${p.page}`) },
     ], 'book-menu');
   };
   // the pane beside follows: as the page being read passes a portal's source, that pane shows its destination
@@ -3992,7 +3992,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
             { label: 'card', act: 'hl-card', run: () => void cardOrClip(quadBoxes(hl.quads)).catch(console.error) },
             { label: 'clear', act: 'hl-clear', run: () => clearHighlight(hlId) },
             { label: '-' },
-            ...INK_NAMES.map((name, i): PopItem => ({ label: `${i + 1} · ${name}${hl.ink === i + 1 ? ' ✓' : ''}`, act: `ink-${i + 1}`, run: () => inkHighlight(hlId, i + 1) })),
+            ...INK_NAMES.map((name, i): PopItem => ({ label: `${i + 1} ${name}${hl.ink === i + 1 ? ' ✓' : ''}`, act: `ink-${i + 1}`, run: () => inkHighlight(hlId, i + 1) })),
           ], 'book-menu');
           return;
         }
@@ -4043,7 +4043,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
         <div className="reader">
           <div className="empty pdf-fail" data-why="absent" role="status">
             <span className="pf-said">this pdf is not in the collection</span>
-            <span className="pf-detail">if it was added on another device it may still be arriving · it opens by itself when it lands</span>
+            <span className="pf-detail">if it was added on another device it may still be arriving, it opens by itself when it lands</span>
           </div>
         </div>
       </div>
@@ -4063,7 +4063,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
   // the page in view of the last, and what is due beside it; the rest in the tooltip
   const where = status === 'ok' && sizes.length && !pageless ? `p. ${current} / ${last}` : '';
   // (a phone's bar has room for the page alone: what is due is on the day)
-  const shown = [where, due && !phone ? `${due} due` : ''].filter(Boolean).join(' · ') || readTo || (cards ? plural(cards, 'card') : '') || (textless && status === 'ok' ? 'no text' : '');
+  const shown = [where, due && !phone ? `${due} due` : ''].filter(Boolean).join(', ') || readTo || (cards ? plural(cards, 'card') : '') || (textless && status === 'ok' ? 'no text' : '');
   /** The pages can be written on: there is a canvas (an iPad's) and a key their strokes are kept under. */
   const canWrite = mobile && hasCanvas() && hash !== null;
   canWriteRef.current = canWrite && !phone;
@@ -4112,7 +4112,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
           )}
           {canWrite && !phone && status === 'ok' && <InkToggle />}
           {status === 'ok' && sizes.length > 1 && !phone && !pageless && <button type="button" className="pt-btn" data-tool="pages" title="all pages" aria-label="all pages" aria-pressed={grid} onClick={() => setGrid((g) => !g)}><Icon name="grid" /></button>}
-          {shown && <button type="button" className="right pt-page" data-tool="page" title={[rightTip, 'g goes to a page'].filter(Boolean).join(' · ')} onClick={() => setGoto(true)}>{shown}</button>}
+          {shown && <button type="button" className="right pt-page" data-tool="page" title={[rightTip, 'g goes to a page'].filter(Boolean).join(', ')} onClick={() => setGoto(true)}>{shown}</button>}
           {status === 'ok' && <button type="button" className="pt-btn" data-tool="more" title={written ? 'pages, page setup, share' : 'pages, share, bookmark, portal, ruler'} aria-label="more" aria-haspopup="menu" onClick={(e) => moreMenu(e.currentTarget)}><Icon name="more" /></button>}
           {status === 'ok' && !written && <button type="button" className="pt-btn" data-tool="search" title="search /" aria-label="search" aria-pressed={!!find} onClick={() => {
             // pressed with the search open, it closes it and its hits go (a finger has no esc)
@@ -4176,11 +4176,11 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
                   onChange={(e) => setNaming((n) => (n ? { ...n, name: e.target.value } : n))}
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); keepBookmark(); } }}
                 />
-                <span className="pb-n">p. {naming.page} · ⏎ keep</span>
+                <span className="pb-n">p. {naming.page}, ⏎ keep</span>
               </>
             )}
             {chord && <span className="pb-n pb-wait" role="status" data-chord={chord}>{chord === 'set' ? 'mark…' : 'go to mark…'}</span>}
-            {portalFrom && active && <span className="pb-n pb-wait" role="status" data-portal="pending">{mobile ? 'portal: go to where it should show, then ⋯ · portal' : 'portal: go to where it should show, ⇧P again'}</span>}
+            {portalFrom && active && <span className="pb-n pb-wait" role="status" data-portal="pending">{mobile ? 'portal: go to where it should show, then ⋯ › portal' : 'portal: go to where it should show, ⇧P again'}</span>}
             {looking && <span className="pb-n" role="status">looking</span>}
           </div>
         )}
@@ -4203,7 +4203,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
               })}
               {surfaceAt.pend && !surfaceAt.moving && pending.length > 0 && (
                 <div data-hit="1" data-ink-over="" className="pend" style={{ left: Math.max(6, Math.min(surfaceAt.pend.x, (surfaceEl?.clientWidth ?? 9999) - 250)), top: surfaceAt.pend.y + surfaceAt.pend.h + 6 > (surfaceEl?.clientHeight ?? 9999) - 52 ? Math.max(6, surfaceAt.pend.y - 52) : surfaceAt.pend.y + surfaceAt.pend.h + 6 }}>
-                  <button type="button" data-k="e" {...press(() => void makeSection().catch(console.error))}><span className="pe-l">passage{pending.length > 1 ? ` · ${pending.length} boxes` : ''}</span></button>
+                  <button type="button" data-k="e" {...press(() => void makeSection().catch(console.error))}><span className="pe-l">passage{pending.length > 1 ? ` of ${pending.length} boxes` : ''}</span></button>
                   <button type="button" data-k="m" {...press(() => void cardOrClip().catch(console.error))}><span className="pe-l">card</span></button>
                 </div>
               )}
@@ -4219,7 +4219,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
                 const top = below > sr.height - 52 ? Math.max(6, pdfPend.y - sr.top - 52) : below;
                 return (
                   <div data-hit="1" data-ink-over="" className="pend" style={{ left, top }}>
-                    <button type="button" data-k="e" {...press(() => void makeSection().then(() => setPdfPend(null)).catch(console.error))}><span className="pe-l">passage{pending.length > 1 ? ` · ${pending.length} boxes` : ''}</span></button>
+                    <button type="button" data-k="e" {...press(() => void makeSection().then(() => setPdfPend(null)).catch(console.error))}><span className="pe-l">passage{pending.length > 1 ? ` of ${pending.length} boxes` : ''}</span></button>
                     <button type="button" data-k="m" {...press(() => void cardOrClip().then(() => setPdfPend(null)).catch(console.error))}><span className="pe-l">card</span></button>
                   </div>
                 );
@@ -4295,7 +4295,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
               {/* a bookmark: a small mark in the left gutter, beside the read bar; a portal's source: one in the page's right margin */}
               {status === 'ok' && bookmarks.map(([key, m]) => {
                 const r = pageRect(m.page);
-                return r && <div key={key} data-hit="1" className="bmark" data-mark={key} data-page={m.page} title={m.name} style={{ left: -12, top: r.top + m.y * r.height - 5 }} onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); popMenu({ left: e.clientX, top: e.clientY, bottom: e.clientY }, [{ label: 'remove', act: 'bookmark-remove', run: () => dropMark(key, `bookmark removed · ${m.name}`) }], 'book-menu'); }} />;
+                return r && <div key={key} data-hit="1" className="bmark" data-mark={key} data-page={m.page} title={m.name} style={{ left: -12, top: r.top + m.y * r.height - 5 }} onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); popMenu({ left: e.clientX, top: e.clientY, bottom: e.clientY }, [{ label: 'remove', act: 'bookmark-remove', run: () => dropMark(key, `bookmark ${m.name} removed`) }], 'book-menu'); }} />;
               })}
               {status === 'ok' && portals.map(([key, m]) => {
                 const r = pageRect(m.page);
@@ -4341,7 +4341,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
               {ghost && <div className="pbox pending ghost" style={ghost} />}
               {lastPending && !sel && (
                 <div data-hit="1" className="pend" style={{ left: Math.max(0, Math.min(lastPending.left, (pagesRef.current?.clientWidth ?? 9999) - (mobile ? 340 : 280))), top: lastPending.top + lastPending.height + 6 }}>
-                  <button type="button" data-k="e" onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); void makeSection().catch(console.error); }}><kbd>e</kbd><span className="pe-l">passage{pending.length > 1 ? ` · ${pending.length} boxes` : ''}</span></button>
+                  <button type="button" data-k="e" onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); void makeSection().catch(console.error); }}><kbd>e</kbd><span className="pe-l">passage{pending.length > 1 ? ` of ${pending.length} boxes` : ''}</span></button>
                   <button type="button" data-k="m" onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); void cardOrClip().catch(console.error); }}><kbd>m</kbd><span className="pe-l">card</span></button>
                   {!written && <button type="button" data-k="h" onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); doHighlight(); }}><kbd>h</kbd><span className="pe-l">highlight</span></button>}
                   {mobile && !written && <button type="button" data-k="web" onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); lookUnder(); }}><span className="pe-l">look up</span></button>}

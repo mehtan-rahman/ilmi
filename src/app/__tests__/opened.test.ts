@@ -8,7 +8,7 @@ import type { Landed } from '../land.js';
 import { isFileUrl, openedWaiting, resetOpened, takeOpened, takeWaiting, waitingLine, type OpenedFx } from '../opened.js';
 
 const INBOX = 'file:///private/var/mobile/Containers/Data/Application/X/Documents/Inbox/';
-const landed = (path: string): Landed => ({ line: `placed · ${path}`, open: 'library/paper.md', written: ['library/paper.md'], folders: [] });
+const landed = (path: string): Landed => ({ line: `placed ${path}`, open: 'library/paper.md', written: ['library/paper.md'], folders: [] });
 
 function rig(over: Partial<OpenedFx> = {}) {
   const state = { ready: true };

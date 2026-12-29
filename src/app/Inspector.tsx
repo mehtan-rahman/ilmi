@@ -698,7 +698,7 @@ function BookMarksBlock({ id }: { id: string }) {
   return (
     <>
       {passages.length > 0 && (
-        <Block title={`passages · ${passages.length}`}>
+        <Block title="passages">
           <ul className="insp-cards insp-marks insp-passages" data-marks="passages">
             {passages.map(([key, m]) => {
               const when = passageWhen(m, now);
@@ -707,7 +707,7 @@ function BookMarksBlock({ id }: { id: string }) {
                 <li key={key} data-mark={key} data-due={when === 'due today' ? '1' : '0'} data-dismissed={when === 'dismissed' ? '1' : '0'} onClick={() => goToPassage(hash, m, id)}>
                   <span className="cl-t" dir="auto">{label}</span>
                   <span className="cl-due" data-st={dueTone(when)}>{when === 'due today' ? 'today' : when.replace(/^back /, '')}</span>
-                  <button type="button" className="cl-x" aria-label={`remove the passage on ${label}`} title="remove" onClick={(e) => { e.stopPropagation(); void setMark(hash, key, null).catch(failed('remove')); notify(`§ ${label} · removed`, null, () => setMark(hash, key, m)); }}>×</button>
+                  <button type="button" className="cl-x" aria-label={`remove the passage on ${label}`} title="remove" onClick={(e) => { e.stopPropagation(); void setMark(hash, key, null).catch(failed('remove')); notify(`§ ${label} removed`, null, () => setMark(hash, key, m)); }}>×</button>
                 </li>
               );
             })}
@@ -721,14 +721,14 @@ function BookMarksBlock({ id }: { id: string }) {
               <li key={key} data-mark={key} onClick={() => goToMark(hash, m, id)}>
                 <span className="cl-t" dir="auto">{m.name}</span>
                 <span className="cl-due">p. {m.page}</span>
-                <button type="button" className="cl-x" aria-label={`remove the bookmark ${m.name}`} title="remove" onClick={(e) => { e.stopPropagation(); void setMark(hash, key, null).catch(failed('remove')); notify(`bookmark removed · ${m.name}`, null, () => setMark(hash, key, m)); }}>×</button>
+                <button type="button" className="cl-x" aria-label={`remove the bookmark ${m.name}`} title="remove" onClick={(e) => { e.stopPropagation(); void setMark(hash, key, null).catch(failed('remove')); notify(`bookmark ${m.name} removed`, null, () => setMark(hash, key, m)); }}>×</button>
               </li>
             ))}
           </ul>
         </Block>
       )}
       {highlights.length > 0 && (
-        <Block title={`highlights · ${highlights.length}`}>
+        <Block title="highlights">
           <ul className="insp-cards insp-marks" data-marks="highlights">
             {highlights.slice(0, HIGHLIGHTS_SHOWN).map(([key, m]) => (
               <li key={key} data-mark={key} data-ink={m.ink} onClick={() => goToMark(hash, m, id)}>
@@ -765,8 +765,8 @@ export function SectionBlock({ path, doc, at, now }: { path: string; doc: Doc; a
   if (from !== null) rows.push(['from', <MathText key="from" className="sec-from" dir="auto" text={from} />]);
   if (read) {
     const st = sectionState(doc.blocks, index);
-    const words = standsWords({ ...st, reps: read.reps ?? 0, ...(read.made ? { made: read.made } : {}), ...(read.boxes !== undefined ? { boxes: read.boxes } : {}) }, now);
-    rows.push(['stands', <span key="st" className="sec-stands">{status === 'dismissed' ? `${words.split(' · ')[0]} · dismissed` : words}</span>]);
+    const words = standsWords({ ...st, reps: read.reps ?? 0, ...(read.made ? { made: read.made } : {}), ...(read.boxes !== undefined ? { boxes: read.boxes } : {}) }, now, status === 'dismissed');
+    rows.push(['stands', <span key="st" className="sec-stands">{words}</span>]);
     rows.push(['next', <span key="nx" className="mono sec-next">{status === 'dismissed' ? 'never: dismissed' : dueWhen(read.due, now)}</span>]);
     if (status === 'on') {
       const setIvl = (n: number) => void writeDoc(path, (d) => {
@@ -912,7 +912,7 @@ function CardBlock({ path, index, doc, group, dir, now }: { path: string; index:
     if (!vault) return;
     void vault.read(path).then(({ doc: was }) => {
       const before = structuredClone(was);
-      return resetCard(path, index, b.id, b.text, true).then(() => notify('reset · card', null, () => restore(vault, [{ path, doc: before }])));
+      return resetCard(path, index, b.id, b.text, true).then(() => notify('card reset', null, () => restore(vault, [{ path, doc: before }])));
     }).catch(failed('reset'));
   };
   // out of the queue: the card, or the line on show; the deck's suspend, its notice's undo

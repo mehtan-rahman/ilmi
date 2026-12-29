@@ -73,9 +73,9 @@ describe('labels', () => {
     expect(firstWords('  one two\nthree four five ', 3)).toBe('one two three');
     expect(snippetOf({ kind: 'read', path: 'a.md', sched: {}, pos: 0, total: 1, dueAt: NOW, pri: 2, next: 'a b c' })).toBe('a b c');
     expect(snippetOf({ kind: 'write', path: 'a.md', sched: {}, dueAt: NOW, pri: 2 })).toBe('');
-    expect(doneLine('§', 'pset 4 #5, typed up from paper', 'next · back in 5d')).toBe('§ pset 4 #5, typed up from paper · next · back in 5d');
-    expect(doneLine('§', `a ${'very '.repeat(20)}long heading`, 'dismissed')).toMatch(/^§ a very .{40,}… · dismissed$/);
-    expect(doneLine('“', '', 'done for today · back in 2d')).toBe('“ done for today · back in 2d');
+    expect(doneLine('§', 'pset 4 #5, typed up from paper', 'next, back in 5d')).toBe('§ pset 4 #5, typed up from paper: next, back in 5d');
+    expect(doneLine('§', `a ${'very '.repeat(20)}long heading`, 'dismissed')).toMatch(/^§ a very .{40,}…: dismissed$/);
+    expect(doneLine('“', '', 'done for today, back in 2d')).toBe('“ done for today, back in 2d');
   });
 
   it('says what each grade would schedule', () => {
@@ -212,14 +212,14 @@ describe('a source with a finish day (milestone 52)', () => {
   const read = (finish: { day: string; left: number; perPass: number; read?: number } | undefined, dueAt = at): ReadItem => ({ kind: 'read', path: 'a.md', sched: {}, pos: 6, total: 40, dueAt, pri: 50, ...(finish ? { finish: { read: 6, ...finish } } : {}) } as ReadItem);
 
   it('on pace while a pass a day from its next would finish by the day, behind once it would not; nothing else says anything', () => {
-    expect(paceWords(read({ day: '2026-11-24', left: 27, perPass: 3 }), at)).toBe('on pace · 9 passes left');
-    expect(paceWords(read({ day: '2026-11-10', left: 42, perPass: 3 }), at)).toBe('behind · 14 passes left');
+    expect(paceWords(read({ day: '2026-11-24', left: 27, perPass: 3 }), at)).toBe('on pace, 9 passes left');
+    expect(paceWords(read({ day: '2026-11-10', left: 42, perPass: 3 }), at)).toBe('behind, 14 passes left');
     // eight days, the 3rd to the 10th, hold eight passes and no more
-    expect(paceWords(read({ day: '2026-11-10', left: 8, perPass: 1 }), at)).toBe('on pace · 8 passes left');
-    expect(paceWords(read({ day: '2026-11-10', left: 9, perPass: 1 }), at)).toBe('behind · 9 passes left');
+    expect(paceWords(read({ day: '2026-11-10', left: 8, perPass: 1 }), at)).toBe('on pace, 8 passes left');
+    expect(paceWords(read({ day: '2026-11-10', left: 9, perPass: 1 }), at)).toBe('behind, 9 passes left');
     // a next pass further off has fewer days left to it
-    expect(paceWords(read({ day: '2026-11-10', left: 8, perPass: 1 }, new Date('2026-11-05T00:00:00')), at)).toBe('behind · 8 passes left');
-    expect(paceWords(read({ day: '2026-11-03', left: 1, perPass: 2 }), at)).toBe('on pace · 1 pass left');
+    expect(paceWords(read({ day: '2026-11-10', left: 8, perPass: 1 }, new Date('2026-11-05T00:00:00')), at)).toBe('behind, 8 passes left');
+    expect(paceWords(read({ day: '2026-11-03', left: 1, perPass: 2 }), at)).toBe('on pace, 1 pass left');
     expect(paceWords(read(undefined), at)).toBe('');
     expect(paceWords(read({ day: '2026-11-02', left: 8, perPass: 1 }), at)).toBe('');
     expect(paceWords(read({ day: '2026-11-24', left: 0, perPass: 1 }), at)).toBe('');

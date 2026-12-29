@@ -220,7 +220,7 @@ export function Queue({ scope, active }: Props) {
   const restWord = [rest.filter((i) => i.kind !== 'write').length, rest.filter((i) => i.kind === 'write').length]
     .map((n, i) => (n ? `${n} to ${i ? 'write' : 'read'}` : ''))
     .filter(Boolean)
-    .join(' · ');
+    .join(', ');
 
   // a card in learning steps comes due by the minute; look again when shown
   useEffect(() => { if (active) refreshQueue(); }, [active, scope]);
@@ -272,7 +272,7 @@ export function Queue({ scope, active }: Props) {
     void Promise.all(paths.map((path) => vault.read(path).then(({ doc }) => ({ path, doc: structuredClone(doc) }))))
       .then((before) => postponeRest(true).then((n) => {
         // taken back, each element's own line as it was: what else was written to its document since stays
-        if (n) notify(`postponed · ${plural(n, 'item')}`, null, async () => {
+        if (n) notify(`postponed ${plural(n, 'item')}`, null, async () => {
           for (const i of moved) { const was = before.find((b) => b.path === i.path); if (was) await putBackDoc(i, was.doc); }
           for (const k of kept) if (k.was) await putPassage(k.hash, k.boxes, k.was);
         });

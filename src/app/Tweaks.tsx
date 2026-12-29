@@ -103,7 +103,7 @@ function SyncRows() {
   // a collection that syncs through a storage does not sync by git: the word is the storage's row's
   const stored = useApp((s) => s.storage.on);
   const word = stored ? null : syncWord(sync);
-  const fail = (what: string) => (e: unknown) => { notify(`${what} · ${e instanceof Error ? e.message : String(e)}`); };
+  const fail = (what: string) => (e: unknown) => { notify(`${what} failed: ${e instanceof Error ? e.message : String(e)}`); };
   // the remote and the token as typed, before their fields commit: `connect` and `clone…` are pressable for them, and take them
   const [typed, setTyped] = useState<{ url?: string; token?: string }>({});
   useEffect(() => { setTyped({}); }, [settings]);
@@ -178,7 +178,7 @@ function StorageRows() {
   const mobile = useApp((s) => s.mobile);
   const [busy, setBusy] = useState(false);
   const [signing, setSigning] = useState(false);
-  const fail = (what: string) => (e: unknown) => { notify(`${what} · ${e instanceof Error ? e.message : String(e)}`); };
+  const fail = (what: string) => (e: unknown) => { notify(`${what} failed: ${e instanceof Error ? e.message : String(e)}`); };
   // the fields as typed, before they commit: `connect` and `join…` are pressable for them, and keep them first
   const [typed, setTyped] = useState<Partial<typeof st>>({});
   useEffect(() => { setTyped({}); }, [st]);
@@ -280,7 +280,7 @@ function MirrorRow() {
     const vault = currentVault();
     if (!vault) return;
     setBusy(true);
-    chooseMirror(vault).catch((e: unknown) => notify(`mirror · ${e instanceof Error ? e.message : String(e)}`)).finally(() => setBusy(false));
+    chooseMirror(vault).catch((e: unknown) => notify(`mirror failed: ${e instanceof Error ? e.message : String(e)}`)).finally(() => setBusy(false));
   };
   return (
     <div className="tw-row">

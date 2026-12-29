@@ -352,14 +352,14 @@ export function Intake({ active, onOpen }: Props) {
       if (book) {
         const name = titleShown.trim() || titleDefault.trim() || BOOK_NAME;
         const { paths } = await importBookNode(chosen, { title: name, chapters: book.chapters });
-        notice(`placed · ${plural(book.chapters.length, 'chapter')} in ${name}`);
+        notice(`placed ${plural(book.chapters.length, 'chapter')} in ${name}`);
         clear();
         if (open && paths[0]) onOpen(paths[0], {});
         return;
       }
       if (anki) {
         const paths = await importAnkiNode(chosen, picked);
-        for (const d of picked) notice(`placed · ${plural(d.cards, 'card')} in ${d.title}`);
+        for (const d of picked) notice(`placed ${plural(d.cards, 'card')} in ${d.title}`);
         clear();
         if (open && paths[0]) onOpen(paths[0], {});
         return;
@@ -368,7 +368,7 @@ export function Intake({ active, onOpen }: Props) {
       // a PDF with chapters in its outline: a notebook, a chapter per tab
       if (pdf?.chapters && pdf.chapters.length > 1) {
         const { paths } = await importPdfBookNode(chosen, { title, bytes: pdf.bytes, text: raw, chapters: pdf.chapters });
-        notice(`placed · ${plural(pdf.chapters.length, 'chapter')} in ${title}`);
+        notice(`placed ${plural(pdf.chapters.length, 'chapter')} in ${title}`);
         clear();
         if (open && paths[0]) onOpen(paths[0], {});
         return;
@@ -535,8 +535,8 @@ export function Intake({ active, onOpen }: Props) {
             )}
             {page && !deck && (
               <div className="page-meta">
-                <div className="page-site">{page.site}{page.site && titleShown ? ' · ' : ''}{titleShown}</div>
-                {(page.author || page.published) && <div className="page-by">{[page.author, page.published.slice(0, 10)].filter(Boolean).join(' · ')}</div>}
+                <div className="page-site">{page.site}{page.site && titleShown ? ', ' : ''}{titleShown}</div>
+                {(page.author || page.published) && <div className="page-by">{[page.author, page.published.slice(0, 10)].filter(Boolean).join(', ')}</div>}
               </div>
             )}
             {!deck && !anki && !book && (

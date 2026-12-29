@@ -1835,11 +1835,11 @@ export async function smokePlugins(vault: Vault): Promise<void> {
     const mainAbs = vault.abs('.ilmi/plugins/hello/main.js');
     const main = await vault.fs.readText(mainAbs);
     await vault.fs.writeText(mainAbs, `${main}\n// touched by the smoke\n`);
-    await noticed('reloaded · hello', 8000);
+    await noticed('reloaded hello', 8000);
     await sleep(300);
     log(`touched main.js: notice "${notice()}"; state ${host.rows()[0]?.state}; commands ${host.pluginCommands().length}; setting kept ${host.settingValue('hello', 'greeting')}`);
     await vault.fs.remove(vault.abs('.ilmi/plugins/hello'));
-    await noticed('removed · hello', 8000);
+    await noticed('removed hello', 8000);
     await sleep(300);
     log(`removed folder: notice "${notice()}"; rows ${host.rows().length}; commands ${host.pluginCommands().length}; style ${!!document.head.querySelector('style[data-plugin="hello"]')}`);
 
@@ -1852,7 +1852,7 @@ export async function smokePlugins(vault: Vault): Promise<void> {
       log('no ILMI_PLUGIN_ZIP: the add step is skipped');
     } else {
       await pluginHooks.addFromPath!(zip);
-      await noticed('added · hello', 8000);
+      await noticed('added hello', 8000);
       await until(() => (row()?.dataset.state === 'on' ? true : null));
       await sleep(300);
       const files = (await vault.fs.readDir(vault.abs('.ilmi/plugins/hello'))).map((e) => e.name).sort();
@@ -4375,7 +4375,7 @@ export async function smokeTreeSel(vault: Vault): Promise<void> {
     key('Backspace', { metaKey: true });
     await until(() => (useApp.getState().notice?.line.startsWith('deleted') ? true : null), 8000);
     await sleep(400);
-    must(useApp.getState().notice?.line === `deleted · ${n} items` && !!useApp.getState().notice?.undo, `one notice with undo (${useApp.getState().notice?.line})`);
+    must(useApp.getState().notice?.line === `deleted ${n} items` && !!useApp.getState().notice?.undo, `one notice with undo (${useApp.getState().notice?.line})`);
     must(going.every((p) => !vault.documents().includes(p)), 'they are gone from the collection');
     await shot('deleted-several');
     await undoNotice();
@@ -5009,7 +5009,7 @@ export async function smokeTabs2(vault: Vault): Promise<void> {
       must(pressOn(tbox(), 'Backspace', { metaKey: true }), '⌘⌫ taken by the tree');
       await poll(async () => !(await exists(gone)), `${gone} deleted`);
       const line = await poll(() => q<HTMLElement>('.notice .nl')?.textContent, 'a notice');
-      must(line.startsWith('deleted · '), `the notice says "${line}"`);
+      must(line.startsWith('deleted '), `the notice says "${line}"`);
       const undo = qa<HTMLButtonElement>('.notice .na').find((b) => b.textContent === 'undo');
       must(undo, 'the notice has undo');
       await shot('tabs2-delete-notice');
@@ -6624,7 +6624,7 @@ export async function smokeNumbers(vault: Vault): Promise<void> {
     log(`log line: ${JSON.stringify(lastLine)}`);
     must(lastLine.g === 1 && lastLine.st === 'review' && lastLine.doc === cand!.path && keyOk(lastLine.key) && typeof lastLine.ms === 'number', 'the line names the card, the line graded, again from review, the time on it');
     must(reviewLog().length === logBefore + 1, 'one review more in the log the numbers read');
-    await poll(() => useApp.getState().log.find((l) => l === 'leech · suspended'), `the log line says so (${useApp.getState().log.slice(0, 2).join(' | ')})`);
+    await poll(() => useApp.getState().log.find((l) => l === 'leech, suspended'), `the log line says so (${useApp.getState().log.slice(0, 2).join(' | ')})`);
     refreshQueue();
     must(!cards().some((i) => i.id === cand!.id && i.path === cand!.path && (i.dir ?? '') === (cand!.dir ?? '') && JSON.stringify(i.group ?? null) === JSON.stringify(cand!.group ?? null)), 'the suspended leech is out of the queue');
 
@@ -7355,7 +7355,7 @@ export async function smokeSame(vault: Vault): Promise<void> {
     log(`${PA}: ${la}`);
     log(`${PB}: ${lb}`);
     must(la.includes(`due=${strong.due} `) && lb.includes(`due=${strong.due} `) && la.includes(` s=${strong.stability} `) && lb.includes(` s=${strong.stability} `), `both take the stronger schedule (s=${strong.stability}, due ${strong.due})`);
-    must(useApp.getState().notice?.line === 'linked · 2 cards', 'the notice says linked, with its undo');
+    must(useApp.getState().notice?.line === '2 cards linked', 'the notice says linked, with its undo');
     await poll(() => !pairEl(PA, PB), 'the linked pair leaves the list');
     await shot('same-linked');
 
@@ -7407,7 +7407,7 @@ export async function smokeSame(vault: Vault): Promise<void> {
     const want = (d0.stability ?? 0) > (k0.stability ?? 0) ? d0 : k0;
     log(`kept: s=${kept.stability} r=${kept.reps} due ${kept.due}; before: note s=${k0.stability}, textbook s=${d0.stability}`);
     must(kept.stability === want.stability && kept.due === want.due, 'the course note\'s card keeps the stronger schedule');
-    must(useApp.getState().notice?.line === 'merged · 2 cards into 1', 'the notice says merged, with its undo');
+    must(useApp.getState().notice?.line === '2 cards merged into 1', 'the notice says merged, with its undo');
     await shot('same-merged');
     click(await poll(() => qa<HTMLElement>('.notice button').find((b) => b.textContent === 'undo'), 'the notice\'s undo'));
     await poll(async () => (await text(CH3)) === ch3Before, 'undone: the textbook\'s file is as it was, byte for byte');
@@ -7569,7 +7569,7 @@ export async function smokeSections(vault: Vault): Promise<void> {
     const at = rows.findIndex((r) => r.dataset.el === 'section' && r.textContent?.includes('pset 4 #5'));
     must(at >= 0, `the derivation's row (${at + 1} of ${rows.length})`);
     const row = rows[at]!;
-    must(q('.mark', row)?.textContent === '§' && q('.ref-line', row)?.textContent === 'written, no cards yet · first time back', `marked §, saying "${q('.ref-line', row)?.textContent}"`);
+    must(q('.mark', row)?.textContent === '§' && q('.ref-line', row)?.textContent === 'written, no cards yet, first time back', `marked §, saying "${q('.ref-line', row)?.textContent}"`);
     const kinds = rows.map((r) => r.dataset.el);
     log(`the day's kinds, in order: ${kinds.join(' ')}`);
     must(kinds.slice(0, at).includes('card') && kinds.slice(at + 1).includes('card') && kinds.includes('read'), 'interleaved with reading and cards, not grouped by kind');
@@ -7607,8 +7607,8 @@ export async function smokeSections(vault: Vault): Promise<void> {
     must(h.dataset.read === 'on' && !!h.closest('[contenteditable="true"]'), 'in the editor, marked as coming back');
     const bar = q<HTMLElement>('.pane[data-active="1"] .session-bar')!;
     const words = qa<HTMLElement>('.sb-actions button .ra-l', bar).map((b) => b.textContent);
-    must(words.join(' / ') === 'next · back in 5d / later / dismiss', `the actions read ${words.join(' / ')}`);
-    must(q('.sb-where', bar)?.textContent === 'written, no cards yet · first time back', `above them, where it stands: "${q('.sb-where', bar)?.textContent}"`);
+    must(words.join(' / ') === 'next, back in 5d / later / dismiss', `the actions read ${words.join(' / ')}`);
+    must(q('.sb-where', bar)?.textContent === 'written, no cards yet, first time back', `above them, where it stands: "${q('.sb-where', bar)?.textContent}"`);
     const strip = qa('.bot span').map((s) => s.textContent).join(' | ');
     must(strip.includes('⏎ next') && strip.includes('p later') && strip.includes('d dismiss'), `the bottom strip: ${strip}`);
     await shot('sections-session');
@@ -7618,7 +7618,7 @@ export async function smokeSections(vault: Vault): Promise<void> {
     let d = diff(before, after);
     must(d.length === 1 && d[0] === `<!-- read made=2026-10-30 due=2026-11-02 ivl=3 --> → <!-- read made=2026-10-30 due=${addDays(DAY, 5)} ivl=5 reps=1 -->`, `exactly the heading's line: ${d.join('; ')}`);
     log(`moved on to ${await movedOn(deriv)}`);
-    must(useApp.getState().log[0] === doneLine('§', deriv.heading, 'next · back in 5d') && useApp.getState().log[0]!.startsWith('§ pset 4 #5'), `the done row names the section: "${useApp.getState().log[0]}"`);
+    must(useApp.getState().log[0] === doneLine('§', deriv.heading, 'next, back in 5d') && useApp.getState().log[0]!.startsWith('§ pset 4 #5'), `the done row names the section: "${useApp.getState().log[0]}"`);
     await shot('sections-after-next');
 
     // ── p later: lecture 12 ──
@@ -7930,7 +7930,7 @@ export async function smokeBook(vault: Vault): Promise<void> {
       const sr = q<HTMLElement>('.pane[data-active="1"] .book-pages')!.getBoundingClientRect();
       must(q<HTMLElement>('.pane[data-active="1"] .book-pages')!.scrollTop > 200 && wr.top >= sr.top && wr.bottom <= sr.bottom, `notes stays at the pane's top as the pages scroll (${Math.round(wr.top - sr.top)} px down it)`);
     }
-    must(q('.pane[data-active="1"] .book .pend [data-k="e"]')?.textContent === 'epassage · 2 boxes', `e offers a passage of 2 boxes ("${q('.pend [data-k="e"]')?.textContent}")`);
+    must(q('.pane[data-active="1"] .book .pend [data-k="e"]')?.textContent === 'epassage of 2 boxes', `e offers a passage of 2 boxes ("${q('.pend [data-k="e"]')?.textContent}")`);
     await shot('book-pending');
     const noteBefore = await bodyOf(CH3);
     key('e');
@@ -7943,7 +7943,7 @@ export async function smokeBook(vault: Vault): Promise<void> {
     must((await bodyOf(CH3)) === noteBefore && (await headings(CH3)).length === 2, 'the note is as it was: no heading, no line, nothing written into it');
     const read = meta(parse(await text(CH3)).doc).read;
     must(read?.pos === 42 && near(read.y ?? 0, 0.137), `the read point moved past the last box (pos=${read?.pos} y=${read?.y})`);
-    must(useApp.getState().notice?.line === `§ ${NAME} · back in 1d, until dismissed` && useApp.getState().notice?.undo === true, `the notice names it from the page and can undo: "${useApp.getState().notice?.line}"`);
+    must(useApp.getState().notice?.line === `§ ${NAME}: back in 1d until dismissed` && useApp.getState().notice?.undo === true, `the notice names it from the page and can undo: "${useApp.getState().notice?.line}"`);
     await sleep(600);
     must(alone() && !q('.palette-overlay') && useApp.getState().reveal === null, 'nothing opened and nothing asked: the pages alone');
     const keptBoxes = await poll(() => { const l = qa<HTMLElement>(`.pane[data-active="1"] .book .pbox[data-kept="1"]`); return l.length === 2 && l.every((b) => b.dataset.section === KEY) ? l : null; }, 'its two boxes are drawn on the pages', 8000);
@@ -7984,7 +7984,7 @@ export async function smokeBook(vault: Vault): Promise<void> {
     {
       const { markList } = await import('./book.js');
       const rows = await markList('passages', CH3);
-      must(rows.length === 1 && rows[0]!.title === 'pp. 41–42' && rows[0]!.sub === 'back tomorrow', `passages · <book> in the palette lists it (${rows.map((r) => `${r.title} ${r.sub}`).join(', ')})`);
+      must(rows.length === 1 && rows[0]!.title === 'pp. 41–42' && rows[0]!.sub === 'back tomorrow', `passages in <book> in the palette lists it (${rows.map((r) => `${r.title} ${r.sub}`).join(', ')})`);
     }
 
     // ── the next day it is in the queue: its session is the pages at its boxes; next, then dismiss, then undo ──
@@ -8010,7 +8010,7 @@ export async function smokeBook(vault: Vault): Promise<void> {
       must(br.top >= pr.top && br.top < pr.bottom, `the pages landed at them (box at ${Math.round(br.top - pr.top)} px in a ${Math.round(pr.height)} px view)`);
     }
     must(alone() && useApp.getState().reveal === null, 'no note opened beside them: a passage is on the pages alone');
-    must(qa('.pane[data-active="1"] .session-bar .sb-actions .ra-l').map((b) => b.textContent).join(' / ').startsWith('next · back in'), 'next / later / dismiss under the book');
+    must(qa('.pane[data-active="1"] .session-bar .sb-actions .ra-l').map((b) => b.textContent).join(' / ').startsWith('next, back in'), 'next / later / dismiss under the book');
     await shot('book-passage-session');
     key('Enter');
     const passed = await poll(async () => { const m = (await keptIn(`${SB}/lindqvist.pdf`))[0]; return m && m.reps === 1 ? m : null; }, 'next counts a pass on its line among the marks', 8000);
@@ -8127,7 +8127,7 @@ export async function smokeBook(vault: Vault): Promise<void> {
     const pr = q<HTMLElement>('.pane[data-active="1"] .doc-session .book-pages')!.getBoundingClientRect();
     const br = box.getBoundingClientRect();
     must(br.top >= pr.top && br.top < pr.bottom, `the pages scrolled to them (box at ${Math.round(br.top - pr.top)} px in a ${Math.round(pr.height)} px view)`);
-    must(qa('.pane[data-active="1"] .session-bar .sb-actions .ra-l').map((b) => b.textContent).join(' / ').startsWith('next · back in'), 'next / later / dismiss under the book');
+    must(qa('.pane[data-active="1"] .session-bar .sb-actions .ra-l').map((b) => b.textContent).join(' / ').startsWith('next, back in'), 'next / later / dismiss under the book');
     await shot('book-queue-section');
 
     // ── done for today records the point at the bottom of the view ──
@@ -8522,8 +8522,8 @@ export async function smokeBooks(vault: Vault): Promise<void> {
     must(/^\d+ due, in priority order\s*$/.test(q('.queue .legend')?.textContent ?? ''), 'the head\'s one line');
     const rows = qa<HTMLElement>('.pane[data-active="1"] .qlist li:not(.fold)');
     const kinds = rows.map((r) => r.dataset.el);
-    must(where(rowOf('why the Boltzmann factor')) === 'written, 2 cards · back for the 4th time', `the Boltzmann section's row: "${where(rowOf('why the Boltzmann factor'))}"`);
-    must(where(rowOf('the N! only works')) === 'written, 1 card · back for the 4th time', `the N! section's row: "${where(rowOf('the N! only works'))}"`);
+    must(where(rowOf('why the Boltzmann factor')) === 'written, 2 cards, back for the 4th time', `the Boltzmann section's row: "${where(rowOf('why the Boltzmann factor'))}"`);
+    must(where(rowOf('the N! only works')) === 'written, 1 card, back for the 4th time', `the N! section's row: "${where(rowOf('the N! only works'))}"`);
     must(/^read on from p\. 26/.test(where(rowOf('ch. 3: the canonical ensemble', 'read'))), `ch. 3's row: "${where(rowOf('ch. 3: the canonical ensemble', 'read'))}"`);
     must(/^read on from p\. 130/.test(where(rowOf('passage 12', 'read'))), `passage 12's row: "${where(rowOf('passage 12', 'read'))}"`);
     const firstSec = kinds.indexOf('section');
@@ -8535,7 +8535,7 @@ export async function smokeBooks(vault: Vault): Promise<void> {
     // ── the physics first pass: read on in ch. 3, at its read point ──
     await sessionAt(ch3, 26);
     must(inView(26), 'the pages landed at the read point, p. 26 in view');
-    must(actions().startsWith('done for today · back in'), `a book's actions: ${actions()}`);
+    must(actions().startsWith('done for today, back in'), `a book's actions: ${actions()}`);
     must(/^read on from p\. 26/.test(q('.sb-where', bar())?.textContent ?? ''), `above them: "${q('.sb-where', bar())?.textContent}"`);
     must(qa('.pane[data-active="1"] .doc-session .pdf-page').map((p) => (p as HTMLElement).dataset.page).join(',') === '23,24,25,26,27,28', 'the chapter\'s pages 23–28, across the pane');
     must(alone() && !q('.insp'), 'nothing beside them');
@@ -8553,7 +8553,7 @@ export async function smokeBooks(vault: Vault): Promise<void> {
     key('e');
     const avg = await poll(async () => (await keptIn(BOOK)).find((m) => m.page === 24), 'e keeps the ⟨E⟩ derivation with the book', 10000);
     must(avg.made === DAY1 && avg.due === addDays(DAY1, 2) && avg.ivl === 2 && !!parseBoxes(avg.boxes), `boxed today, back in 2 days, the cadence at priority 50 (${avg.boxes})`);
-    must(useApp.getState().notice?.line === '§ 3.3 · average values (3.8) · back in 2d, until dismissed', `the notice names it from the page: "${useApp.getState().notice?.line}"`);
+    must(useApp.getState().notice?.line === '§ 3.3 · average values (3.8): back in 2d until dismissed', `the notice names it from the page: "${useApp.getState().notice?.line}"`);
     await sleep(500);
     must(alone(), 'no note opens beside the pages');
     await poll(() => qa(`.pane[data-active="1"] .doc-session .pbox[data-kept="1"][data-page="24"]`).length === 1, 'its box is drawn on p. 24', 8000);
@@ -8561,7 +8561,7 @@ export async function smokeBooks(vault: Vault): Promise<void> {
     await drag(26, 0.11, 0.12, 0.78, 0.2);
     key('e');
     const eq = await poll(async () => (await keptIn(BOOK)).find((m) => m.page === 26), 'e keeps the equipartition derivation', 10000);
-    must(useApp.getState().notice?.line === '§ 3.6 · the equipartition theorem (3.16) · back in 2d, until dismissed', `named from the page in the notice: "${useApp.getState().notice?.line}"`);
+    must(useApp.getState().notice?.line === '§ 3.6 · the equipartition theorem (3.16): back in 2d until dismissed', `named from the page in the notice: "${useApp.getState().notice?.line}"`);
     must((await keptIn(BOOK)).map((m) => m.page).join(',') === '24,26', 'two passages kept with the book, in book order');
     must((await text(CH3)).replace(/\nread: [^\n]*/, '') === noteWas && (await headings(CH3)).length === 7, 'the note is as it was: its seven sections, nothing added');
     // done for today: the read point moves to the bottom of the view
@@ -8583,27 +8583,27 @@ export async function smokeBooks(vault: Vault): Promise<void> {
     must(sec.path === CH3 && sec.heading === 'p. 26', `an item of the chapter that holds its page, called by its page (${sec.path}, ${sec.heading})`);
     await openQuery();
     const prow = () => qa<HTMLElement>('.pane[data-active="1"] .qlist li:not(.fold)').find((r) => r.dataset.el === 'section' && q('.kindtag', r)?.textContent === 'passage' && (q('.sec-title', r)?.textContent ?? '') === 'p. 26');
-    must(where(prow()) === 'boxed nov 2 · first time back', `its row: "${where(prow())}"`);
+    must(where(prow()) === 'boxed nov 2, first time back', `its row: "${where(prow())}"`);
     prow()?.scrollIntoView({ block: 'center' });
     await shot('books-later-day');
     await sessionAt(sec, 26);
     const lit = await poll(() => { const l = qa<HTMLElement>('.pane[data-active="1"] .doc-session .pbox.cur').filter((b) => b.dataset.section === eq.boxes); return l.length ? l : null; }, 'its box lit on p. 26', 8000);
     must(lit.length === 1 && lit[0]!.dataset.page === '26', 'one box, on p. 26');
     must(alone(), 'the pages alone: no note beside them');
-    must(q('.sb-where', bar())?.textContent === 'boxed nov 2 · first time back', `the bar: "${q('.sb-where', bar())?.textContent}"`);
-    must(actions() === 'next · back in 5d / later / dismiss', `the actions: ${actions()}`);
+    must(q('.sb-where', bar())?.textContent === 'boxed nov 2, first time back', `the bar: "${q('.sb-where', bar())?.textContent}"`);
+    must(actions() === 'next, back in 5d / later / dismiss', `the actions: ${actions()}`);
     await shot('books-passage-session');
     key('Enter');
     const eq2 = await poll(async () => { const m = (await keptIn(BOOK)).find((x) => x.page === 26); return m && m.reps === 1 ? m : null; }, 'next counted the pass on its line', 8000);
     must(eq2.due === addDays(DAY2, 5) && eq2.ivl === 5 && eq2.boxes === eq.boxes && eq2.made === DAY1, `back in 5 days, its boxes and its day kept (${JSON.stringify(eq2)})`);
-    must(useApp.getState().log[0] === doneLine('§', 'p. 26', 'next · back in 5d'), `the done row: "${useApp.getState().log[0]}"`);
+    must(useApp.getState().log[0] === doneLine('§', 'p. 26', 'next, back in 5d'), `the done row: "${useApp.getState().log[0]}"`);
 
     // ── it returns, and is dismissed ──
     setClockDay(DAY3);
     refreshQueue();
     const back = await poll(() => { const s = keptOf(26); return s && isDue(s, appNow()) ? s : null; }, 'five days on, it is due again', 8000);
     await openQuery();
-    must(where(prow()) === 'boxed nov 2 · back for the 2nd time', `its row: "${where(prow())}"`);
+    must(where(prow()) === 'boxed nov 2, back for the 2nd time', `its row: "${where(prow())}"`);
     await shot('books-returns');
     await sessionAt(back, 26);
     key('d');
@@ -8616,7 +8616,7 @@ export async function smokeBooks(vault: Vault): Promise<void> {
     const p12 = await poll(() => readOf(P12), 'passage 12 is due to read on');
     await sessionAt(p12, 130);
     must(inView(130), 'the pages landed at the read point, p. 130 in view');
-    must(actions().startsWith('done for today · back in'), `a book's actions: ${actions()}`);
+    must(actions().startsWith('done for today, back in'), `a book's actions: ${actions()}`);
     await closeNotesPane();
     await bring();
     must(qa('h2.dd-h', notesPane()!).map((h) => h.textContent?.slice(0, 12)).join(' | ').startsWith('dukkān, sirḥ | analogy foll | p. 131'), 'its notes: the two boxed sections, then the pages\' clips');
@@ -8779,7 +8779,7 @@ export async function smokeTextSections(vault: Vault): Promise<void> {
     must(strip(clipAfter) === strip(clipBefore) && !clipAfter.includes('<!-- extract in that'), 'nothing went back to the clipping but its marker');
     must(/^read: .*pos=9\b/m.test(clipAfter), `the marker, already past it, stays (${/^read: .*$/m.exec(clipAfter)?.[0]})`);
     const notice = await poll(() => useApp.getState().notice, 'the notice', 8000);
-    must(notice.line === '§ in that world the vacuum · back in 2d, until dismissed · in its notes · ⏎ to write in it' && notice.open === NOTE, `the notice: "${notice.line}"`);
+    must(notice.line === '§ in that world the vacuum : back in 2d until dismissed, in its notes. ⏎ to write in it' && notice.open === NOTE, `the notice: "${notice.line}"`);
     await shot('textsections-made');
     key('Enter');
     await poll(() => useApp.getState().caretHeading?.path === NOTE && useApp.getState().caretHeading?.text === 'in that world the vacuum', '⏎ opens the note at the section, the caret in it', 10000);
@@ -8807,8 +8807,8 @@ export async function smokeTextSections(vault: Vault): Promise<void> {
     const s1 = await poll(() => { const s = sectionOf(NOTE, 'in that world'); return s && isDue(s, appNow()) ? s : null; }, 'the first section is due', 8000);
     await poll(() => sectionOf(NOTE, 'euler') && sectionOf(WKBN, 'the wavelength'), 'and the other two');
     await openQuery();
-    must(where(rowOf('in that world')) === 'written, no cards yet · first time back', `its row: "${where(rowOf('in that world'))}"`);
-    must(where(rowOf('the wavelength must')) === 'written, no cards yet · first time back', `the chapter's: "${where(rowOf('the wavelength must'))}"`);
+    must(where(rowOf('in that world')) === 'written, no cards yet, first time back', `its row: "${where(rowOf('in that world'))}"`);
+    must(where(rowOf('the wavelength must')) === 'written, no cards yet, first time back', `the chapter's: "${where(rowOf('the wavelength must'))}"`);
     const kinds = qa<HTMLElement>('.pane[data-active="1"] .qlist li:not(.fold)').map((r) => r.dataset.el);
     must(kinds.includes('card') && kinds.includes('section'), 'among the cards, in the one line');
     rowOf('in that world')?.scrollIntoView({ block: 'center' });
@@ -8818,7 +8818,7 @@ export async function smokeTextSections(vault: Vault): Promise<void> {
     await sessionAt(s1);
     await poll(() => useApp.getState().caretHeading?.text === s1.heading, 'opened at its heading, the caret in it', 8000);
     const bar = q<HTMLElement>('.pane[data-active="1"] .session-bar')!;
-    must(qa<HTMLElement>('.sb-actions button .ra-l', bar).map((b) => b.textContent).join(' / ') === 'next · back in 5d / later / dismiss', 'next · later · dismiss');
+    must(qa<HTMLElement>('.sb-actions button .ra-l', bar).map((b) => b.textContent).join(' / ') === 'next, back in 5d / later / dismiss', 'next · later · dismiss');
     const fromRow = await poll(() => qa<HTMLElement>('.insp .sec-block .kvr').find((r) => q('dt', r)?.textContent === 'from'), 'the inspector\'s from row');
     must(q('dd', fromRow)?.textContent === 'why perturbation series diverge', `from: "${q('dd', fromRow)?.textContent}"`);
     await shot('textsections-session');
@@ -8826,7 +8826,7 @@ export async function smokeTextSections(vault: Vault): Promise<void> {
     key('Enter');
     let after = await changed(NOTE, before, 'next wrote the note');
     must((await headings(NOTE))[0]!.read?.reps === 1 && (await headings(NOTE))[0]!.read?.due === addDays(DAY2, 5), 'the pass counted on the heading\'s line');
-    must(useApp.getState().log[0] === doneLine('§', 'in that world the vacuum', 'next · back in 5d'), `the done row: "${useApp.getState().log[0]}"`);
+    must(useApp.getState().log[0] === doneLine('§', 'in that world the vacuum', 'next, back in 5d'), `the done row: "${useApp.getState().log[0]}"`);
 
     // ── move the second section to the course's own WKB note, through the palette ──
     await openDoc(NOTE);
@@ -9060,7 +9060,7 @@ export async function smokeLearn(vault: Vault): Promise<void> {
     useApp.setState((s) => (s.session ? { session: { ...s.session, items: [a, b] } } : {}));
     await poll(() => q('.recall-wrap .card[data-revealed="1"] .face.back'), 'the first comes up answered', 8000);
     must(q('.grades[data-learn="1"] button[data-act="learnt"]'), `one action: ${q('.grades[data-learn="1"]')?.textContent}`);
-    must(q('.cm-learn')?.textContent === 'first time · learn it', 'the strip says learn it');
+    must(q('.cm-learn')?.textContent === 'first time, learn it', 'the strip says learn it');
     await shot('learn-first');
     (document.activeElement as HTMLElement | null)?.blur?.();
     key(' ');
@@ -9157,7 +9157,7 @@ export async function smokeZoom(vault: Vault): Promise<void> {
 
 // `ILMI_SMOKE=cadence` (`smokeCadence`) over a fresh copy of `samples/double-major`,
 // milestone 51: the reading loop re-tuned. 2026-11-03 by the app's clock: a
-// half-read source at priority 70 comes up `done for today · back in 3d`,
+// half-read source at priority 70 comes up `done for today, back in 3d`,
 // its inspector's growth row reads `every third day while reading`, and
 // ⏎ writes `ivl=3 due=+3` and one more pass; the day's queue holds its
 // order between two builds; `postpone the rest` postpones only what was
@@ -9167,7 +9167,7 @@ export async function smokeZoom(vault: Vault): Promise<void> {
 // 2026-11-04: the order differs from the day before; with the tweak on,
 // the day's first build postpones the backlog. First of all, though, at
 // 2027-01-01, before any postpone touches its line: the pset derivation
-// (due 2026-11-02, ivl=3) comes up `next · back in 101d` and ⏎ lands it
+// (due 2026-11-02, ivl=3) comes up `next, back in 101d` and ⏎ lands it
 // there. Light, then dark.
 export async function smokeCadence(vault: Vault): Promise<void> {
   type ReadItem = import('../schedule/index.js').ReadItem;
@@ -9247,13 +9247,13 @@ export async function smokeCadence(vault: Vault): Promise<void> {
     const sec = await poll(() => { const s = sectionOf(CANON, 'pset 4 #5'); return s && isDue(s, appNow()) ? s : null; }, 'the pset derivation is due, sixty days late', 8000);
     must(sec.sched.ivl === 3 && sec.sched.due === '2026-11-02', `its line still reads ivl=3 due=2026-11-02`);
     await sessionAt(sec);
-    must(actions() === 'next · back in 101d / later / dismiss', `next grows from the 63 days elapsed: ${actions()}`);
+    must(actions() === 'next, back in 101d / later / dismiss', `next grows from the 63 days elapsed: ${actions()}`);
     await shot('cadence-late');
     before = await text(CANON);
     key('Enter');
     after = await changed(CANON, before, 'next wrote the file');
     must(after.includes(`<!-- read made=2026-10-30 due=${addDays(DAY3, 101)} ivl=101 reps=1 -->`), 'the line lands at 101 days, past 90');
-    must(useApp.getState().log[0] === doneLine('§', sec.heading, 'next · back in 101d'), `the done row: "${useApp.getState().log[0]}"`);
+    must(useApp.getState().log[0] === doneLine('§', sec.heading, 'next, back in 101d'), `the done row: "${useApp.getState().log[0]}"`);
     setClockDay(DAY1);
     refreshQueue();
 
@@ -9263,7 +9263,7 @@ export async function smokeCadence(vault: Vault): Promise<void> {
     const merchant = await poll(() => { const r = readOf(MERCHANT); return r && r.pri === 70 && isDue(r, appNow()) ? r : null; }, 'the merchant is due, at priority 70', 8000);
     must(merchant.pos === 6 && merchant.pos < merchant.total, `half read: ${merchant.pos} of ${merchant.total}`);
     await sessionAt(merchant);
-    must(actions() === 'done for today · back in 3d / later / dismiss', `a source with reading left: ${actions()}`);
+    must(actions() === 'done for today, back in 3d / later / dismiss', `a source with reading left: ${actions()}`);
     const growth = await poll(() => q('.insp .af-next')?.textContent, 'the inspector has its growth row');
     must(growth === 'every third day while reading', `the growth row reads the cadence: "${growth}"`);
     await shot('cadence-source');
@@ -9272,7 +9272,7 @@ export async function smokeCadence(vault: Vault): Promise<void> {
     after = await changed(MERCHANT, before, 'done for today wrote the file');
     const r1 = meta(parse(after).doc).read!;
     must(r1.ivl === 3 && r1.due === addDays(DAY1, 3) && r1.reps === 3 && (r1.pos ?? 0) >= 6, `the line landed on its cadence, not grown: ${after.split('\n').find((l) => l.startsWith('read:'))}`);
-    must(useApp.getState().log[0] === doneLine('“', 'passage 15 · the merchant who was robbed', 'done for today · back in 3d'), `the done row: "${useApp.getState().log[0]}"`);
+    must(useApp.getState().log[0] === doneLine('“', 'passage 15 · the merchant who was robbed', 'done for today, back in 3d'), `the done row: "${useApp.getState().log[0]}"`);
 
     // ── the day's order holds within the day ──
     openNode(queueId('today'));
@@ -9348,7 +9348,7 @@ export async function smokeCadence(vault: Vault): Promise<void> {
     refreshQueue();
     setClockDay(DAY2);
     refreshQueue();
-    await poll(() => useApp.getState().log[0]?.startsWith('postponed · ') ? useApp.getState().log[0] : null, 'the day\'s first build postponed the backlog', 8000);
+    await poll(() => useApp.getState().log[0]?.startsWith('postponed ') ? useApp.getState().log[0] : null, 'the day\'s first build postponed the backlog', 8000);
     await poll(() => { refreshQueue(); return overflow(items(), appNow()).length === 0 ? true : null; }, 'and none is left', 8000);
     useApp.getState().setBacklog(false);
 
@@ -9803,7 +9803,7 @@ export async function smokeSync(vault: Vault): Promise<void> {
     const tB = await b<string>('text', { path: VOCAB });
     must(srLine(tA, 'voc-karam') === karam && srLine(tB, 'voc-karam') === karam, "a's grade is in both");
     must(srLine(tA, 'voc-dayf') === dayf && srLine(tB, 'voc-dayf') === dayf, "b's grade is in both");
-    await poll(() => useApp.getState().notice?.line === 'pulled · arabic vocabulary changed', 'a notice: the open document changed under the pull');
+    await poll(() => useApp.getState().notice?.line === 'pulled, arabic vocabulary changed', 'a notice: the open document changed under the pull');
     await shot('sync-pulled');
 
     // ── the same card graded in both keeps the later grade ──
@@ -9834,7 +9834,7 @@ export async function smokeSync(vault: Vault): Promise<void> {
     await a('sync');
     const conflict = await b<State>('sync');
     must(conflict.word === '1 conflict' && conflict.conflicts.length === 1 && conflict.conflicts[0]!.path === NOTE && conflict.conflicts[0]!.heading === 'idea for honors thesis', `b: ${conflict.word}, ${JSON.stringify(conflict.conflicts)}`);
-    must(conflict.notice === 'both versions kept · idea for honors thesis § idea for honors thesis', `b's notice: ${conflict.notice}`);
+    must(conflict.notice === 'both versions kept: idea for honors thesis § idea for honors thesis', `b's notice: ${conflict.notice}`);
     const noteB = await b<string>('text', { path: NOTE });
     must(noteB.includes('Ask both, soon.') && noteB.includes('February, firm.') && !/<<<<|>>>>/.test(noteB), 'b keeps both paragraphs, no markers');
     const paras = noteB.split('\n').filter((l) => l.startsWith('Advisors:'));
@@ -10014,7 +10014,7 @@ export async function smokeCrdt(vault: Vault): Promise<void> {
     must(tA === tB, 'the document is the same in both');
     must((await vault.loadReviews()).length === reviewsA + 2 && (await b<number>('reviews')) === reviewsA + 2, 'the log has both grades, in both');
     must((await names('devices')).length === 2, 'two devices have written');
-    await poll(() => useApp.getState().notice?.line === 'pulled · arabic vocabulary changed', 'a notice: the open document changed under the merge');
+    await poll(() => useApp.getState().notice?.line === 'pulled, arabic vocabulary changed', 'a notice: the open document changed under the merge');
     await poll(() => useApp.getState().queue.every((i) => !(i.kind === 'card' && i.path === VOCAB && i.id === 'voc-dayf' && i.dueAt.getTime() <= Date.now())), "a's queue no longer holds b's card as due");
     await shot('crdt-pulled');
 
@@ -10062,7 +10062,7 @@ export async function smokeCrdt(vault: Vault): Promise<void> {
     await a('sync');
     const conflict = await b<State>('sync');
     must(conflict.word === '1 conflict' && conflict.conflicts.length === 1 && conflict.conflicts[0]!.path === NOTE && conflict.conflicts[0]!.heading === 'idea for honors thesis', `b: ${conflict.word}, ${JSON.stringify(conflict.conflicts)}`);
-    must(conflict.notice === 'both edited · idea for honors thesis § idea for honors thesis', `b's notice: ${conflict.notice}`);
+    must(conflict.notice === 'both edited: idea for honors thesis § idea for honors thesis', `b's notice: ${conflict.notice}`);
     const noteB = await b<string>('text', { path: NOTE });
     must(noteB.includes('Ask both, soon.') && noteB.includes('February, firm.') && !/<<<<|>>>>/.test(noteB), 'b has both edits, no markers');
     must(noteB.split('\n').filter((l) => l.startsWith('Advisors:')).length === 1, 'in one paragraph');
@@ -10071,7 +10071,7 @@ export async function smokeCrdt(vault: Vault): Promise<void> {
     await a('sync');
     must((await a<string>('text', { path: NOTE })) === noteB, 'a has the same paragraph');
     await poll(() => word() === '1 conflict', 'a: the strip reads 1 conflict');
-    must(useApp.getState().notice?.line === 'both edited · idea for honors thesis § idea for honors thesis', `a's notice: ${useApp.getState().notice?.line}`);
+    must(useApp.getState().notice?.line === 'both edited: idea for honors thesis § idea for honors thesis', `a's notice: ${useApp.getState().notice?.line}`);
     await shot('crdt-both');
     q<HTMLElement>('.top .sync')?.click();
     await poll(() => word() === 'synced' && activeTab(useApp.getState().panes)?.id === NOTE, 'a: the click opens the file and the count clears');
@@ -13875,7 +13875,7 @@ export async function smokeStore(vault: Vault): Promise<void> {
     type(input, 'export collection');
     await sleep(200);
     const exportRows = qa('.palette-row .pt').map((r) => r.textContent);
-    must(exportRows.includes('export collection · folder') && exportRows.includes('export collection · zip'), `the palette offers ${exportRows.join(' / ')}`);
+    must(exportRows.includes('export collection as a folder') && exportRows.includes('export collection as a zip'), `the palette offers ${exportRows.join(' / ')}`);
     await shot('store-palette');
     type(input, 'import folder');
     await sleep(200);
@@ -14226,7 +14226,7 @@ export async function smokeSize(src: string | null): Promise<void> {
 // `ILMI_SMOKE=finish` (`smokeFinish`, milestone 52) over a fresh copy of
 // `samples/double-major`, 2026-11-03 by the app's clock. The merchant passage,
 // half read, at priority 70, its cadence every third day: the inspector's
-// `finish by` set three weeks out; the row says `on pace · N passes left`; the
+// `finish by` set three weeks out; the row says `on pace, N passes left`; the
 // session's ⏎ reads and writes the pacing's day, not the cadence's; a day too
 // close to make reads `behind`; empty clears it, the words go and the next pass is
 // on the cadence again. A line on its cadence with a day set after it is
@@ -14330,7 +14330,7 @@ export async function smokeFinish(vault: Vault): Promise<void> {
     const passes = passesLeft(merchant.total - 6, 3);
     await today();
     const words1 = await poll(() => paceOf('merchant who was robbed'), 'the row says how it stands');
-    must(words1 === `on pace · ${passes} passes left`, `the row: "${words1}"`);
+    must(words1 === `on pace, ${passes} passes left`, `the row: "${words1}"`);
     must(paced.finish?.day === WEEKS3, 'the item carries the day');
     rowOf('merchant who was robbed')?.scrollIntoView({ block: 'center' });
     await shot('finish-queue');
@@ -14338,8 +14338,8 @@ export async function smokeFinish(vault: Vault): Promise<void> {
     // ── a pass lands on the pacing's day, not the cadence's ──
     await sessionAt(paced);
     const barWords = q('.sb-where[data-pace]', bar())?.textContent;
-    must(barWords === `on pace · ${passes} passes left`, `the session bar: "${barWords}"`);
-    must(actions() === 'done for today · back in 2d / later / dismiss', `sooner than the cadence of three: ${actions()}`);
+    must(barWords === `on pace, ${passes} passes left`, `the session bar: "${barWords}"`);
+    must(actions() === 'done for today, back in 2d / later / dismiss', `sooner than the cadence of three: ${actions()}`);
     await shot('finish-session');
     let before = await text(MERCHANT);
     key('Enter');
@@ -14348,7 +14348,7 @@ export async function smokeFinish(vault: Vault): Promise<void> {
     log(`the line: ${lineOf(after)}`);
     const next = pacedInterval(DAY1, { day: WEEKS3 }, merchant.total - r1.pos!, r1.pos! / 3, 0)!;
     must(next < 3 && r1.ivl === next && r1.due === addDays(DAY1, next) && r1.reps === 3, `the pass landed on the pacing's day, ${next} days on, not three: ${lineOf(after)}`);
-    must(useApp.getState().log[0] === doneLine('“', NAME, `done for today · back in ${next}d`), `the done row: "${useApp.getState().log[0]}"`);
+    must(useApp.getState().log[0] === doneLine('“', NAME, `done for today, back in ${next}d`), `the done row: "${useApp.getState().log[0]}"`);
     const DAY2 = r1.due!;
 
     // ── too close to make: behind ──
@@ -14358,7 +14358,7 @@ export async function smokeFinish(vault: Vault): Promise<void> {
     refreshQueue();
     await today();
     const words2 = await poll(() => { const w = paceOf('merchant who was robbed'); return w?.startsWith('behind') ? w : null; }, 'a day too close reads behind');
-    must(/^behind · \d+ passes left$/.test(words2), `the row: "${words2}"`);
+    must(/^behind, \d+ passes left$/.test(words2), `the row: "${words2}"`);
     rowOf('merchant who was robbed')?.scrollIntoView({ block: 'center' });
     await shot('finish-behind');
 
@@ -14373,7 +14373,7 @@ export async function smokeFinish(vault: Vault): Promise<void> {
     const back = readOf(MERCHANT)!;
     await sessionAt(back);
     must(!q('.sb-where[data-pace]', bar()), 'the session bar says nothing again');
-    must(actions() === 'done for today · back in 3d / later / dismiss', `on its cadence: ${actions()}`);
+    must(actions() === 'done for today, back in 3d / later / dismiss', `on its cadence: ${actions()}`);
     before = await text(MERCHANT);
     key('Enter');
     after = await changed(MERCHANT, before, 'done for today wrote the file');
@@ -14404,7 +14404,7 @@ export async function smokeFinish(vault: Vault): Promise<void> {
     must((await text(MERCHANT)).includes(`\nfinish: ${WEEKS3}\n`), 'and the field is left as written');
     const late = readOf(MERCHANT)!;
     await sessionAt(late);
-    must(actions() === 'done for today · back in 3d / later / dismiss', `on its cadence: ${actions()}`);
+    must(actions() === 'done for today, back in 3d / later / dismiss', `on its cadence: ${actions()}`);
     await today();
 
     // ── a chapter counts its pages ──
@@ -14416,7 +14416,7 @@ export async function smokeFinish(vault: Vault): Promise<void> {
     must(ch.finish!.left === 2 && ch.finish!.perPass === 1, `pages 23-28, read to 26 in four passes: ${ch.finish!.left} left at ${ch.finish!.perPass} a pass`);
     await today();
     const words3 = await poll(() => paceOf('canonical ensemble'), 'its row says how it stands');
-    must(words3 === 'on pace · 2 passes left', `the row: "${words3}"`);
+    must(words3 === 'on pace, 2 passes left', `the row: "${words3}"`);
 
     // ── dark ──
     useApp.getState().setTheme('dark');
@@ -15199,7 +15199,7 @@ export async function smokeSweep(vault: Vault): Promise<void> {
     must(/^\W*physics/.test(first.replace(/^(folder|note|deck|source)/, '')) || first.includes('physics') && !/lindqvist/i.test(first), `the folder named physics comes first (${first.slice(0, 40)})`);
     await shot('sweep-palette');
     await type('numbers');
-    must(qa('.palette-row').some((r) => (r.textContent ?? '').includes('numbers · the whole collection')), 'numbers is a command');
+    must(qa('.palette-row').some((r) => (r.textContent ?? '').includes('numbers for the whole collection')), 'numbers is a command');
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
     must(document.activeElement === field, 'Tab stays in the palette');
     useApp.setState({ paletteOpen: false });
@@ -16392,12 +16392,12 @@ export async function smokeWritten(vault: Vault): Promise<void> {
     const kept = await poll(async () => (await keptIn(ID))[0], 'e keeps the passage with the notebook, among its marks', 10000);
     const kb = parseBoxes(kept.boxes)!;
     must(kept.page === 3 && kb.length === 1 && kb[0]!.page === 3 && kept.made === DAY && kept.due !== undefined, `its boxes name sheet 3, not place 2 (${kept.boxes}; due ${kept.due})`);
-    must(/^§ p\. 2 · back in \d+d, until dismissed$/.test(useApp.getState().notice?.line ?? ''), `the notice says when it is back (${useApp.getState().notice?.line})`);
+    must(/^§ p\. 2: back in \d+d until dismissed$/.test(useApp.getState().notice?.line ?? ''), `the notice says when it is back (${useApp.getState().notice?.line})`);
     await poll(() => qa(`.pbox[data-kept="1"][data-page="2"]`, book()!).length === 1 && qa('.pbox.pending:not(.ghost)', book()!).length === 0, 'its box is drawn on the page at place 2', 8000);
     must((await text(NB)) === fileWas && qa('.pane').length === 1 && !q('.palette-overlay'), 'nothing written into the notebook\'s file, no note asked for');
     {
       const rows = await markList('passages', NB);
-      must(rows.length === 1 && rows[0]!.page === 2, `passages · ${NAME} in the palette lists it, at its place (${rows.map((r) => `${r.title} · ${r.sub} · p. ${r.page}`).join(', ')})`);
+      must(rows.length === 1 && rows[0]!.page === 2, `passages in ${NAME} in the palette lists it, at its place (${rows.map((r) => `${r.title} · ${r.sub} · p. ${r.page}`).join(', ')})`);
     }
     await shot('written-passage');
     // on its day it is the notebook's item in the queue; its session is the sheet at its box
@@ -16416,7 +16416,7 @@ export async function smokeWritten(vault: Vault): Promise<void> {
       const br = lit.getBoundingClientRect();
       must(lit.dataset.page === '2' && br.top >= pr.top && br.top < pr.bottom, `on the page at place 2, in view (${Math.round(br.top - pr.top)} px down a ${Math.round(pr.height)} px view)`);
     }
-    must(qa('.pane[data-active="1"] .session-bar .sb-actions .ra-l').map((b) => b.textContent).join(' / ').startsWith('next · back in'), 'next / later / dismiss under it');
+    must(qa('.pane[data-active="1"] .session-bar .sb-actions .ra-l').map((b) => b.textContent).join(' / ').startsWith('next, back in'), 'next / later / dismiss under it');
     await shot('written-passage-session');
     key('d');
     await poll(async () => (await keptIn(ID))[0]?.due === undefined, 'd dismisses it: no due, its boxes kept', 8000);
@@ -16445,7 +16445,7 @@ export async function smokeWritten(vault: Vault): Promise<void> {
     const typed = await poll(async () => { try { const t = await text(TYPED); return /<!-- box 3:/.test(t) ? t : null; } catch { return null; } }, 'the note is made in fleeting and holds the clip, naming sheet 3', 15000);
     must(/\npdf: ["']?\.\.\/worked problems\.md["']?\n/.test(typed) && /<!-- box 3:0\.0[34]\d:0\.0[23]\d:0\.[45]\d\d:0\.2[34]\d -->/.test(typed), `it names the notebook in its pdf field (${JSON.stringify(typed)})`);
     await poll(() => docsNow()[NB]?.note === TYPED && docsNow()[TYPED]?.of === NB && docsNow()[TYPED]?.written === undefined, 'the notebook shows it as its notes: a typed note', 8000);
-    must((useApp.getState().notice?.line ?? '').startsWith('clipped · p. 2'), `the notice says clipped (${useApp.getState().notice?.line})`);
+    must((useApp.getState().notice?.line ?? '').startsWith('clipped p. 2'), `the notice says clipped (${useApp.getState().notice?.line})`);
     const notesPane = () => qa<HTMLElement>('.pane').find((p) => q('.reader-wrap[data-pdf]', p)) ?? null;
     const crop = await poll(() => { const c = notesPane() ? q<HTMLElement>('.raw.clip .crop', notesPane()!) : null; return c && c.dataset.drawn === '1' && q('canvas', c) ? c : null; }, 'the note opens beside the pages, the clip drawn in it', 15000);
     must(crop.dataset.sheet === '3' && crop.dataset.inked === '1', 'from sheet 3, with what is written there');
@@ -20393,7 +20393,7 @@ export async function smokePair(vault: Vault): Promise<void> {
     await poll(() => storageOf(rootB).kind === 's3' && storageOf(rootB).secret === s3.secret && storageOf(rootB).endpoint === s3.endpoint && storageOf(rootB).bucket === s3.bucket && storageOf(rootB).key === s3.key, 'the code pasted: the storage\'s kind and fields are filled as if typed');
     must(!storageOf(rootB).on && !useApp.getState().storage.on, 'nothing is connected yet');
     must(rowOf('pairing code')?.querySelector<HTMLInputElement>('input')?.value === '', 'the field does not keep the code');
-    await poll(() => /code read · connect, or join… for a new collection/.test(q('.notice')?.textContent ?? ''), 'and the notice says which buttons are next');
+    await poll(() => /code read: connect, or join… for a new collection/.test(q('.notice')?.textContent ?? ''), 'and the notice says which buttons are next');
     must(rowOf('storage')?.querySelector('button[data-active="1"]')?.textContent === 's3' && rowOf('endpoint')?.querySelector<HTMLInputElement>('input')?.value === s3.endpoint && rowOf('secret')?.querySelector<HTMLInputElement>('input')?.type === 'password', 'the rows show them, the secret hidden');
     must(!held(text!), 'the code itself is kept nowhere');
     rowOf('endpoint')?.scrollIntoView({ block: 'center' });
@@ -24132,7 +24132,7 @@ export async function smokePractice(vault: Vault): Promise<void> {
     await poll(() => q('.recall-wrap .card[data-revealed="0"]'), 'the shaky one again');
     must(useApp.getState().session!.items.length === 1, 'and it alone');
     q<HTMLElement>('[data-act="stop"]')!.click();
-    await poll(() => q('.pe-line')?.textContent === '0 solid · 0 shaky · 1 not reached', 'stopped: not reached');
+    await poll(() => q('.pe-line')?.textContent === '0 solid, 0 shaky, 1 not reached', 'stopped: not reached');
     q<HTMLElement>('[data-act="back"]')!.click();
     await poll(() => q('.deck-study .ds-study'), 'back to the deck');
     await poll(() => q('.exam-field .day-field'), 'the inspector has its exam');
@@ -24346,7 +24346,8 @@ export async function smokeCardTime(vault: Vault): Promise<void> {
 export async function smokeLook(_vault: Vault): Promise<void> {
   const log = (s: string) => void info(`smoke look: ${s}`);
   const q = <T extends Element>(sel: string) => document.querySelector<T>(sel);
-  const shot = async (name: string) => { await sleep(900); log(`shot: ${name}`); await sleep(1500); };
+  // a simulator's screenshot is slow: wait out each one there
+  const shot = async (name: string) => { await sleep(900); log(`shot: ${name}`); await sleep(useApp.getState().mobile ? 4000 : 1500); };
   const poll = async (probe: () => unknown, what: string, ms = 10000) => {
     const t0 = Date.now();
     while (!probe()) { if (Date.now() - t0 > ms) throw new Error(`${what} (waited ${ms} ms)`); await sleep(100); }
@@ -24378,6 +24379,20 @@ export async function smokeLook(_vault: Vault): Promise<void> {
     const docs = useApp.getState().docs;
     const deck = Object.keys(docs).find((p) => docs[p]?.type === 'deck' && (docs[p]?.cards ?? 0) >= 10);
     if (deck) { openNode(deck); await poll(() => q('.deck-view, .deck-study'), 'a deck'); await shot('look-deck'); }
+    if (deck) {
+      // a notice, as it reads now: two cards suspended, then undone
+      const { bulkCards } = await import('./deckOps.js');
+      const { cardRef } = await import('./deck.js');
+      const d = (await _vault.read(deck, true)).doc;
+      const refs = d.blocks.flatMap((b, k) => (b.kind === 'card' ? [cardRef(deck, k, b)] : [])).slice(0, 2);
+      await bulkCards(refs, { kind: 'suspend' });
+      await poll(() => q('.notice'), 'the notice');
+      log(`notice: ${useApp.getState().notice?.line}`);
+      await shot('look-notice');
+      await (await import('./land.js')).undoNotice();
+      await sleep(400);
+      log(`after undo: ${useApp.getState().log[0]}`);
+    }
     const source = Object.keys(docs).find((p) => docs[p]?.type === 'source' && !docs[p]?.pdf);
     if (source) { openNode(source); await poll(() => q('.doc-view'), 'a source'); await shot('look-source'); }
     useApp.setState({ paletteOpen: true });

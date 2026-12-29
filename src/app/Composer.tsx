@@ -104,7 +104,7 @@ export function Composer({ seed, form: initial, pri: docPri, onSave, onClose, qu
   // sheet has the row under its passage, and the row says it all)
   const preview: ReactNode = mobile
     ? <span className="hint">select the words, then press cloze</span>
-    : <span className="hint">select the words, then <kbd className="kbd">⌘B</kbd> or right-click · cloze</span>;
+    : <span className="hint">select the words, then <kbd className="kbd">⌘B</kbd>, or right-click and choose cloze</span>;
 
   return (
     <div className="composer">

@@ -42,7 +42,7 @@ vi.mock('../vault.js', async (orig) => {
       await vault.removeCard(path, index, id, text);
       const sel = useApp.getState().selectedCard;
       if (sel && sel.path === path && sel.index === index) useApp.setState({ selectedCard: null });
-      real.note('removed · card');
+      real.note('card removed');
     },
   };
 });

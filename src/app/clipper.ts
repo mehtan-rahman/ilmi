@@ -67,7 +67,7 @@ async function clipNew(a: ClipNew): Promise<void> {
   if (page?.published) spec.published = page.published;
   const { path } = await importClipNode(dir, spec, page?.images ?? []);
   openNode(path);
-  note(`clipped · ${title}`);
+  note(`clipped ${title}`);
 }
 
 function clipOpen(path: string): void {

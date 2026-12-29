@@ -9,8 +9,8 @@
 // not logged and not kept. A camera the system will not give is said in
 // plain words, and whatever asked still has its fields to type in.
 
-export const CAMERA_OFF = 'camera access is off · allow it for ilmi in the system\'s settings, or type the fields';
-export const NO_CAMERA = 'no camera on this device · type the fields';
+export const CAMERA_OFF = 'camera access is off, allow it for ilmi in the system\'s settings, or type the fields';
+export const NO_CAMERA = 'no camera on this device, type the fields';
 
 type DevScan = () => Promise<string | null>;
 let devScan: DevScan | null = null;

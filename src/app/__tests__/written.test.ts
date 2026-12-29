@@ -239,7 +239,7 @@ describe('a notebook in a collection', () => {
     await until(() => useApp.getState().queue.some((i) => i.kind === 'section' && i.path === nb && i.passage?.boxes === boxes), 'the queue has the passage');
     expect(kept!.label).toBe('p. 2');
     expect(items[0]).toMatchObject({ heading: 'p. 2' });
-    // the palette's `passages · <name>`
+    // the palette's `passages in <name>`
     expect((await book.markList('passages', nb)).map((r) => [r.title, r.page])).toEqual([['p. 2', 2]]);
     // a sheet before it taken out: it is named, listed and gone to by where its sheet lies now, its boxes as they were
     await written.removeSheet(nb, 1);

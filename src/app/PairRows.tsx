@@ -49,7 +49,7 @@ export function PairCode() {
   if (!made) return null;
   const copy = () => {
     void navigator.clipboard.writeText(made.code).then(
-      () => notify('copied · paste it under pairing code in the other mac\'s settings'),
+      () => notify('copied, paste it under pairing code in the other mac\'s settings'),
       () => notify('copy failed'),
     );
   };

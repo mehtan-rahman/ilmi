@@ -29,7 +29,7 @@ export function pdfFail(e: unknown, there: boolean, away: boolean, size: number)
   }
   if (name === 'PasswordException' || /password/.test(under)) return { kind: 'locked', said: 'this pdf is locked with a password', detail: '' };
   const mb = size <= 0 ? '' : size < 100 * 1024 ? `${Math.max(1, Math.round(size / 1024))} kb here` : `${(size / (1024 * 1024)).toFixed(size < 10 * 1024 * 1024 ? 1 : 0)} mb here`;
-  if (name === 'InvalidPDFException' || name === 'MissingPDFException' || name === 'FormatError' || /invalid pdf|bad xref|unexpected end/.test(under)) return { kind: 'broken', said: 'this file does not read as a pdf', detail: [mb, 'it may have been cut short on its way'].filter(Boolean).join(' · ') };
-  if (/out of memory|allocation|too large|rangeerror/.test(`${name.toLowerCase()} ${under}`)) return { kind: 'other', said: 'too large to read on this device', detail: [mb, under].filter(Boolean).join(' · ') };
-  return { kind: 'other', said: 'could not open this pdf', detail: [mb, under].filter(Boolean).join(' · ') };
+  if (name === 'InvalidPDFException' || name === 'MissingPDFException' || name === 'FormatError' || /invalid pdf|bad xref|unexpected end/.test(under)) return { kind: 'broken', said: 'this file does not read as a pdf', detail: [mb, 'it may have been cut short on its way'].filter(Boolean).join(', ') };
+  if (/out of memory|allocation|too large|rangeerror/.test(`${name.toLowerCase()} ${under}`)) return { kind: 'other', said: 'too large to read on this device', detail: [mb, under].filter(Boolean).join(', ') };
+  return { kind: 'other', said: 'could not open this pdf', detail: [mb, under].filter(Boolean).join(', ') };
 }

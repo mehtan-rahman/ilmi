@@ -100,7 +100,7 @@ describe('the deck browser', () => {
     const bare = cardOf('a :: b\n');
     changeCard(bare, { kind: 'tag', add: ['x'], remove: [] });
     expect(serialize({ ...parse('a :: b\n').doc, blocks: [bare] })).toContain('<!-- sr tag=x -->');
-    expect(bulkLine({ kind: 'tag', add: ['x'], remove: ['y'] }, 2)).toBe('#x −#y · 2 cards');
+    expect(bulkLine({ kind: 'tag', add: ['x'], remove: ['y'] }, 2)).toBe('#x −#y on 2 cards');
   });
 });
 

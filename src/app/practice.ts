@@ -108,4 +108,4 @@ export function tally(items: readonly QueueItem[], gradeAt: GradeAt, out: (item:
 
 /** `48 solid · 9 shaky · 12 not reached`. */
 export const tallyLine = (t: Tally): string =>
-  [`${t.solid.length} solid`, `${t.shaky.length} shaky`, ...(t.unasked.length ? [`${t.unasked.length} not reached`] : [])].join(' · ');
+  [`${t.solid.length} solid`, `${t.shaky.length} shaky`, ...(t.unasked.length ? [`${t.unasked.length} not reached`] : [])].join(', ');

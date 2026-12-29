@@ -171,14 +171,14 @@ export function formatSummary(s: ImportSummary, target: string): string {
   add(s.decks, s.decks === 1 ? 'deck' : 'decks');
   add(s.cards, s.cards === 1 ? 'card' : 'cards');
   add(s.drafts, s.drafts === 1 ? 'draft' : 'drafts');
-  const lines = [`${s.name} → ${target}`, counts.join(' · ') || 'nothing to import'];
+  const lines = [`${s.name} → ${target}`, counts.join(', ') || 'nothing to import'];
   const skipped: string[] = [];
   const sk = (n: number, word: string) => { if (n) skipped.push(`${n} ${word}`); };
   sk(s.skipped.deleted, 'deleted');
   sk(s.skipped.templates, s.skipped.templates === 1 ? 'template' : 'templates');
   sk(s.skipped.prose, 'kept as prose');
   sk(s.media, s.media === 1 ? 'media component dropped' : 'media components dropped');
-  if (skipped.length) lines.push(skipped.join(' · '));
+  if (skipped.length) lines.push(skipped.join(', '));
   for (const d of s.diagnostics) lines.push(`${d.file}: ${d.message}`);
   return lines.join('\n');
 }

@@ -168,7 +168,7 @@ describe('the strips', () => {
     await draw(createElement(Palette));
     const titles = qa('.palette-row .pt').map((e) => e.textContent);
     expect(titles).toContain('settings');
-    for (const gone of ['inspector', 'sidebar', 'split pane', 'export collection · zip']) expect(titles).not.toContain(gone);
+    for (const gone of ['inspector', 'sidebar', 'split pane', 'export collection as a zip']) expect(titles).not.toContain(gone);
   });
 });
 

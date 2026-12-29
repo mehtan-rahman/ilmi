@@ -206,7 +206,7 @@ describe('a book as it opens', () => {
     const drawn = qa<HTMLElement>('.pbox:not(.pending)');
     expect(drawn.map((b) => [b.dataset.section, b.dataset.kept])).toEqual([['41:0.100:0.100:0.500:0.300', '1']]);
     expect(q<HTMLElement>('.ptag, .pgut')!.textContent).toContain('§');
-    expect(useApp.getState().notice).toMatchObject({ line: '§ p. 41 · back in 2d, until dismissed', undo: true });
+    expect(useApp.getState().notice).toMatchObject({ line: '§ p. 41: back in 2d until dismissed', undo: true });
     await act(async () => { await undoNotice(); });
     await wait(50);
     expect(Object.keys(await marksOf(BOOK))).toEqual([]);
@@ -222,7 +222,7 @@ describe('a book as it opens', () => {
     expect(useApp.getState().reveal).toMatchObject({ path: CH3, index: 1, write: true });
     expect(panesNow()).toEqual({ active: 0, tabs: [[CH3], [notesId(CH3)]] });
     expect(useApp.getState().notice).toMatchObject({ undo: true });
-    expect(useApp.getState().notice?.line).toContain('clipped · p. 41');
+    expect(useApp.getState().notice?.line).toContain('clipped p. 41');
     // nothing kept with the PDF: a clip is the note's
     expect(Object.keys(await marksOf(BOOK))).toEqual([]);
     // the caret held in the first block: the next clip lands after it, before the first clip

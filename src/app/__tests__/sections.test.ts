@@ -30,17 +30,17 @@ const read = (over: Partial<ReadItem> = {}): ReadItem => ({ kind: 'read', path: 
 
 describe('where it stands', () => {
   it('a section: what is under it, then how often it has been back', () => {
-    expect(standing(section(), NOW)).toBe('made oct 29, nothing written yet · first time back');
-    expect(standing(section({ sched: { made: '2026-10-29', due: '2026-11-02', boxes: '41:0:0:1:1' } }), NOW)).toBe('boxed oct 29, nothing written yet · first time back');
-    expect(standing(section({ written: true }), NOW)).toBe('written, no cards yet · first time back');
-    expect(standing(section({ written: true, cards: 3, sched: { made: '2026-10-19', reps: 1 } }), NOW)).toBe('written, 3 cards · back for the 2nd time');
-    expect(standing(section({ cards: 1, sched: { reps: 2 } }), NOW)).toBe('written, 1 card · back for the 3rd time');
-    expect(standing(section({ sched: { made: '2026-11-02', due: '2026-11-02' } }), NOW)).toBe('made nov 2, nothing written yet · new');
+    expect(standing(section(), NOW)).toBe('made oct 29, nothing written yet, first time back');
+    expect(standing(section({ sched: { made: '2026-10-29', due: '2026-11-02', boxes: '41:0:0:1:1' } }), NOW)).toBe('boxed oct 29, nothing written yet, first time back');
+    expect(standing(section({ written: true }), NOW)).toBe('written, no cards yet, first time back');
+    expect(standing(section({ written: true, cards: 3, sched: { made: '2026-10-19', reps: 1 } }), NOW)).toBe('written, 3 cards, back for the 2nd time');
+    expect(standing(section({ cards: 1, sched: { reps: 2 } }), NOW)).toBe('written, 1 card, back for the 3rd time');
+    expect(standing(section({ sched: { made: '2026-11-02', due: '2026-11-02' } }), NOW)).toBe('made nov 2, nothing written yet, new');
   });
 
   it('a note revisited and an extract say it in the same words; a book reads on from its page', () => {
-    expect(standing(read({ note: true, written: true, cards: 2, sched: { reps: 3 } }), NOW)).toBe('written, 2 cards · back for the 4th time');
-    expect(standing(read({ extract: true, written: true, cards: 0, sched: {} }), NOW)).toBe('written, no cards yet · first time back');
+    expect(standing(read({ note: true, written: true, cards: 2, sched: { reps: 3 } }), NOW)).toBe('written, 2 cards, back for the 4th time');
+    expect(standing(read({ extract: true, written: true, cards: 0, sched: {} }), NOW)).toBe('written, no cards yet, first time back');
     expect(standing(read({ pdf: true, page: 42 }), NOW)).toBe('read on from p. 42');
     expect(standing(read({ pdf: true }), NOW, 41)).toBe('read on from p. 41');
     expect(standing(read({ pos: 3 }), NOW)).toBe('read on, 30% read');
@@ -51,13 +51,13 @@ describe('where it stands', () => {
   it('counts in English', () => {
     expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 101].map(nth)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '101st']);
     expect(shortDay('2026-10-29')).toBe('oct 29');
-    expect(standsWords({ written: false, cards: 0 }, NOW)).toBe('nothing written yet · first time back');
+    expect(standsWords({ written: false, cards: 0 }, NOW)).toBe('nothing written yet, first time back');
   });
 
   it('the sample\'s two sections say where they stand', () => {
     const doc = parse(readFileSync(join(SAMPLE, CANON), 'utf8')).doc;
     const s = docItems(CANON, doc, NOW).filter((i) => i.kind === 'section');
-    expect(s.map((i) => standing(i, NOW))).toEqual(['written, no cards yet · first time back', 'written, 4 cards · back for the 3rd time']);
+    expect(s.map((i) => standing(i, NOW))).toEqual(['written, no cards yet, first time back', 'written, 4 cards, back for the 3rd time']);
   });
 });
 
@@ -76,19 +76,19 @@ describe('the marks', () => {
 });
 
 describe('the three actions', () => {
-  it('next · back in Nd, later, dismiss; a book\'s ⏎ is done for today', () => {
-    expect(actionWords(section(), NOW)).toEqual({ on: 'next · back in 5d', postpone: 'later', done: 'dismiss' });
-    expect(actionWords(read({ note: true, sched: { ivl: 5 } }), NOW).on).toBe('next · back in 8d');
+  it('next, back in Nd, later, dismiss; a book\'s ⏎ is done for today', () => {
+    expect(actionWords(section(), NOW)).toEqual({ on: 'next, back in 5d', postpone: 'later', done: 'dismiss' });
+    expect(actionWords(read({ note: true, sched: { ivl: 5 } }), NOW).on).toBe('next, back in 8d');
     // a source with reading left comes back on the cadence of its priority, whatever its interval
-    expect(actionWords(read(), NOW).on).toBe('done for today · back in 2d');
-    expect(actionWords(read({ pri: 20 }), NOW).on).toBe('done for today · back in 1d');
-    expect(actionWords(read({ pri: 70, sched: { ivl: 30 } }), NOW).on).toBe('done for today · back in 3d');
+    expect(actionWords(read(), NOW).on).toBe('done for today, back in 2d');
+    expect(actionWords(read({ pri: 20 }), NOW).on).toBe('done for today, back in 1d');
+    expect(actionWords(read({ pri: 70, sched: { ivl: 30 } }), NOW).on).toBe('done for today, back in 3d');
     // read to its end, it grows; and ⏎ at the end reads dismiss
-    expect(actionWords(read({ pos: 3, total: 3 }), NOW).on).toBe('done for today · back in 3d');
+    expect(actionWords(read({ pos: 3, total: 3 }), NOW).on).toBe('done for today, back in 3d');
     expect(actionWords(read({ pos: 3, total: 3 }), NOW, true).on).toBe('dismiss');
     // a section sixty days late grows from the time elapsed
-    expect(actionWords(section(), new Date('2027-01-01T12:00:00Z')).on).toBe('next · back in 101d');
-    expect(actionWords({ kind: 'write', path: 'd.md', sched: { ivl: 2 }, dueAt: NOW, pri: 50 }, NOW).on).toBe('next · back in 3d');
+    expect(actionWords(section(), new Date('2027-01-01T12:00:00Z')).on).toBe('next, back in 101d');
+    expect(actionWords({ kind: 'write', path: 'd.md', sched: { ivl: 2 }, dueAt: NOW, pri: 50 }, NOW).on).toBe('next, back in 3d');
     expect(isBook(read({ extract: true }))).toBe(false);
   });
 

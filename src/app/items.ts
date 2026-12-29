@@ -229,12 +229,12 @@ export function shortDay(day: string): string {
  * often it has been back (`first time back`, `back for the 2nd time`), or
  * `new` the day it was made.
  */
-export function standsWords(s: { written: boolean; cards: number; made?: string; boxes?: string; reps?: number }, now: Date): string {
+export function standsWords(s: { written: boolean; cards: number; made?: string; boxes?: string; reps?: number }, now: Date, dismissed = false): string {
   const what = !s.written && !s.cards
     ? (s.made ? `${s.boxes !== undefined ? 'boxed' : 'made'} ${shortDay(s.made)}, nothing written yet` : 'nothing written yet')
     : !s.cards ? 'written, no cards yet' : `written, ${s.cards} card${s.cards === 1 ? '' : 's'}`;
   const back = s.reps ? `back for the ${nth(s.reps + 1)} time` : s.made === dayOf(now) ? 'new' : 'first time back';
-  return `${what} · ${back}`;
+  return `${what}, ${dismissed ? 'dismissed' : back}`;
 }
 
 /**
@@ -247,7 +247,7 @@ export function standing(item: QueueItem, now: Date, firstPage?: number): string
   switch (item.kind) {
     case 'section':
       // a passage has nothing written under it: when it was boxed, and which time back this is
-      if (item.passage) return `${item.sched.made ? `boxed ${shortDay(item.sched.made)}` : 'boxed'} · ${item.sched.reps ? `back for the ${nth(item.sched.reps + 1)} time` : item.sched.made === dayOf(now) ? 'new' : 'first time back'}`;
+      if (item.passage) return `${item.sched.made ? `boxed ${shortDay(item.sched.made)}` : 'boxed'}, ${item.sched.reps ? `back for the ${nth(item.sched.reps + 1)} time` : item.sched.made === dayOf(now) ? 'new' : 'first time back'}`;
       return standsWords({ written: item.written, cards: item.cards, reps: item.sched.reps ?? 0, ...(item.sched.made ? { made: item.sched.made } : {}), ...(item.sched.boxes !== undefined ? { boxes: item.sched.boxes } : {}) }, now);
     case 'read':
       if (item.note || item.extract) return standsWords({ written: !!item.written, cards: item.cards ?? 0, reps: item.sched.reps ?? 0 }, now);
@@ -275,7 +275,7 @@ export function paceWords(item: QueueItem, now: Date): string {
   const passes = passesLeft(left, perPass);
   const next = dayOf(item.dueAt);
   const room = daysFrom(next > today ? next : today, day) + 1;
-  return `${passes <= room ? 'on pace' : 'behind'} · ${passes} ${passes === 1 ? 'pass' : 'passes'} left`;
+  return `${passes <= room ? 'on pace' : 'behind'}, ${passes} ${passes === 1 ? 'pass' : 'passes'} left`;
 }
 
 /** A scheduled card's interval, under its due; nothing for a new one. */
@@ -322,7 +322,7 @@ export function sessionItems(today: QueueItem[], start: QueueItem): QueueItem[] 
 export function doneLine(glyph: string, name: string, word: string): string {
   const one = name.replace(/\s+/g, ' ').trim();
   const cut = one.length > 56 ? `${one.slice(0, 55).trimEnd()}…` : one;
-  return cut ? `${glyph} ${cut} · ${word}` : `${glyph} ${word}`;
+  return cut ? `${glyph} ${cut}: ${word}` : `${glyph} ${word}`;
 }
 
 export const dueNow = (items: QueueItem[], now: Date): QueueItem[] => items.filter((i) => isDue(i, now));

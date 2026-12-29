@@ -1332,7 +1332,7 @@ export function setSieve(sieve: Sieve): void {
 export async function postponeRest(quiet = false): Promise<number> {
   const s = useApp.getState();
   const done = await postponeOverflow(need(), s.queue, appNow(), postponePassage);
-  if (done.length && !quiet) note(`postponed · ${done.length} item${done.length === 1 ? '' : 's'}`);
+  if (done.length && !quiet) note(`postponed ${done.length} item${done.length === 1 ? '' : 's'}`);
   return done.length;
 }
 
@@ -1637,13 +1637,13 @@ export async function removeCard(path: string, index: number, id?: string, text?
   await need().removeCard(path, index, id, text);
   const sel = useApp.getState().selectedCard;
   if (sel && sel.path === path && sel.index === index) useApp.setState({ selectedCard: null });
-  note('removed · card');
+  note('card removed');
 }
 
 /** Forget one card's schedule so it comes up as new again; the card and its selection stay. */
 export async function resetCard(path: string, index: number, id?: string, text?: string, quiet = false): Promise<void> {
   await need().resetCard(path, index, id, text);
-  if (!quiet) note('reset · card');
+  if (!quiet) note('card reset');
 }
 
 /** Move one card to another document; its schedule goes with it, and a selection on it clears. */
@@ -1651,7 +1651,7 @@ export async function moveCard(from: string, index: number, to: string, id?: str
   await need().moveCard(from, index, to, id, text);
   const sel = useApp.getState().selectedCard;
   if (sel && sel.path === from && sel.index === index) useApp.setState({ selectedCard: null });
-  note('moved · card');
+  note('card moved');
 }
 
 /** A frozen, unread source from imported text in `dir`; the folder opens so the new row is visible. Resolves to its path. */

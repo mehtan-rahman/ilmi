@@ -346,14 +346,14 @@ describe('what does not bring a card back', () => {
     await key('3'); await settle();
     expect(front()).toBe(asked);
     await grade(3);
-    expect(host.querySelector('.pe-line')?.textContent).toBe('1 solid · 1 shaky');
+    expect(host.querySelector('.pe-line')?.textContent).toBe('1 solid, 1 shaky');
     expect([await line(a!), await line(b!)]).toEqual(before);
     expect(logged).toHaveLength(0);
     // ⏎: the shaky one alone, a practice of its own
     await key('Enter'); await settle();
     expect(useApp.getState().session).toMatchObject({ practice: true, items: [{ id: a!.id }] });
     await grade(4);
-    expect(host.querySelector('.pe-line')?.textContent).toBe('1 solid · 0 shaky');
+    expect(host.querySelector('.pe-line')?.textContent).toBe('1 solid, 0 shaky');
     expect(host.querySelector('[data-act="shaky"]')).toBeNull();
   });
 
@@ -371,7 +371,7 @@ describe('what does not bring a card back', () => {
       await grade(4);
       await grade(3);
       await grade(3);
-      expect(host.querySelector('.pe-line')?.textContent).toBe('1 solid · 1 shaky');
+      expect(host.querySelector('.pe-line')?.textContent).toBe('1 solid, 1 shaky');
       expect(logged.map((r) => [r.card, r.g, r.by])).toEqual([[a!.id, 1, 'r'], [fresh.id, 4, 'r'], [a!.id, 3, 'r'], [a!.id, 3, 'r']]);
       expect((await line(a!))!.reps).toBe(reps + 3);
       expect(inSteps(await line(a!))).toBe(false);
@@ -414,7 +414,7 @@ describe('what does not bring a card back', () => {
     await grade(4);
     const at = front();
     await act(async () => { host.querySelector<HTMLElement>('[data-act="stop"]')!.click(); });
-    expect(host.querySelector('.pe-line')?.textContent).toBe('1 solid · 0 shaky · 2 not reached');
+    expect(host.querySelector('.pe-line')?.textContent).toBe('1 solid, 0 shaky, 2 not reached');
     await act(async () => { host.querySelector<HTMLElement>('[data-act="go-on"]')!.click(); });
     expect(front()).toBe(at);
   });
@@ -443,7 +443,7 @@ describe('what does not bring a card back', () => {
       expect(ids()).toEqual([0, 1, 2, 3, 4, 5, 1, 2, 6, 7, 0]);
       expect([...marks.dropped]).toEqual([10]);
       for (let i = 0; i < 7; i++) await grade(4);
-      expect(host.querySelector('.pe-line')?.textContent).toBe('6 solid · 2 shaky');
+      expect(host.querySelector('.pe-line')?.textContent).toBe('6 solid, 2 shaky');
       expect(logged).toHaveLength(0);
     } finally { roll.mockRestore(); }
   });

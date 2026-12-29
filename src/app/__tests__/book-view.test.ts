@@ -92,7 +92,7 @@ describe('a book\'s notes', () => {
     expect(host.querySelector('.draft-doc')?.getAttribute('contenteditable')).toBe('true');
     expect(host.querySelector('h1')).toBeNull();
     expect(host.querySelector('.read-rule')).toBeNull();
-    expect(host.querySelector('.notes-meta')?.textContent).toBe('notes3 passages · 1 card');
+    expect(host.querySelector('.notes-meta')?.textContent).toBe('notes3 passages, 1 card');
     expect(host.querySelector('.reader-wrap')?.getAttribute('data-pdf')).toBe('library/lindqvist.pdf');
     unmount();
   });
@@ -157,13 +157,13 @@ describe('a book\'s notes', () => {
 
   it('a reveal for a section not on the page yet waits for it', async () => {
     await mount(createElement(Reader, { id: CH3, notes: true }));
-    await act(async () => { useApp.setState({ reveal: { path: CH3, index: 0, heading: 'p. 44 · new', write: true } }); });
+    await act(async () => { useApp.setState({ reveal: { path: CH3, index: 0, heading: 'p. 44, new', write: true } }); });
     await settle();
     expect(useApp.getState().reveal).not.toBeNull();
-    await act(async () => { await vault.update(CH3, (d) => { d.blocks.unshift({ kind: 'heading', level: 2, text: 'p. 44 · new', read: { made: '2026-11-02', due: '2026-11-05', ivl: 3, boxes: '44:0.000:0.000:1.000:0.200' } }); }); });
+    await act(async () => { await vault.update(CH3, (d) => { d.blocks.unshift({ kind: 'heading', level: 2, text: 'p. 44, new', read: { made: '2026-11-02', due: '2026-11-05', ivl: 3, boxes: '44:0.000:0.000:1.000:0.200' } }); }); });
     await settle();
     expect(useApp.getState().reveal).toBeNull();
-    expect(useApp.getState().caretHeading?.text).toBe('p. 44 · new');
+    expect(useApp.getState().caretHeading?.text).toBe('p. 44, new');
     unmount();
   });
 });

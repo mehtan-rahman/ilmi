@@ -363,7 +363,7 @@ function CardElement({ item, active, given, locked, onGrade, onSkip, onGone, onE
       {sched?.stability !== undefined && <span>stability {Math.round(sched.stability)}d</span>}
       {pri !== PRI_DEFAULT && <span>p {pri}</span>}
       {given && <span className="cm-given">graded {GRADE_WORD[given.g]}</span>}
-      {learning && <span className="cm-learn">first time · learn it</span>}
+      {learning && <span className="cm-learn">first time, learn it</span>}
       {suspended
         ? <span className="cm-due" data-due="0" data-st={dueTone('suspended')}>suspended</span>
         : <span className="cm-due" data-due={!sched?.due || item.dueAt <= now ? '1' : '0'} data-st={dueTone(dueWord(sched?.due, now))}>{dueWord(sched?.due, now)}</span>}
@@ -416,7 +416,7 @@ function CardElement({ item, active, given, locked, onGrade, onSkip, onGone, onE
         <div className="grades learn" data-revealed="1" data-learn="1">
           <button type="button" data-act="learnt" onClick={() => onLearnt?.()}>
             <span className="label">got it<kbd>space</kbd></span>
-            <span className="gap">tested at the end<span className="keys-only"> · 1–4 grade it now</span></span>
+            <span className="gap">tested at the end<span className="keys-only">, 1–4 grade it now</span></span>
           </button>
         </div>
       ) : phone && !revealed
@@ -497,7 +497,7 @@ export function nextDays(item: ReadItem | WriteItem | SectionItem, now: Date, at
  * `later`, `dismiss`.
  */
 export function actionWords(item: ReadItem | WriteItem | SectionItem, now: Date, atEnd = false, at?: number): { on: string; postpone: string; done: string } {
-  const on = atEnd ? 'dismiss' : `${isBook(item) ? 'done for today' : 'next'} · back in ${nextDays(item, now, at)}d`;
+  const on = atEnd ? 'dismiss' : `${isBook(item) ? 'done for today' : 'next'}, back in ${nextDays(item, now, at)}d`;
   return { on, postpone: 'later', done: 'dismiss' };
 }
 
@@ -514,7 +514,7 @@ export function atEndOf(item: ReadItem | WriteItem | SectionItem, pages: boolean
 
 /** ⏎'s words where a third of a phone has to hold them: `done for today`, under it `back in 2d`. */
 export function twoLines(word: string): ReactNode {
-  const [what, when] = word.split(' · ');
+  const [what, when] = word.split(', ');
   return when === undefined ? what : <>{what}<span className="ra-when">{when}</span></>;
 }
 
@@ -522,13 +522,13 @@ export function twoLines(word: string): ReactNode {
 export function docLine(item: ReadItem | WriteItem | SectionItem, action: DocAction, now: Date, at?: number): string {
   const docs = useApp.getState().docs;
   const name = plainMath(item.kind === 'section' ? item.heading : docs[item.path]?.title ?? sourceLabel(item, docs));
-  const word = action === 'postpone' ? `later · back in ${postponed(item.sched.ivl)}d` : action === 'done' ? 'dismissed' : actionWords(item, now, false, at).on;
+  const word = action === 'postpone' ? `later, back in ${postponed(item.sched.ivl)}d` : action === 'done' ? 'dismissed' : actionWords(item, now, false, at).on;
   return doneLine(glyphOf(item), name, word);
 }
 
 /** What one of the three did, as the session says it of an element come back to: `passed · back in 5d`, `done for today · back in 2d`, `later · back in 3d`, `dismissed`. */
 export function doneWord(item: ReadItem | WriteItem | SectionItem, action: DocAction, now: Date, at?: number): string {
-  if (action === 'postpone') return `later · back in ${postponed(item.sched.ivl)}d`;
+  if (action === 'postpone') return `later, back in ${postponed(item.sched.ivl)}d`;
   if (action === 'done') return 'dismissed';
   return actionWords(item, now, false, at).on.replace(/^next/, 'passed');
 }
@@ -1064,7 +1064,7 @@ export function Session({ active, onOpen }: Props) {
   if (!el) {
     return (
       <div className="recall-wrap">
-        <div className="empty center session-end">{total === 0 ? 'nothing due' : `all done, ${plural(distinct, 'item')} · back to the queue`}</div>
+        <div className="empty center session-end">{total === 0 ? 'nothing due' : `all done, ${plural(distinct, 'item')}`}</div>
       </div>
     );
   }

@@ -20,7 +20,7 @@ export async function deleteNode(path: string): Promise<void> {
   // what was typed on its pages is written first, so the undo puts back the last of it
   await written(path);
   const removed = await vault.remove(path);
-  notify(`deleted · ${name}`, null, async () => {
+  notify(`deleted ${name}`, null, async () => {
     await vault.restore(removed);
     openDir(dirOf(path));
   });
@@ -49,7 +49,7 @@ export async function deleteNodes(paths: readonly string[]): Promise<void> {
   if (!went.length) throw failed;
   const all = went.length === paths.length;
   // put back last out first in: each finds its directory's order as it left it
-  notify(`deleted · ${all ? itemsLabel(went.length) : `${went.length} of ${itemsLabel(paths.length)}`}`, null, async () => {
+  notify(`deleted ${all ? itemsLabel(went.length) : `${went.length} of ${itemsLabel(paths.length)}`}`, null, async () => {
     for (const r of [...went].reverse()) {
       await vault.restore(r);
       openDir(dirOf(r.path));

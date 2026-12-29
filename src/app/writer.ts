@@ -11,7 +11,7 @@ import { rekey, type Loaded, type Vault } from '../vault/index.js';
 export const WRITE_DELAY = 500;
 
 /** What the person is told when what they typed gives way to someone else's change. */
-export const DROPPED = 'changed elsewhere · the last edit here was not kept';
+export const DROPPED = 'changed elsewhere, the last edit here was not kept';
 
 /** A body write made from a body the file no longer has: someone else's change came first and wins. */
 class Superseded extends Error {}

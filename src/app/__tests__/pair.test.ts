@@ -283,6 +283,6 @@ describe('a code renews the token of a collection that syncs', () => {
   });
   it('renews for the same remote', async () => {
     const g = GIT as Extract<Pairing, { kind: 'git' }>;
-    await expect(renewFromPairing(GIT, g.url.replace(/\.git$/, ''))).resolves.toBe('token renewed · synced');
+    await expect(renewFromPairing(GIT, g.url.replace(/\.git$/, ''))).resolves.toBe('token renewed and synced');
   });
 });

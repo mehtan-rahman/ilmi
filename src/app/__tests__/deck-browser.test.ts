@@ -263,7 +263,7 @@ describe('bulk actions', () => {
     await applyBulk(vault, three, { kind: 'suspend' });
     expect(await writes(() => applyBulk(vault, three.slice(0, 2), { kind: 'unsuspend' }))).toEqual({ [DECK]: 1 });
     expect((await readDisk(DECK)).split('\n').filter((l) => l.includes('sus=1'))).toHaveLength(1);
-    expect(bulkLine({ kind: 'suspend' }, 3)).toBe('suspended · 3 cards');
+    expect(bulkLine({ kind: 'suspend' }, 3)).toBe('3 cards suspended');
   });
 
   it('unsuspend clears a group line too', async () => {
@@ -307,7 +307,7 @@ describe('bulk actions', () => {
     await applyBulk(vault, two.slice(0, 1), { kind: 'pri', pri: null });
     rows = deckRows(await loaded([DECK]), NOW);
     expect(rows.filter((r) => r.pri === 15).map(name)).toEqual(['cv-cloze']);
-    expect(bulkLine({ kind: 'pri', pri: 15 }, 2)).toBe('priority 15 · 2 cards');
+    expect(bulkLine({ kind: 'pri', pri: 15 }, 2)).toBe('priority 15 on 2 cards');
   });
 
   it('move: the destination once, then each source once; schedules and ids travel', async () => {

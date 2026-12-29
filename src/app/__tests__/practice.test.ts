@@ -57,9 +57,9 @@ describe('how it stands', () => {
     const t = tally(items, (k) => g[k]);
     expect([t.solid, t.shaky, t.unasked].map((l) => l.map((i) => i.id))).toEqual([['a'], ['b', 'c'], ['d']]);
     expect(t.done).toBe(2);
-    expect(tallyLine(t)).toBe('1 solid · 2 shaky · 1 not reached');
+    expect(tallyLine(t)).toBe('1 solid, 2 shaky, 1 not reached');
   });
   it('a card suspended since is not counted', () => {
-    expect(tallyLine(tally(items, (k) => g[k], (i) => i.id === 'd' || i.id === 'b'))).toBe('1 solid · 1 shaky');
+    expect(tallyLine(tally(items, (k) => g[k], (i) => i.id === 'd' || i.id === 'b'))).toBe('1 solid, 1 shaky');
   });
 });

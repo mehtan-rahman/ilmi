@@ -867,7 +867,7 @@ export function DeckBrowser({ home, active }: BrowserProps) {
         onCancel={(draft) => {
           // Escape with something written: kept for the next `m` in this deck
           mem.draft = draft && written(draft) ? draft : null;
-          if (mem.draft) note('draft kept · m reopens it');
+          if (mem.draft) note('draft kept, m reopens it');
           setEditing(null);
         }}
         onSave={(text, pri, again) => {
@@ -1052,7 +1052,7 @@ export function DeckBrowser({ home, active }: BrowserProps) {
                 className="db-tag"
                 autoFocus
                 dir="auto"
-                placeholder="tags · -tag takes one off"
+                placeholder="tags, -tag takes one off"
                 spellCheck={false}
                 autoCapitalize="off"
                 autoCorrect="off"

@@ -248,7 +248,7 @@ describe('import', () => {
       'tasks/write the intro.md',
     ]);
     for (const path of vault.documents()) expect((await vault.read(path)).diagnostics, path).toEqual([]);
-    expect(formatSummary(summary, '/v').split('\n').slice(0, 2)).toEqual(['fixture → /v', '4 folders · 2 sources · 1 extract · 1 deck · 5 cards · 1 draft']);
+    expect(formatSummary(summary, '/v').split('\n').slice(0, 2)).toEqual(['fixture → /v', '4 folders, 2 sources, 1 extract, 1 deck, 5 cards, 1 draft']);
   });
 
   it('without a repetition history writes no repetition counts', async () => {

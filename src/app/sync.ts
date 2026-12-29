@@ -344,11 +344,11 @@ async function pullNow(at: string): Promise<void> {
     if (kept.length) {
       patch({ conflicts: [...useApp.getState().sync.conflicts, ...kept] });
       const k = kept[0]!;
-      notify(`both versions kept · ${nameOf(k.path)} § ${k.heading}${kept.length > 1 ? ` and ${kept.length - 1} more` : ''}`, k.path);
+      notify(`both versions kept: ${nameOf(k.path)} § ${k.heading}${kept.length > 1 ? ` and ${kept.length - 1} more` : ''}`, k.path);
     } else if (changed.length) {
       const open = openDoc();
-      if (open && changed.includes(open)) notify(`pulled · ${nameOf(open)} changed`);
-      else note(`pulled · ${changed.length} file${changed.length === 1 ? '' : 's'}`);
+      if (open && changed.includes(open)) notify(`pulled, ${nameOf(open)} changed`);
+      else note(`pulled ${changed.length} file${changed.length === 1 ? '' : 's'}`);
     }
   } finally {
     if (root === at) patch({ busy: null });
@@ -561,7 +561,7 @@ export async function connect(url: string, token: string): Promise<void> {
   });
   if (root === at) { startPullTimer(); startNudge(); }
   const s = useApp.getState().sync;
-  note(s.offline ? 'connected · offline' : 'connected');
+  note(s.offline ? 'connected, offline for now' : 'connected');
 }
 
 /** Point the open vault's remote elsewhere (the tweaks' field); the token with it. */

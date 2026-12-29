@@ -514,13 +514,13 @@ describe('the contents', () => {
     expect(back()).toBe(1);
   });
 
-  it('the palette offers `contents · <book>` while a book is in front', async () => {
+  it('the palette offers `contents of <book>` while a book is in front', async () => {
     await mountBook();
     useApp.setState({ paletteOpen: true });
     await drawPalette();
     const input = document.querySelector<HTMLInputElement>('.palette-input input')!;
     await typeIn(input, 'contents');
-    const row = rows().find((r) => r.textContent?.includes('contents ·'))!;
+    const row = rows().find((r) => r.textContent?.includes('contents of'))!;
     expect(row).toBeDefined();
     await act(async () => { row.click(); });
     await settle();

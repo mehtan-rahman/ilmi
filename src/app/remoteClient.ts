@@ -138,6 +138,6 @@ export function scanRemote(): void {
   void scanCode().then((text) => {
     if (text === null) return;
     if (isRemoteCode(text)) showRemote(text);
-    else notify('that is not a remote code · on the mac, open the palette and run phone as a remote');
+    else notify('that is not a remote code. on the mac, open the palette and run phone as a remote');
   }, (e: unknown) => notify(e instanceof Error ? e.message : String(e)));
 }

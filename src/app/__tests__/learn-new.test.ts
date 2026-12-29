@@ -81,7 +81,7 @@ describe('a card never tested', () => {
     expect(card().querySelector('.face.back')).not.toBeNull();
     expect(learnBar()).not.toBeNull();
     expect(host.querySelectorAll('.grades button')).toHaveLength(1);
-    expect(host.querySelector('.cm-learn')?.textContent).toBe('first time · learn it');
+    expect(host.querySelector('.cm-learn')?.textContent).toBe('first time, learn it');
     await press(' ');
     // the walk counts both cards' tests from the start (`1 / 4`): the total does not grow as they are learnt
     expect(count()).toBe('2 / 4');

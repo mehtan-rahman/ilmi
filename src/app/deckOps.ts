@@ -46,7 +46,7 @@ async function docPriOf(path: string): Promise<number> {
 export async function saveCardEdit(ref: CardRef, text: string, pri: number | null): Promise<void> {
   const docPri = await docPriOf(ref.path);
   await need().update(ref.path, (doc) => { applyEdit(doc, ref, text, pri, docPri); });
-  note('edited · card');
+  note('card edited');
 }
 
 /** A new card in `path`, after the card `after` names, or at the end. Resolves to its block index. */
@@ -54,7 +54,7 @@ export async function newCardAt(path: string, after: CardRef | null, text: strin
   const docPri = await docPriOf(path);
   let at = -1;
   await need().update(path, (doc) => { at = insertCard(doc, after, text, pri === null || pri === docPri ? undefined : pri); });
-  said(`added · ${said === note ? 'card' : titleOf(path, useApp.getState().docs, useApp.getState().vault)}`);
+  said(said === note ? 'card added' : `card added to ${titleOf(path, useApp.getState().docs, useApp.getState().vault)}`);
   return at;
 }
 
@@ -81,7 +81,7 @@ export function studyNodes(ids: readonly string[], back: string, opts: StudyOpti
   const items = studyItems(docsOf(paths), appNow(), { exams: examsAtPath, linked: cardsById(allDocs()), lay: (cards, now) => { laySlot(cards, reviewLog(), now, false); }, ...(opts.only ? opts : { held: (i: import('../schedule/index.js').CardItem) => held.has(itemKey(i)), ...opts }) });
   const title = ids.length === 1 ? titleOf(id, s.docs, s.vault) : itemsLabel(ids.length);
   if (!items.length) {
-    notify(`${opts.cram || opts.practice ? 'no cards' : 'nothing due'} · ${title}`);
+    notify(`${opts.cram || opts.practice ? 'no cards' : 'nothing due'} in ${title}`);
     return 0;
   }
   useApp.setState({ session: { seq: (s.session?.seq ?? 0) + 1, items, deck: { id, title }, ...(opts.cram ? { cram: true } : {}), ...(opts.practice ? { practice: true } : {}) } });

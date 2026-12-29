@@ -1014,7 +1014,7 @@ export function editorMenu(view: EditorView, e: MouseEvent, opts: { table?: bool
     if (can) {
       const made = (cmd: Command) => () => { hapticTick(); run(cmd)(); };
       items.push({ label: 'cloze', act: 'blank', run: made(makeBlank()) });
-      for (const g of groups.slice(0, 9)) items.push({ label: `cloze · with ${g}`, act: `blank-${g}`, run: made(makeBlank(g)) });
+      for (const g of groups.slice(0, 9)) items.push({ label: `cloze with ${g}`, act: `blank-${g}`, run: made(makeBlank(g)) });
     }
     if (inside) {
       for (const g of groups.filter((g) => g !== inside.n).slice(0, 9)) items.push({ label: `move to group ${g}`, act: `regroup-${g}`, run: run(regroupBlank(g)) });
@@ -2123,7 +2123,7 @@ export function Reader({ id, active = true, onPages, notes = false }: ReaderProp
       writer.op(async () => {
         const made = await sectionNode(id, { text: s.text, blocks: s.blocks });
         recentRef.current = made;
-        notify(`§ ${plainMath(made.text)} · back in ${made.ivl}d, until dismissed · in its notes · ⏎ to write in it`, made.note, async () => {
+        notify(`§ ${plainMath(made.text)}: back in ${made.ivl}d until dismissed, in its notes. ⏎ to write in it`, made.note, async () => {
           recentRef.current = null;
           unlogReading(made.note, made.text);
           await writeDoc(made.note, (d) => {
@@ -2140,7 +2140,7 @@ export function Reader({ id, active = true, onPages, notes = false }: ReaderProp
       const made = await extractNode(id, { text: s.text, blocks: s.blocks });
       const name = made.slice(made.lastIndexOf('/') + 1).replace(/\.md$/, '');
       // as a section says so: where it went, and a way back (the extract gone, the passage no longer marked as taken)
-      notify(`extract ${name} · under this page, due today`, made, async () => {
+      notify(`extract ${name} under this page, due today`, made, async () => {
         await removeNode(made);
         unlogReading(id);
         await writeDoc(id, (d) => {
@@ -2463,7 +2463,7 @@ export function Reader({ id, active = true, onPages, notes = false }: ReaderProp
 
   // a book's notes: how many passages and cards, where the title and the crumbs would be (the pages have them)
   const passages = notes ? blocks.filter((b) => b.kind === 'heading' && b.read?.boxes !== undefined).length : 0;
-  const notesLine = [passages ? plural(passages, 'passage') : '', plural(cards, 'card')].join(passages ? ' · ' : '');
+  const notesLine = [passages ? plural(passages, 'passage') : '', plural(cards, 'card')].join(passages ? ', ' : '');
 
   return (
     <div

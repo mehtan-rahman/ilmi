@@ -272,7 +272,7 @@ function PhoneCanvas() {
       )}
       {none && (
         <div className="pane pane-top" data-active="1">
-          <div className="pane-body"><div className="empty center pane-empty"><span>nothing open · press a row in the sidebar</span></div></div>
+          <div className="pane-body"><div className="empty center pane-empty"><span>nothing open. press a row in the sidebar</span></div></div>
         </div>
       )}
     </div>
@@ -316,7 +316,7 @@ function Panes() {
             <div className="pane-body">
               {tab
                 ? <Lens key={tab.key} id={tab.id} active={pi === panes.active && !covered && !(menuOpen && tab.id !== INTAKE)} onOpen={onOpen} />
-                : <div className="empty center pane-empty"><span>{mobile ? 'nothing open · press a row in the sidebar' : <><kbd>⌘k</kbd> to open · or press a row in the sidebar</>}</span></div>}
+                : <div className="empty center pane-empty"><span>{mobile ? 'nothing open. press a row in the sidebar' : <><kbd>⌘k</kbd> to open, or press a row in the sidebar</>}</span></div>}
             </div>
             {mobile && <div className="pane-under" />}
           </div>

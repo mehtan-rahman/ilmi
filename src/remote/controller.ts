@@ -172,8 +172,8 @@ export function mountRemote(root: HTMLElement, transport: RemoteTransport): () =
   const draw = (): void => {
     root.dataset.status = state;
     status.textContent = state === 'connecting' ? 'connecting to the mac…'
-      : state === 'lost' ? 'lost the mac · trying again'
-      : state === 'stopped' ? 'the mac stopped the remote · show its code again to reconnect'
+      : state === 'lost' ? 'lost the mac, trying again'
+      : state === 'stopped' ? 'the mac stopped the remote. show its code again to reconnect'
       : '';
     const live = state !== 'stopped';
     count.textContent = live ? view?.count ?? '' : '';
@@ -424,7 +424,7 @@ export const REMOTE_CSS = `
 .rm-pad[data-wait="1"] .rm-slot:not([data-pressed]) { opacity: .5; }
 .rm-foot { display: flex; align-items: center; min-height: 20px; }
 .rm-status { flex: 1; color: var(--fg-3); font-size: 13px; }
-.rm-status:empty::before { content: "tap · swipe ← ↓ → · ↑ back"; color: var(--fg-4); }
+.rm-status:empty::before { content: "tap, or swipe ← ↓ → and ↑ to go back"; color: var(--fg-4); }
 @media (orientation: landscape) and (max-height: 500px) {
   .rm { gap: 4px; }
   .rm-slot { padding: 8px; }

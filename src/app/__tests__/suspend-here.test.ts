@@ -131,7 +131,7 @@ describe('s in a session', () => {
     expect(onlySuspended(after, before)).toBe(true);
     expect(logged.n).toBe(0);
     await settle();
-    expect(useApp.getState().notice).toMatchObject({ line: 'suspended · 1 card', undo: true });
+    expect(useApp.getState().notice).toMatchObject({ line: '1 card suspended', undo: true });
     await act(async () => { await undoNotice(); });
     expect(await disk(a!.path)).toBe(before);
     // the session stays where it went
@@ -169,7 +169,7 @@ describe('s in a session', () => {
     await settle();
     expect(count()).toBe('1 / 2');
     expect(host.querySelectorAll('.grades button')).toHaveLength(4);
-    expect(useApp.getState().notice).toMatchObject({ line: 'unsuspended · 1 card', undo: true });
+    expect(useApp.getState().notice).toMatchObject({ line: '1 card unsuspended', undo: true });
   });
 
   it('a held key does nothing, and a topic takes no s', async () => {
@@ -220,13 +220,13 @@ describe('s in the card view, and the inspector', () => {
     await refresh(c.path);
     expect(due()).toBe('suspended');
     expect(host.querySelector('.cv-count')?.textContent).toBe(standing);
-    expect(useApp.getState().notice).toMatchObject({ line: 'suspended · 1 card', undo: true });
+    expect(useApp.getState().notice).toMatchObject({ line: '1 card suspended', undo: true });
     // again: back in the queue
     await key('s');
     expect(await changed(c.path, after)).toBe(before);
     await refresh(c.path);
     expect(due()).not.toBe('suspended');
-    expect(useApp.getState().notice).toMatchObject({ line: 'unsuspended · 1 card', undo: true });
+    expect(useApp.getState().notice).toMatchObject({ line: '1 card unsuspended', undo: true });
     // the undo of an unsuspend suspends again
     await act(async () => { await undoNotice(); });
     expect(await disk(c.path)).toBe(after);
@@ -254,7 +254,7 @@ describe('s in the card view, and the inspector', () => {
     await settle();
     expect(row().querySelector('.fr-state')?.textContent).toBe('suspended');
     expect(Array.from(row().querySelectorAll('button')).map((x) => x.textContent)).toEqual(['reset', 'unsuspend']);
-    expect(useApp.getState().notice).toMatchObject({ line: 'suspended · 1 card', undo: true });
+    expect(useApp.getState().notice).toMatchObject({ line: '1 card suspended', undo: true });
     await act(async () => { row().querySelector<HTMLButtonElement>('[data-act="unsuspend"]')!.click(); });
     expect(await changed(c.path, after)).toBe(before);
     await settle();

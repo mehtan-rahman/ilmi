@@ -31,7 +31,7 @@ export function RemotePanel() {
         <span className="remote-title">phone as a remote</span>
         <span className="remote-line">
           {loopback
-            ? 'this mac is on no network a phone could reach · join a wi-fi network and open this again'
+            ? 'this mac is on no network a phone could reach. join a wi-fi network and open this again'
             : 'point the phone\'s camera at the code, or ilmi\'s scan a code on the phone. the phone must be on this wi-fi. the session\'s buttons are on the phone while this is on.'}
         </span>
         <span className="remote-url">{url.replace(/\/[^/]+$/, '/…')}</span>
@@ -53,7 +53,7 @@ export function RemoteChip() {
   if (!url || panel) return null;
   return (
     <button type="button" className="remote-chip" data-on={clients > 0 ? '1' : '0'} onClick={() => useRemote.setState({ panel: true })}>
-      remote{clients > 0 ? ` · ${clients === 1 ? 'phone on' : `${clients} phones`}` : ''}
+      remote{clients > 0 ? `, ${clients === 1 ? 'a phone on' : `${clients} phones on`}` : ''}
     </button>
   );
 }

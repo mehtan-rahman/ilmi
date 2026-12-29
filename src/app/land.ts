@@ -183,7 +183,7 @@ export async function landFile(path: string, dir: string, fx: LandFx = realFx): 
   const before = fx.folders();
   const done = (label: string, written: string[], open: string): Outcome => ({
     kind: 'landed',
-    landed: { line: `placed · ${label} ${whereLabel(dir)}`, open, written, folders: newFolders(written, dir, before) },
+    landed: { line: `placed ${label} ${whereLabel(dir)}`, open, written, folders: newFolders(written, dir, before) },
   });
   switch (kind) {
     case 'pdf': {
@@ -247,7 +247,7 @@ export async function clipLink(url: string, dir: string, fx: LandFx = realFx): P
   const path = r.page
     ? (await fx.importClip(dir, { title, text: r.text, url: r.page.url, author: r.page.author, published: r.page.published }, r.page.images)).path
     : await fx.importText(dir, { title, text: r.text });
-  return { line: `clipped · ${title}, ${plural(stats(r.text).words, 'word')} ${whereLabel(dir)}`, open: path, written: [path], folders: newFolders([path], dir, before) };
+  return { line: `clipped ${title}, ${plural(stats(r.text).words, 'word')} ${whereLabel(dir)}`, open: path, written: [path], folders: newFolders([path], dir, before) };
 }
 
 // ── the notice ───────────────────────────────────────────────────
@@ -270,7 +270,7 @@ export function notify(line: string, open: string | null = null, undo?: () => Pr
  */
 export const failed = (what: string) => (e: unknown): void => {
   console.error(e);
-  notify(`${what} failed · ${e instanceof Error ? e.message : String(e)}`);
+  notify(`${what} failed: ${e instanceof Error ? e.message : String(e)}`);
 };
 
 export function dismissNotice(at?: number): void {
@@ -286,7 +286,7 @@ export async function undoNotice(): Promise<void> {
   undos.delete(n.seq);
   useApp.setState({ notice: null });
   await fn();
-  note(`undone · ${n.line.replace(/^\w+ · /, '')}`);
+  note(`undone: ${n.line}`);
 }
 
 const shown = (l: Landed, fx: LandFx) => {
@@ -311,7 +311,7 @@ export async function landFiles(paths: string[], dir: string, fx: LandFx = realF
       else { out.push(r.landed); shown(r.landed, fx); }
     } catch (e) {
       console.error(p, e);
-      notify(`${name} · ${e instanceof Error ? e.message : String(e)}`);
+      notify(`${name}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
   if (asks.length) {
@@ -428,7 +428,7 @@ export function onPaste(e: ClipboardEvent, fx: LandFx = realFx): Promise<Landed 
   if (!isUrl(text)) return;
   e.preventDefault();
   const dir = activeDir();
-  notify(`fetching · ${text}`);
+  notify(`fetching ${text}`);
   return clipLink(text, dir, fx).then(
     (l) => { shown(l, fx); return l; },
     (err: unknown) => { console.error(err); notify('nothing readable at that link'); return null; },

@@ -41,7 +41,7 @@ const infoFrom = (doc: Doc): DocInfo => {
 /** The store told what the collection holds, as the app's events tell it. */
 async function sync(): Promise<void> {
   const docs: Record<string, DocInfo> = {};
-  for (const p of [...vault.documents(), ...vault.pdfs()]) docs[p] = infoFrom((await vault.read(p)).doc);
+  for (const p of [...vault.documents(), ...vault.alone()]) docs[p] = infoFrom((await vault.read(p)).doc);
   await act(async () => { useApp.setState({ docs, docsKnown: true }); });
 }
 const fm = async (p: string) => meta((await vault.read(p)).doc);

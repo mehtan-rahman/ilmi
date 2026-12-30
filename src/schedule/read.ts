@@ -9,7 +9,7 @@
 // `pos`: it starts over at the top, or at a heading, each time, since the
 // note's own edits would move it.
 
-import { PRI_DEFAULT, READ_AF, meta, setField, type Doc, type Exam, type PageRange, type ReadSchedule } from '../format/index.js';
+import { PRI_DEFAULT, READ_AF, meta, setField, type Doc, type Exam, type Meta, type PageRange, type ReadSchedule } from '../format/index.js';
 import { addDays, dayOf } from './dates.js';
 import { pacedInterval, perPassOf, readTarget } from './exams.js';
 import { cadence, grownAt, postponed } from './growth.js';
@@ -74,6 +74,17 @@ export function pointOn(r: { pos?: number; y?: number }, pos: number, y: number)
 export const readPri = (m: { pri?: number; read?: { pri?: number } }): number => m.pri ?? m.read?.pri ?? PRI_DEFAULT;
 
 /**
+ * How long a document's prose is and how far it is read, where its marker
+ * counts them: its blocks and the `read` line's `pos`; a book in EPUB in
+ * hundredths, by its `place` (milestone 99), which moves as it is read and
+ * not with a pass.
+ */
+export function extentOf(m: Pick<Meta, 'epub' | 'place' | 'read'>, blocks: readonly { kind: string }[]): { pos: number; total: number } {
+  if (m.epub !== undefined) return { pos: m.place?.pct ?? 0, total: 100 };
+  return { pos: m.read?.pos ?? 0, total: blocks.filter((b) => b.kind !== 'card').length };
+}
+
+/**
  * Whether a document has reading left after a pass that moves its marker
  * to `at`: a source whose marker is short of its prose, or any document
  * read by its pages. A note revisited and an extract come back as sections
@@ -126,18 +137,19 @@ export function advanceRead(doc: Doc, action: ReadAction, now: Date, pos?: numbe
   const note = m.type === 'note';
   let r = m.read;
   if (note && r.pos !== undefined) { const { pos: _, ...rest } = r; r = rest; }
-  const total = doc.blocks.filter((b) => b.kind !== 'card').length;
+  const { pos: here, total } = extentOf(m, doc.blocks);
+  const book = m.epub !== undefined;
   const marker = note || y !== undefined ? undefined : pos;
   const point = !note && pos !== undefined && y !== undefined ? pointOn(r, pos, y).pos : undefined;
   const today = dayOf(now);
   const finish = finishOf(m);
   const by = readTarget(exam, finish, today);
   const pace: Pace | undefined = by && ((at, reps) => {
-    if (by.lead !== 0) return pacedInterval(today, by.exam, note || m.pdf !== undefined ? null : total - (at ?? 0), perPassOf(at, reps));
-    const { left, perPass } = leftToFinish(m, point ?? at, total, reps);
+    if (by.lead !== 0) return pacedInterval(today, by.exam, note || m.pdf !== undefined ? null : total - (book ? here : at ?? 0), perPassOf(book ? here : at, reps));
+    const { left, perPass } = leftToFinish(m, book ? here : point ?? at, total, reps);
     return pacedInterval(today, by.exam, left, perPass, 0);
   });
-  const after = marker !== undefined ? Math.max(r.pos ?? 0, marker) : r.pos;
+  const after = book ? here : marker !== undefined ? Math.max(r.pos ?? 0, marker) : r.pos;
   const onCadence = readingLeft(m, after, total) ? cadence(readPri(m)) : undefined;
   let next: ReadSchedule | null = action === 'done' ? null
     : action === 'on' ? readOn(r, now, marker, pace, onCadence)

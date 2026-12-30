@@ -19,7 +19,7 @@ import { capForExam, lineKey, type ExamAt } from './exams.js';
 import type { Exam, LeechAction } from '../format/index.js';
 import { addDays, dayOf, dayStart, instantOf, whenToDate } from './dates.js';
 import { hashSeed, sampleKey } from './growth.js';
-import { advanceRead, finishOf, leftToFinish } from './read.js';
+import { advanceRead, extentOf, finishOf, leftToFinish } from './read.js';
 import { advanceWrite } from './write.js';
 import { advanceSection, sectionInQueue, sectionState } from './section.js';
 import { buryLinked, cardsById } from './links.js';
@@ -149,7 +149,7 @@ export interface SectionItem extends ItemBase {
    * known by the PDF's SHA-256 and its boxes. `path` is then the document
    * whose pages they are. Absent on a heading's section.
    */
-  passage?: { hash: string; boxes: string };
+  passage?: { hash: string; boxes: string; text?: string };
   level: number;
   /** The headings over it, outermost first, its own last. */
   trail: string[];
@@ -286,10 +286,11 @@ export function docItems(path: string, doc: Doc, now: Date): QueueItem[] {
   // a `pri=` left on a read / write line stands in for that loop until the field exists
   const docPri = m.pri ?? PRI_DEFAULT;
   if (m.read) {
-    const total = prose.length;
-    // on a document with pages, `pos` is a page and is not held to the prose count; a note has none
+    // on a document with pages, `pos` is a page and is not held to the prose count; a note has none; a book in EPUB
+    // is counted in hundredths
+    const { pos: at, total } = extentOf(m, doc.blocks);
     const note = m.type === 'note';
-    const pos = note ? 0 : m.pdf !== undefined ? m.read.pos ?? 0 : Math.min(m.read.pos ?? 0, total);
+    const pos = note ? 0 : m.pdf !== undefined ? at : Math.min(at, total);
     const item: ReadItem = { kind: 'read', path, sched: m.read, pos, total, ...withDue(m.read, now), pri: m.pri ?? m.read.pri ?? PRI_DEFAULT };
     const next = prose[Math.min(pos, total - 1)];
     if (next && next.text.trim()) item.next = next.text;
@@ -332,12 +333,13 @@ export function docItems(path: string, doc: Doc, now: Date): QueueItem[] {
 /**
  * A passage as the queue's item: a section with no heading and no blocks,
  * of the document at `path` (the one whose pages its boxes are on), at its
- * own priority, else `docPri`. Null when it is dismissed.
+ * own priority, else `docPri`. Null when it is dismissed. In a book in EPUB
+ * `boxes` is its words' range, and it is called by the words (`text`).
  */
-export function passageItem(path: string, hash: string, sched: SectionSchedule, now: Date, docPri: number = PRI_DEFAULT): SectionItem | null {
+export function passageItem(path: string, hash: string, sched: SectionSchedule, now: Date, docPri: number = PRI_DEFAULT, text?: string): SectionItem | null {
   if (!sectionInQueue(sched) || sched.boxes === undefined) return null;
   return {
-    kind: 'section', path, block: -1, heading: pagesLabel(parseBoxes(sched.boxes) ?? []), passage: { hash, boxes: sched.boxes }, level: 0, trail: [], sched,
+    kind: 'section', path, block: -1, heading: text ?? pagesLabel(parseBoxes(sched.boxes) ?? []), passage: { hash, boxes: sched.boxes, ...(text === undefined ? {} : { text }) }, level: 0, trail: [], sched,
     written: false, cards: 0, ...withDue(sched, now), pri: sched.pri ?? docPri,
   };
 }
@@ -410,7 +412,7 @@ export function inScope(item: QueueItem, scope: Scope, now: Date): boolean {
 export async function queue(vault: Vault, now: Date, scope: Scope = 'all'): Promise<QueueItem[]> {
   const docs: [string, Doc][] = [];
   // the documents, and the PDFs on their own, which read as documents with pages (milestone 70)
-  for (const path of [...vault.documents(), ...vault.pdfs()]) docs.push([path, (await vault.read(path)).doc]);
+  for (const path of [...vault.documents(), ...vault.alone()]) docs.push([path, (await vault.read(path)).doc]);
   return queueItems(docs, now).filter((i) => inScope(i, scope, now));
 }
 

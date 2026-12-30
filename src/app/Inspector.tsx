@@ -11,8 +11,8 @@ import {
   AF_MIN, PRI_DEFAULT, PRI_MAX, PRI_MIN, READ_AF, RETENTION_MAX, RETENTION_MIN, WRITE_AF, cardForm, docPri, meta, pagesLabel, parse, parseAf, parseBoxes, parseCount, parsePri, parseRetention, parseTime, setField,
   type Block, type Card, type CardForm, type CardSchedule, type Doc, type ReadSchedule, type SectionSchedule, type WriteSchedule,
 } from '../format/index.js';
-import { activeExam, addDays, advanceWrite, cadence, cadenceWords, cardGroups, isSuspended, scheduleOf, dayOf, elapsedBase, examKey, examLeft, finishes, inScope, nextIntervals, passagesOf, readPri, readingLeft, sectionState, type CardItem, type OptionKey } from '../schedule/index.js';
-import { baseOf, childDirOf, childrenAt, dirOf, isDoc, isPdfPath, pageOfBlock, type TreeNode } from '../vault/index.js';
+import { activeExam, addDays, extentOf, advanceWrite, cadence, cadenceWords, cardGroups, isSuspended, scheduleOf, dayOf, elapsedBase, examKey, examLeft, finishes, inScope, nextIntervals, passagesOf, readPri, readingLeft, sectionState, type CardItem, type OptionKey } from '../schedule/index.js';
+import { baseOf, childDirOf, childrenAt, dirOf, isAlonePath, isDoc, pageOfBlock, type TreeNode } from '../vault/index.js';
 import { cardName, formLabel } from './chrome.js';
 import { breakdown, countsUnder, dueItems, plainMath } from './chromeText.js';
 import { MathText } from './MathText.js';
@@ -34,8 +34,10 @@ import { appNow } from './clock.js';
 import { chipWhen } from './bookNotes.js';
 import { bringPassageBack, changePassage } from './passages.js';
 import { boxesLabel } from './written.js';
-import { passageId } from '../vault/index.js';
-import { goToMark, goToPassage, openNotes, passageWhen, pdfHashOf, setMark, useMarks } from './book.js';
+import { isEpubPath, passageId, type TextMark } from '../vault/index.js';
+import { comparePlaces, parsePlace, parseRange } from '../format/index.js';
+import { goInText } from './epubLens.js';
+import { goToMark, goToPassage, openNotes, passageWhen, pdfHashOf, setMark, useMarks, useTextMarks } from './book.js';
 import { bookmarksOf, highlightsOf, passageMarksOf } from '../pdf/index.js';
 import { usePlugins } from '../plugins/index.js';
 import { setInspector } from './vault.js';
@@ -571,34 +573,35 @@ function DocInspector({ id, info, doc, now }: { id: string; info: DocInfo; doc: 
   const rows: [string, ReactNode][] = [];
   if (parent && docs[parent]) rows.push(['of', titleOf(parent, docs, null)]);
   // a PDF on its own (milestone 70): its pages are itself; the note attached to it, when one is
-  const pdfAlone = isPdfPath(id);
+  const alone = isAlonePath(id);
   // a written notebook (milestone 82): its pages are its own sheets; its paper, how many, and the notes attached to it as a PDF's are
   const written = info.written;
   if (written) rows.push(['paper', written.paper], ['pages', String(written.sheets.length)]);
-  else if (info.pdf && !pdfAlone) rows.push(['pages', <span className="mono">{baseOf(info.pdf)}{info.pages ? (info.pages.first === info.pages.last ? `, p. ${info.pages.first}` : `, pp. ${info.pages.first}–${info.pages.last}`) : ''}</span>]);
-  if ((pdfAlone || written) && info.note) rows.push(['notes', (info.notes ?? [info.note]).map((n) => titleOf(n, docs, null)).join(', ')]);
+  else if (info.pdf && !alone) rows.push(['pages', <span className="mono">{baseOf(info.pdf)}{info.pages ? (info.pages.first === info.pages.last ? `, p. ${info.pages.first}` : `, pp. ${info.pages.first}–${info.pages.last}`) : ''}</span>]);
+  if ((alone || written) && info.note) rows.push(['notes', (info.notes ?? [info.note]).map((n) => titleOf(n, docs, null)).join(', ')]);
   // a note attached to a PDF on its own: the PDF it is the notes of
   if (info.of) rows.push(['notes on', titleOf(info.of, docs, null)]);
   if (m.imported) rows.push(['imported', m.imported]);
   if (m.url) rows.push(['url', <UrlLink key="url" url={m.url} />]);
   if (m.author) rows.push(['author', m.author]);
   if (m.published) rows.push(['published', m.published.slice(0, 10)]);
-  if (!pdfAlone && !written) rows.push(['length', plural(words(doc.blocks), 'word')]);
+  if (!alone && !written) rows.push(['length', plural(words(doc.blocks), 'word')]);
   if (cards) rows.push(cardsRow);
   if (m.read && info.type === 'note') rows.push(['revisit', `${m.read.reps ? `pass ${m.read.reps + 1}` : 'first pass'}, ${dueLabel(m.read.due, now)}`]);
   else if (m.read && info.pdf) rows.push(['reading', `${m.read.pos ? `to p. ${m.read.pos}${m.read.y !== undefined && m.read.y < 1 ? `, ${Math.round(m.read.y * 100)}% down` : ''}` : 'not started'}, ${dueLabel(m.read.due, now)}`]);
+  else if (isEpubPath(id)) { if (m.read || m.place) rows.push(['reading', [m.place?.pct === 100 ? 'to the end' : m.place?.pct ? `${m.place.pct}%` : 'not started', ...(m.read ? [dueLabel(m.read.due, now)] : [])].join(', ')]); }
   else if (m.read) rows.push(['reading', `${m.read.pos ?? 0} of ${doc.blocks.filter((b) => b.kind !== 'card').length}, ${dueLabel(m.read.due, now)}`]);
   if (m.read) rows.push(ivlRow(id, 'read', m.read, now));
   if (m.read && finishes(m)) rows.push(finishRow(id, m, now));
   rows.push(docPriRow(id, m));
   // a source with reading left comes back on its cadence; the rest grow
-  if (m.read) rows.push(growthRow(id, 'read', m.read, now, readingLeft(m, m.read.pos, doc.blocks.filter((b) => b.kind !== 'card').length) ? cadence(readPri(m)) : undefined));
+  if (m.read) rows.push(growthRow(id, 'read', m.read, now, readingLeft(m, extentOf(m, doc.blocks).pos, extentOf(m, doc.blocks).total) ? cadence(readPri(m)) : undefined));
   rows.push(...childrenRow(id, tree));
   return (
     <>
       <Block title={written ? 'written notes' : info.type}>
         <KV rows={rows} />
-        {!info.pdf && (
+        {!info.pdf && !alone && (
           <div className="frozen-row">
             <span className="fr-state">{info.frozen ? 'frozen' : 'editable'}</span>
             <button type="button" className="fr-toggle" data-frozen={info.frozen ? '1' : '0'} onClick={() => toggleField(id, 'frozen', !info.frozen)}>{info.frozen ? 'thaw' : 'freeze'}</button>
@@ -615,9 +618,10 @@ function DocInspector({ id, info, doc, now }: { id: string; info: DocInfo; doc: 
       )}
       {info.pdf && notesOf(id, docs).map((n) => (n === id ? <PassagesBlock key={n} id={id} note={id} doc={doc} now={now} /> : <WithDoc key={n} id={n} render={(nd) => <PassagesBlock id={id} note={n} doc={nd} now={now} />} />))}
       {info.pdf && <BookMarksBlock id={id} />}
+      {isEpubPath(id) && <TextMarksBlock id={id} />}
       <ExamBlock path={id} />
       {(cards > 0 || hasCardsUnder(id)) && <OptionsBlock path={id} />}
-      {!info.pdf && <Outline id={id} doc={doc} />}
+      {!info.pdf && !alone && <Outline id={id} doc={doc} />}
       {extracts.length > 0 && (
         <Block title="extracts">
           <ul className="insp-cards">
@@ -741,6 +745,43 @@ function BookMarksBlock({ id }: { id: string }) {
           {highlights.length > HIGHLIGHTS_SHOWN && <p className="insp-line">and {highlights.length - HIGHLIGHTS_SHOWN} more: highlights in ⌘K</p>}
         </Block>
       )}
+    </>
+  );
+}
+
+/** A book in EPUB's passages, bookmarks and highlights, in the order of the book: each pressed goes there. */
+function TextMarksBlock({ id }: { id: string }) {
+  const hash = pdfHashOf(id);
+  const marks = useTextMarks(hash);
+  if (hash === null) return null;
+  const now = appNow();
+  const all = Object.entries(marks).map(([key, m]) => ({ key, m, from: m.kind === 'bookmark' ? parsePlace(m.place)! : parseRange(m.range)!.from })).sort((a, b) => comparePlaces(a.from, b.from));
+  const go = (m: TextMark) => { const at = m.kind === 'bookmark' ? parsePlace(m.place)! : null; goInText(id, at ? { from: at, to: at } : parseRange((m as { range: string }).range)!); };
+  return (
+    <>
+      {([['passage', 'passages'], ['bookmark', 'bookmarks'], ['highlight', 'highlights']] as const).map(([kind, title]) => {
+        const list = all.filter((x) => x.m.kind === kind);
+        if (!list.length) return null;
+        const shown = kind === 'highlight' ? list.slice(0, HIGHLIGHTS_SHOWN) : list;
+        return (
+          <Block key={kind} title={title}>
+            <ul className="insp-cards insp-marks insp-words" data-marks={title}>
+              {shown.map(({ key, m }) => {
+                const when = m.kind === 'passage' ? passageWhen(m, now) : null;
+                const label = m.kind === 'bookmark' ? m.name : m.text;
+                return (
+                  <li key={key} data-mark={key} data-due={when === 'due today' ? '1' : '0'} data-dismissed={when === 'dismissed' ? '1' : '0'} onClick={() => go(m)}>
+                    <span className="cl-t" dir="auto">{label}</span>
+                    {when !== null && <span className="cl-due" data-st={dueTone(when)}>{when === 'due today' ? 'today' : when.replace(/^back /, '')}</span>}
+                    <button type="button" className="cl-x" aria-label={`remove the ${kind}`} title="remove" onClick={(e) => { e.stopPropagation(); void setMark(hash, key, null).catch(failed('remove')); notify(`${kind} removed`, null, () => setMark(hash, key, m)); }}>×</button>
+                  </li>
+                );
+              })}
+            </ul>
+            {shown.length < list.length && <p className="insp-line">and {list.length - shown.length} more</p>}
+          </Block>
+        );
+      })}
     </>
   );
 }
@@ -998,7 +1039,7 @@ export function Inspector() {
       const at: CaretHeading | null = kept ? null : caret?.path === cur.path ? caret : cur.kind === 'section' ? { path: cur.path, nth: -1, text: cur.heading } : null;
       body = <WithDoc id={cur.path} render={(doc, info) => <>{kept && <KeptPassageBlock path={cur.path} hash={kept.hash} boxes={kept.boxes} now={now} />}{at && <SectionBlock path={cur.path} doc={doc} at={at} now={now} />}<DocInspector id={cur.path} info={info} doc={doc} now={now} /></>} />;
     }
-  } else if (!isDoc(id) && !isPdfPath(id) && notesPath(id) === null && cardsPath(id) === null) body = <FolderInspector id={id} />;
+  } else if (!isDoc(id) && !isAlonePath(id) && notesPath(id) === null && cardsPath(id) === null) body = <FolderInspector id={id} />;
   else {
     // the notes on a document's pages, or its cards one at a time, in their own tab: the document's own inspector (the card on show first)
     const own = notesPath(id) ?? cardsPath(id) ?? id;

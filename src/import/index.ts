@@ -16,7 +16,3 @@ export {
   mapPackage, cardOf, kindOf, seedOf as ankiSeedOf, creationDay, difficultyOf, deckLabel, reviewsOf as ankiReviewsOf, ankiId,
   type AnkiPackage, type AnkiDeck, type AnkiNotetype, type AnkiNote, type AnkiCard, type AnkiDropped, type Mapped, type MappedDeck, type NotetypeKind,
 } from './anki.js';
-export {
-  mapBook, reduceChapter, withoutTitleHeading, position, readingLabel, noBookDropped, MIN_WORDS,
-  type Epub, type EpubItem, type Chapter, type BookDropped, type MappedBook, type Reduced,
-} from './epub.js';

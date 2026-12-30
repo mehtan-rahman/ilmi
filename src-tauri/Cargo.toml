@@ -38,7 +38,7 @@ percent-encoding = "2"
 # the engine (milestone 61): a document's text as the text library keeps it crosses to the renderer in base64
 base64 = "0.22"
 # the EPUB reader: the package, navigation, and NCX documents are XML
-quick-xml = "0.42"
+quick-xml = { version = "0.42", features = ["escape-html"] }
 tauri-plugin-deep-link = "2"
 # the inspector's `url` row opens a clipped page in the browser
 tauri-plugin-opener = "2"

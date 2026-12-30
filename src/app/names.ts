@@ -3,7 +3,7 @@
 
 import type { NodeType } from '../format/index.js';
 import { whenToDate } from '../schedule/index.js';
-import { baseOf, childDirOf, dirOf, isDoc, isPdfPath, nameOf, ordered, within, type Order, type TreeNode } from '../vault/index.js';
+import { baseOf, childDirOf, dirOf, isAlonePath, isDoc, isEpubPath, nameOf, ordered, within, type Order, type TreeNode } from '../vault/index.js';
 import type { Panes } from './panes.js';
 import type { DocInfo } from './store.js';
 
@@ -45,8 +45,8 @@ export const cardsPath = (id: string): string | null => (id.startsWith(CARDS) ? 
 /** A written notebook (milestone 82): a note whose pages are paper. */
 export const isWritten = (path: string, docs: Record<string, DocInfo>): boolean => docs[path]?.written !== undefined;
 
-/** Pages of their own, with notes attached by `pdf`: a PDF, or a written notebook. */
-export const isPagesPath = (path: string, docs: Record<string, DocInfo>): boolean => isPdfPath(path) || isWritten(path, docs);
+/** Read as itself, with notes attached by `pdf`: a file on its own (a PDF, a book in EPUB), or a written notebook. */
+export const isPagesPath = (path: string, docs: Record<string, DocInfo>): boolean => isAlonePath(path) || isWritten(path, docs);
 
 export const notesId = (path: string): string => NOTES + path;
 /** The document a `:notes/` tab shows, or null for any other id. */
@@ -61,7 +61,7 @@ export const notesPath = (id: string): string | null => (id.startsWith(NOTES) ? 
 export function pagesOf(path: string, docs: Record<string, DocInfo>): string | null {
   const info = docs[path];
   if (!info) return null;
-  return info.pdf !== undefined ? path : info.of ?? null;
+  return info.pdf !== undefined || isEpubPath(path) ? path : info.of ?? null;
 }
 
 /**
@@ -110,7 +110,7 @@ export const notesTabsOf = (path: string, docs: Record<string, DocInfo>): string
  * notebook's sheets, the notebook; null otherwise.
  */
 export function pdfForNotes(path: string, docs: Record<string, DocInfo>): string | null {
-  const pdf = isPdfPath(path) ? path : docs[path]?.pdf;
+  const pdf = isAlonePath(path) ? path : docs[path]?.pdf;
   return pdf !== undefined && docs[pdf] && isPagesPath(pdf, docs) ? pdf : null;
 }
 
@@ -172,8 +172,8 @@ export const WRITTEN_GLYPH = '✒';
 export const glyphOf = (id: string, docs: Record<string, DocInfo>): string => (docs[id]?.written ? WRITTEN_GLYPH : GLYPH[tabKindOf(id, docs)]);
 
 export function kindOf(path: string, docs: Record<string, DocInfo>): NodeKind {
-  // a PDF on its own is a source: someone else's pages (milestone 70); a written notebook is a note, as its file says
-  if (isPdfPath(path)) return docs[path]?.type ?? 'source';
+  // a file on its own is a source: someone else's pages; a written notebook is a note, as its file says
+  if (isAlonePath(path)) return docs[path]?.type ?? 'source';
   return isDoc(path) ? docs[path]?.type ?? 'note' : 'folder';
 }
 
@@ -200,7 +200,7 @@ export function titleOf(path: string, docs: Record<string, DocInfo>, vaultRoot: 
   if (notes !== null) return titleOf(notes, docs, vaultRoot);
   const cards = cardsPath(path);
   if (cards !== null) return `${titleOf(cards, docs, vaultRoot)} › cards`;
-  if (!isDoc(path) && !isPdfPath(path) && docs[`${path}.md`]) return docs[`${path}.md`]?.title ?? slugName(nameOf(path));
+  if (!isDoc(path) && !isAlonePath(path) && docs[`${path}.md`]) return docs[`${path}.md`]?.title ?? slugName(nameOf(path));
   return docs[path]?.title ?? slugName(nameOf(path));
 }
 

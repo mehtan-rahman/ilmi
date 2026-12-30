@@ -135,8 +135,7 @@ a draft, or an imported file; on hover a row shows `+` (a note after it) and
 `···` (add subtab, rename, duplicate, move to…, delete), and rows drag to
 reorder or nest, into the sidebar too. With the rail focused the tree's keys
 work there; ⌘⌥↑ / ⌘⌥↓ step through the tabs from the page and ⌃⌘T folds the
-rail; its edge drags its width. A book (EPUB) lands as a notebook, its
-chapters as tabs. Each tab is a whole document in its own file, so the
+rail; its edge drags its width. Each tab is a whole document in its own file, so the
 queue, the palette, and a session reach it by its path and open the notebook
 on it.
 
@@ -165,9 +164,33 @@ spine or cover` sets the cloth, the lettering and its face, or takes a photo
 of the real one. A PDF's cover is its first page with something on it; a book
 with none is in cloth.
 
-An EPUB is split into a document a chapter, as from the intake (below); the
-book as one, with a reader of its own, is what comes next (`PLAN.md`, 99 and
-100).
+## Reading a book in EPUB
+
+A book in EPUB is one document: the file, whole, in the tree and on the shelf.
+It opens as its pages, two beside each other where there is room. ← → or space
+turn them, a press at the side, a swipe on a trackpad or with a finger; with
+`pages` on `scroll` (`Aa`, or `epub pages` in the settings) every book is one
+long page instead. `Aa` has the face, the size, the spacing and the margins as
+well, and ⌘= ⌘− ⌘0 the size. A book that reads right to left turns the other
+way, and has a face and a size of its own.
+
+How far you are is a percent, since a page number would change with the type.
+Only reading moves it: go somewhere from the contents (`t`), a search (`/`), a
+link or a bookmark (`b`), and the foot says `back to 34%` until you have read a
+few pages where you went. The search does not mind capitals, the marks on
+Arabic letters, or which alef was typed. A footnote opens where its number is.
+
+What you do to a PDF you do here: select words, then `e` keeps them to come
+back, `m` makes a card (into the book's notes), `h` highlights. `[` and `]` go
+between the passages, ⌘\ has the notes beside. In a session a passage opens
+the book at its words, and the book itself where you stopped; `done for today`
+leaves it at the page you are on. The inspector lists what you have kept.
+
+The book's own styling is left out but for what means something: headings,
+emphasis, lists, verse, tables, pictures. Mathematics written as MathML shows
+as its text. A book locked by its seller does not open, and says so. A book
+that an earlier ilmi split into chapters stays as it is; add its file again to
+have it whole.
 
 ## Bringing things in
 
@@ -540,16 +563,9 @@ that way, and an export writes each page's drawing under `.ilmi/ink/`.
 
 ### A book in EPUB
 
-A book in EPUB dropped on the intake is read on the Rust side too
-(`src-tauri/src/epub.rs`: the container, the package file, the navigation
-document or the NCX) and listed chapter by chapter; `place` makes a folder
-named for the book and writes one frozen source per spine item in reading
-order, `NN title.md`, the title from the table of contents, else the
-chapter's first heading. Headings, emphasis, lists, and quotes are kept,
-links become their text; the cover and other pages under thirty words, the
-images (a `[figure: alt]` mark stands where one with alt text was), and
-footnote back-references are dropped and counted. Nothing is scheduled;
-`r` on a chapter starts reading it.
+A book in EPUB lands as it is, one file, and the intake shows its author, its
+contents and how long it is before it does. Nothing is scheduled; `r` starts
+reading it. *Reading a book in EPUB*, above, has the rest.
 
 ### A list of cards
 

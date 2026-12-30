@@ -88,7 +88,7 @@ import { join, relative } from './fs.js';
 import { decompose, digest, recompose, stampOf, type Decomposed, type Original, type StateRow } from './lift.js';
 import { ORDER_FILE, cleanOrder, type Order } from './order.js';
 import { searchQuery, searchRows, type SearchRow } from './search.js';
-import { byName, isPdfPath } from './walk.js';
+import { byName, isAlonePath } from './walk.js';
 
 export type RowKind = 'folder' | 'doc' | 'file';
 
@@ -869,8 +869,8 @@ export function storeFs(store: Store, root: string): StoreFs {
     const out: Order = {};
     const dirs: [string, Row[]][] = [];
     for (const [parent, ids] of kids) {
-      // a folder, a document, or a PDF on its own (a file row the tree shows, milestone 70); other files have no place in the tree
-      const placed = [...ids].map((id) => rows.get(id)!).filter((r) => r.place !== null && (r.kind !== 'file' || isPdfPath(r.name)));
+      // a folder, a document, or a file on its own (a file row the tree shows); other files have no place in the tree
+      const placed = [...ids].map((id) => rows.get(id)!).filter((r) => r.place !== null && (r.kind !== 'file' || isAlonePath(r.name)));
       if (!placed.length) continue;
       dirs.push([parent === '' ? '' : dirPathOf(rows.get(parent)!), placed.sort(byPlace)]);
     }
@@ -896,7 +896,7 @@ export function storeFs(store: Store, root: string): StoreFs {
         const row = name.endsWith('/')
           ? childrenOf(parent?.id ?? null).find((r) => r.kind === 'folder' && r.name === name.slice(0, -1))
           : name.endsWith('.md') ? childrenOf(parent?.id ?? null).find((r) => r.kind === 'doc' && r.name === name.slice(0, -3))
-            : isPdfPath(name) ? childrenOf(parent?.id ?? null).find((r) => r.kind === 'file' && r.name === name) : undefined;
+            : isAlonePath(name) ? childrenOf(parent?.id ?? null).find((r) => r.kind === 'file' && r.name === name) : undefined;
         if (row && !ids.includes(row.id)) ids.push(row.id);
       }
       if (ids.length) out.set(key(parent?.id ?? null), ids);

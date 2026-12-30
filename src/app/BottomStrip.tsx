@@ -7,6 +7,7 @@ import { notesPath, queueScope, tabKindOf } from './names.js';
 import { activeTab } from './panes.js';
 import { useApp } from './store.js';
 import { notebookOf } from './tabs.js';
+import { isEpubPath } from '../vault/index.js';
 import { useBackInFront } from './book.js';
 import { RemoteChip } from './RemotePanel.js';
 
@@ -27,8 +28,9 @@ export function BottomStrip() {
     scope: id === undefined ? null : queueScope(id),
     canEnrol: kind !== 'session' && !!info && (info.type === 'note' || info.type === 'source' || info.type === 'extract') && !info.read,
     paper: !!info?.written,
+    text: isEpubPath(kind === 'session' ? sessionEl?.item.path ?? '' : id ?? ''),
     // a section of a note attached to a PDF on its own is read on that PDF's pages (milestone 70); the notes' own tab is the editor's
-    pages: (!!info?.pdf && (id === undefined || notesPath(id) === null)) || (kind === 'session' && sessionEl?.kind === 'section' && info?.of !== undefined),
+    pages: isEpubPath(kind === 'session' ? sessionEl?.item.path ?? '' : id ?? '') || (!!info?.pdf && (id === undefined || notesPath(id) === null)) || (kind === 'session' && sessionEl?.kind === 'section' && info?.of !== undefined),
     frozen: !!info?.frozen,
     note: info?.type === 'note' || (kind === 'session' && info?.type === 'extract'),
     marks: info?.type === 'source' && !info.pdf && !info.of,

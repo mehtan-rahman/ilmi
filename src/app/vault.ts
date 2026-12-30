@@ -8,10 +8,10 @@ import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open as pickDirectory } from '@tauri-apps/plugin-dialog';
 import { info } from '@tauri-apps/plugin-log';
-import { REVIEWS_DIR, meta, replaces, setField, type Doc, type Meta, type NodeType, type ReadKind, type Reading, type Review } from '../format/index.js';
-import type { Chapter, MappedDeck } from '../import/index.js';
+import { REVIEWS_DIR, formatTitle, meta, replaces, setField, type Doc, type Meta, type NodeType, type ReadKind, type Reading, type Review } from '../format/index.js';
+import type { MappedDeck } from '../import/index.js';
 import { activeExam, addDays, buryLinked, cadence, cardsById, dayOf, dayStart, docItems, examKey, examQueue, examsAt, isDue, itemKey, meterQueue, postponeOverflow, readPri, resolveOptions, sameItem, slotKeys, spentToday, stepsAhead, whenToDate, type ExamAt, type QueueItem, type Resolved } from '../schedule/index.js';
-import { SAME_FILE, Vault, childDirOf, childrenAt, cleanName, dirOf, entryOf, fileName, isDoc, isPdfPath, joinRel, normRel, ordered, placeEntry, rekey, relFrom, type DocNode, type ExtractSpec, type SectionSpec, type ImportDeckSpec, type ImportPdfSpec, type ImportSpec, type PdfChapterSpec, type StoreFs, type TextHit, type TreeNode, type VaultEvent, type VaultState } from '../vault/index.js';
+import { SAME_FILE, Vault, childDirOf, childrenAt, cleanName, dirOf, entryOf, fileName, isAlonePath, isDoc, isEpubPath, joinRel, normRel, ordered, placeEntry, rekey, relFrom, type DocNode, type ExtractSpec, type SectionSpec, type ImportDeckSpec, type ImportPdfSpec, type ImportSpec, type PdfChapterSpec, type StoreFs, type TextHit, type TreeNode, type VaultEvent, type VaultState } from '../vault/index.js';
 import { createCollection, listCollections } from '../vault/tauri-store.js';
 import { laySlot, slotInUse, startPlugins, stopPlugins } from '../plugins/index.js';
 import { cleanClipDir } from './clip.js';
@@ -174,6 +174,7 @@ function infoOf(path: string, doc: Doc, items: QueueItem[], now: Date, pdf: stri
   if (m.noNotes) out.noNotes = true;
   if (m.shelf) out.shelf = m.shelf;
   if (m.author !== undefined) out.author = m.author;
+  if (m.place) out.place = m.place;
   if (m.pages) out.pages = { ...m.pages };
   const sections = items.filter((i) => i.kind === 'section' && isDue(i, now)).length;
   if (sections) out.sections = sections;
@@ -328,11 +329,11 @@ export function attach(docs: Record<string, DocInfo>): Record<string, DocInfo> {
   const notes = new Map<string, string[]>();
   for (const path of Object.keys(docs).sort()) {
     const info = docs[path]!;
-    if (isPdfPath(path)) continue;
+    if (isAlonePath(path)) continue;
     if (info.written) {
       // the PDF it names, when that is a document of its own; a notebook is no note of another notebook
       if (info.of === undefined) continue;
-      if (isPdfPath(info.of) && docs[info.of]) notes.set(info.of, [...(notes.get(info.of) ?? []), path]);
+      if (isAlonePath(info.of) && docs[info.of]) notes.set(info.of, [...(notes.get(info.of) ?? []), path]);
       else {
         if (out === docs) out = { ...docs };
         const { of: _of, ...rest } = info;
@@ -343,7 +344,7 @@ export function attach(docs: Record<string, DocInfo>): Record<string, DocInfo> {
     // attached already (`of`), or naming a PDF that is a document of its own (a note), or a written notebook (its pages are no source's)
     const named = info.pdf !== undefined ? docs[info.pdf] : undefined;
     const target = info.type === 'note' && info.of !== undefined ? info.of
-      : named && (named.written ? true : info.type === 'note' && isPdfPath(info.pdf!)) ? info.pdf
+      : named && (named.written ? true : info.type === 'note' && isAlonePath(info.pdf!)) ? info.pdf
       : undefined;
     if (target === undefined) continue;
     if (info.pdf !== undefined) {
@@ -355,7 +356,7 @@ export function attach(docs: Record<string, DocInfo>): Record<string, DocInfo> {
   }
   // each PDF on its own, and each written notebook, shows the notes naming it (`notes`, and the first as `note`), or none; said again on every pass, since its own info may have been made anew
   for (const path of Object.keys(docs)) {
-    if (!isPdfPath(path) && !docs[path]!.written) continue;
+    if (!isAlonePath(path) && !docs[path]!.written) continue;
     const info = out[path]!;
     const all = notes.get(path);
     if (info.note === all?.[0] && (info.notes ?? []).join('\n') === (all ?? []).join('\n')) continue;
@@ -545,7 +546,7 @@ async function pagesFor(vault: Vault, path: string, node: DocNode | undefined): 
   const named = metas.get(path)?.pdf;
   if (named !== undefined) {
     const rel = normRel(joinRel(dirOf(path), named));
-    if (rel && (await vault.fs.stat(vault.abs(rel)))?.isDir === false) return rel;
+    if (rel && (await vault.fs.stat(vault.abs(rel)))?.isDir === false && (!isEpubPath(rel) || metas.get(path)?.type === 'note')) return rel;
   }
   return node?.pdf ?? null;
 }
@@ -561,8 +562,8 @@ let indexed: Vault | null = null;
  */
 async function publishDocs(vault: Vault): Promise<void> {
   const now = appNow();
-  // the documents, and the PDFs on their own, each read as the document it stands for (milestone 70)
-  const paths = [...vault.documents(), ...vault.pdfs()];
+  // the documents, and the files on their own, each read as the document it stands for
+  const paths = [...vault.documents(), ...vault.alone()];
   if (indexed !== vault) {
     bodies.clear();
     metas.clear();
@@ -723,8 +724,8 @@ function onEvent(vault: Vault, ev: VaultEvent): void {
       break;
     case 'doc':
       // over a store the write itself was reported with the document's digest (`onIndexed`); a directory has only this,
-      // and a PDF on its own (its state is the vault's, not a row's) has only this anywhere
-      if (!storeOf(vault) || isPdfPath(ev.path)) publishDoc(vault, ev.path, ev.loaded.doc);
+      // and a file on its own (its state is the vault's, not a row's) has only this anywhere
+      if (!storeOf(vault) || isAlonePath(ev.path)) publishDoc(vault, ev.path, ev.loaded.doc);
       break;
     case 'gone': {
       const docs = { ...s.docs };
@@ -821,7 +822,7 @@ async function openVaultNow(path: string): Promise<Vault> {
   };
   // the panes and their tabs come back as they were left, those still there (a session never); from a run before
   // they were kept, the last tab; nothing remembered opens the day, and on a phone the day is the face
-  const there = async (tab: string): Promise<boolean> => tab !== SESSION && (tab === '' || tab === INTAKE || tab === SHELF || !!queueScope(tab) || vault.documents().includes(cardsPath(tab) ?? notesPath(tab) ?? tab) || vault.pdfs().includes(tab) || !!(await vault.fs.stat(vault.abs(tab)))?.isDir);
+  const there = async (tab: string): Promise<boolean> => tab !== SESSION && (tab === '' || tab === INTAKE || tab === SHELF || !!queueScope(tab) || vault.documents().includes(cardsPath(tab) ?? notesPath(tab) ?? tab) || vault.alone().includes(tab) || !!(await vault.fs.stat(vault.abs(tab)))?.isDir);
   let panes = emptyPanes();
   const tab = state.tab;
   const kept = (state as { panes?: { panes?: { tabs?: unknown[] }[] } }).panes;
@@ -1381,7 +1382,7 @@ export function closeTabs(change: (s: Panes) => Panes): void {
 export function reopenClosed(): void {
   const st = useApp.getState();
   const closed = [...st.closedTabs];
-  const has = (p: string): boolean => p === '' || st.files.includes(p) || st.files.includes(`${p}.md`) || !!current?.pdfs().includes(p) || childrenAt(st.tree, p) !== undefined;
+  const has = (p: string): boolean => p === '' || st.files.includes(p) || st.files.includes(`${p}.md`) || !!current?.alone().includes(p) || childrenAt(st.tree, p) !== undefined;
   while (closed.length) {
     const id = closed.pop()!;
     const node = tabNode(id);
@@ -1573,7 +1574,7 @@ export async function setTabs(path: string, on: boolean): Promise<void> {
 export async function renameNode(path: string, name: string): Promise<string> {
   const vault = need();
   const to = await vault.rename(path, name);
-  if (isDoc(to) && to !== path && meta((await vault.read(to)).doc).title !== undefined) {
+  if ((isDoc(to) || isAlonePath(to)) && to !== path && meta((await vault.read(to)).doc).title !== undefined) {
     await vault.update(to, (doc) => setField(doc, 'title', name.trim()));
   }
   return to;
@@ -1666,7 +1667,7 @@ export async function importNode(dir: string, spec: ImportSpec): Promise<string>
 /** A PDF on its own in `dir` (milestone 70): the file, in the reading queue from today, no note beside it; the folder opens. Resolves to its path. */
 export async function importPdfNode(dir: string, spec: ImportPdfSpec): Promise<string> {
   // a PDF lands on its own (milestone 70): the file, enrolled in reading, and no note until one is attached
-  const path = await need().addPdf(dir, { title: spec.title, bytes: spec.bytes, today: spec.today ?? dayOf(appNow()) });
+  const path = await need().addAlone(dir, 'pdf', { title: spec.title, bytes: spec.bytes, today: spec.today ?? dayOf(appNow()) });
   openDir(dir);
   return path;
 }
@@ -1717,25 +1718,11 @@ export async function importAnkiNode(dir: string, decks: MappedDeck[]): Promise<
   return paths;
 }
 
-/**
- * A book as a notebook (milestone 39): a frozen source named for it under
- * `dir` with `tabs: true`, its body the chapters' titles, and its chapters
- * as frozen sources in its children directory, one file per chapter in
- * reading order (`NN title.md`, the title as a field), so they are its
- * tabs; the book's row opens. Resolves to the book's document (`folder`,
- * the directory its chapters are in, for the landing's undo) and the
- * chapters' paths.
- */
-export async function importBookNode(dir: string, book: { title: string; chapters: Chapter[] }, unfold = true): Promise<{ book: string; folder: string; paths: string[] }> {
-  const vault = need();
-  const contents = book.chapters.map((c, i) => `${i + 1}. ${c.title.replace(/\s+/g, ' ').trim() || c.name}`).join('\n');
-  const nb = await vault.importDoc(dir, { title: book.title, text: contents });
-  await vault.update(nb, (doc) => setField(doc, 'tabs', true));
-  const folder = childDirOf(nb);
-  const paths: string[] = [];
-  for (const c of book.chapters) paths.push(await vault.importDoc(folder, { title: c.title, name: c.name, text: c.text }));
-  if (unfold) { openDir(dir); toggleOpen(nb, true); }
-  return { book: nb, folder, paths };
+/** A book in EPUB in `dir` (milestone 99): the file, kept whole, in the reading queue from today. Resolves to its path. */
+export async function importEpubNode(dir: string, spec: { title: string; author: string; bytes: Uint8Array }): Promise<string> {
+  const path = await need().addAlone(dir, 'epub', { title: spec.title, bytes: spec.bytes, today: dayOf(appNow()), state: spec.author ? { author: formatTitle(spec.author) } : {} });
+  openDir(dir);
+  return path;
 }
 
 /** Mark a passage of a text source: a section of the source's note (milestone 50); the source's row opens so the note is visible. */
@@ -1778,13 +1765,15 @@ export function enrolIn(doc: Doc): void {
   const day = dayOf(appNow());
   // a book that comes back in the queue is one being read, wherever on the shelf it stood
   if (m.shelf && m.shelf.on !== 'reading') setField(doc, 'shelf', { ...m.shelf, on: 'reading', since: day });
+  // a book read to its end is read again from its start
+  if (m.place?.pct === 100) setField(doc, 'place', null);
   const ivl = cadence(readPri(m));
-  setField(doc, 'read', m.type === 'note' ? { due: day, ivl, reps: 0 } : { due: day, ivl, reps: 0, pos: 0 });
+  setField(doc, 'read', m.type === 'note' || m.epub !== undefined ? { due: day, ivl, reps: 0 } : { due: day, ivl, reps: 0, pos: 0 });
 }
 
 /** Where a new sibling of `path` goes: a folder itself, else its directory. */
 export function containerOf(path: string): string {
-  return isDoc(path) || isPdfPath(path) ? dirOf(path) : childDirOf(path);
+  return isDoc(path) || isAlonePath(path) ? dirOf(path) : childDirOf(path);
 }
 
 const BARE_KEY = 'ilmi.start.bare';

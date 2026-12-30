@@ -135,7 +135,12 @@ describe('a case ending blank sits on its letter', () => {
 
 describe('the fonts', () => {
   it('declares the Arabic faces from their Arabic files only, and puts them in the stacks', () => {
-    const fonts = readFileSync(join(import.meta.dirname, '../fonts.css'), 'utf8');
+    const all = readFileSync(join(import.meta.dirname, '../fonts.css'), 'utf8').split('\n');
+    // the reader's own (milestone 100) are apart: their Arabic faces have the space too, without which WebKit lays a book out several times slower
+    const books = all.filter((l) => l.startsWith('@font-face { font-family: "Book ') && l.includes('-arabic-'));
+    expect(books.length).toBe(5);
+    for (const l of books) expect(l).toMatch(/unicode-range: U\+0020, U\+0600-06FF/);
+    const fonts = all.filter((l) => !l.includes('font-family: "Book ')).join('\n');
     const urls = Array.from(fonts.matchAll(/url\("([^"]+)"\)/g)).map((m) => m[1]!);
     expect(urls.length).toBe(4);
     for (const u of urls) expect(u).toMatch(/-arabic-(?:wght|\d00)-normal\.woff2$/);

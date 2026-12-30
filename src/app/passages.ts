@@ -10,17 +10,20 @@
 import { PRI_DEFAULT, parseBoxes, type Box, type SectionSchedule } from '../format/index.js';
 import { passageMarksOf } from '../pdf/index.js';
 import { advanceSchedule, broughtBack, newPassage, passageItem, type QueueItem, type ReadAction, type SectionItem } from '../schedule/index.js';
-import { marksHashOf, passageId, type PassageMark } from '../vault/index.js';
-import { allMarks, heldMarks, loadMarks, onMarks, pdfHashOf, setMark } from './book.js';
+import { isEpubPath, marksHashOf, passageId, type PassageMark, type TextPassage } from '../vault/index.js';
+import { allMarks, heldMarks, heldTextMarks, loadMarks, onMarks, pdfHashOf, setMark } from './book.js';
 import { appNow } from './clock.js';
 import { hapticTick } from './haptics.js';
 import { useApp } from './store.js';
 import { boxesLabel } from './written.js';
 import { onHiddenChange, refreshQueue, setExtraItems, setPostponePassage } from './vault.js';
 
+/** Boxes on a PDF's pages, or a range of a book in EPUB. */
+export type AnyPassage = PassageMark | TextPassage;
+
 /** A passage's line as the schedule reads it. */
-export function schedOf(m: PassageMark): SectionSchedule {
-  const s: SectionSchedule = { boxes: m.boxes };
+export function schedOf(m: AnyPassage): SectionSchedule {
+  const s: SectionSchedule = { boxes: 'boxes' in m ? m.boxes : m.range };
   if (m.made !== undefined) s.made = m.made;
   if (m.due !== undefined) s.due = m.due;
   if (m.ivl !== undefined) s.ivl = m.ivl;
@@ -77,14 +80,37 @@ export async function keepPassage(id: string, boxes: readonly Box[]): Promise<{ 
   return { hash, boxes: sched.boxes, ivl: sched.ivl, label: boxesLabel(useApp.getState().docs[id], boxes) };
 }
 
-/** The passage with these boxes in the PDF `hash`, as it is held. */
-export function passageOf(hash: string, boxes: string): PassageMark | null {
-  const m = heldMarks().get(hash)?.[passageId(boxes)];
+/** The document that is the book in EPUB `hash`: the first by path, so every device says the same. */
+export function textDoc(hash: string): string | null {
+  return Object.keys(useApp.getState().docs).filter((id) => isEpubPath(id) && pdfHashOf(id) === hash).sort()[0] ?? null;
+}
+
+/** Keep some words of the book in EPUB at `id` as a passage: made today, back on the cadence of the book's priority. */
+export async function keepWords(id: string, range: string, text: string): Promise<{ hash: string; ivl: number } | null> {
+  const hash = pdfHashOf(id);
+  if (hash === null) return null;
+  const now = appNow();
+  const { boxes: _b, extra: _e, ...line } = newPassage(range, now, useApp.getState().docs[id]?.pri);
+  await setMark(hash, passageId(range), { kind: 'passage', range, text, at: now.getTime(), ...line });
+  hapticTick();
+  return { hash, ivl: line.ivl };
+}
+
+/** The passage with these boxes in the PDF `hash`, or this range in the book, as it is held. */
+export function passageOf(hash: string, boxes: string): AnyPassage | null {
+  const m = heldMarks().get(hash)?.[passageId(boxes)] ?? heldTextMarks().get(hash)?.[passageId(boxes)];
   return m?.kind === 'passage' ? m : null;
 }
 
 /** Take a passage away, or put one back as it was (an undo). */
-export const putPassage = (hash: string, boxes: string, mark: PassageMark | null): Promise<void> => setMark(hash, passageId(boxes), mark);
+export const putPassage = (hash: string, boxes: string, mark: AnyPassage | null): Promise<void> => setMark(hash, passageId(boxes), mark);
+
+/** A passage with another line: what it is, and when it was made, stay. */
+function relined(was: AnyPassage, next: SectionSchedule): AnyPassage | null {
+  if ('boxes' in was) return markOfSched({ ...next, boxes: was.boxes }, was.at);
+  const { boxes: _b, extra: _e, ...line } = next;
+  return { kind: 'passage', range: was.range, text: was.text, at: was.at, ...line };
+}
 
 /** Change a passage's line in place; resolves to an undo that puts it back as it was. Nothing when it is gone. */
 export async function changePassage(hash: string, boxes: string, change: (s: SectionSchedule) => SectionSchedule | null): Promise<(() => Promise<void>) | null> {
@@ -92,7 +118,7 @@ export async function changePassage(hash: string, boxes: string, change: (s: Sec
   const was = passageOf(hash, boxes);
   if (!was) return null;
   const next = change(schedOf(was));
-  const mark = next ? markOfSched({ ...next, boxes: was.boxes }, was.at) : null;
+  const mark = next ? relined(was, next) : null;
   if (!mark) return null;
   await putPassage(hash, boxes, mark);
   return () => putPassage(hash, boxes, was);
@@ -138,6 +164,19 @@ export function passageItems(now: Date): QueueItem[] {
       out.push(item);
     }
   }
+  for (const [hash, marks] of heldTextMarks()) {
+    for (const m of Object.values(marks)) {
+      if (m.kind !== 'passage' || m.due === undefined) continue;
+      const path = textDoc(hash);
+      if (path === null) continue;
+      const pri = docPriOf(path);
+      const key = `${hash}\n${JSON.stringify(m)}\n${path}\n${pri}\n${day}`;
+      const item = kept.get(key) ?? passageItem(path, hash, schedOf(m), now, pri, m.text.replace(/\s+/g, ' '));
+      if (!item) continue;
+      next.set(key, item);
+      out.push(item);
+    }
+  }
   kept = next;
   return out;
 }
@@ -146,8 +185,12 @@ setExtraItems(passageItems);
 setPostponePassage((item) => (item.kind === 'section' ? actOnPassage(item, 'postpone') : Promise.resolve(null)));
 
 /** What the queue reads of the marks: the passages alone, so a bookmark made does not build it again. */
-const signature = (): string => JSON.stringify([...heldMarks()].map(([h, marks]) => [h, passageMarksOf(marks)]).filter(([, list]) => (list as unknown[]).length));
-let seen = '[]';
+const signature = (): string => JSON.stringify([
+  [...heldMarks()].map(([h, marks]) => [h, passageMarksOf(marks)]),
+  [...heldTextMarks()].map(([h, marks]) => [h, Object.values(marks).filter((m) => m.kind === 'passage')]),
+].map((of) => of.filter(([, list]) => (list as unknown[]).length)));
+const NONE = JSON.stringify([[], []]);
+let seen = NONE;
 function follow(): void {
   const now = signature();
   if (now === seen) return;
@@ -161,6 +204,7 @@ onMarks(follow);
 function placedNow(): string {
   const out: string[] = [];
   for (const [hash, marks] of heldMarks()) for (const [, m] of passageMarksOf(marks)) if (m.due !== undefined) out.push(`${hash} ${m.page} ${passageDoc(hash, m.page) ?? ''}`);
+  for (const [hash, marks] of heldTextMarks()) if (Object.values(marks).some((m) => m.kind === 'passage' && m.due !== undefined)) out.push(`${hash} ${textDoc(hash) ?? ''}`);
   return out.join('\n');
 }
 let placed = '';
@@ -178,6 +222,6 @@ useApp.subscribe((s, prev) => {
 function readAll(): void {
   void allMarks().then(follow).catch(console.error);
 }
-useApp.subscribe((s, prev) => { if (s.vault !== prev.vault && s.vault) { seen = '[]'; placed = ''; kept = new Map(); readAll(); } });
+useApp.subscribe((s, prev) => { if (s.vault !== prev.vault && s.vault) { seen = NONE; placed = ''; kept = new Map(); readAll(); } });
 onHiddenChange((paths) => { if (paths.some((p) => marksHashOf(p) !== null)) readAll(); });
 if (useApp.getState().vault) readAll();

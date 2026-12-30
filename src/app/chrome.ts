@@ -25,6 +25,8 @@ export interface HintContext {
   canEnrol: boolean;
   /** A document with pages, open as its pages: the book's own keys apply. */
   pages?: boolean;
+  /** A book in EPUB: its pages are text, chosen as text is (milestone 100). */
+  text?: boolean;
   /** The pages are a written notebook's paper (milestone 82): what a PDF's text gives has no key there. */
   paper?: boolean;
   /** The document's prose is locked: bare `e` and `m` act, since nothing is typed there. */
@@ -41,7 +43,7 @@ export interface HintContext {
 
 const PALETTE: Hint = ['⌘k', 'palette'];
 /** A book's pages: drag a box (again for another), then `e` a passage of the notes or `m` a card or a clip. On an iPad a finger's plain drag is the scroll: it boxes after a hold (`touch.ts`). */
-const book = (c: HintContext): Hint[] => [[c.touch ? 'hold, drag' : 'drag', 'box'], ['e', 'passage'], ['m', 'card']];
+const book = (c: HintContext): Hint[] => c.text ? [['e', 'passage'], ['m', 'card'], ['h', 'highlight']] : [[c.touch ? 'hold, drag' : 'drag', 'box'], ['e', 'passage'], ['m', 'card']];
 /** A book's notes come in over its pages and fold away again: the word over the pages, and this key. */
 const NOTES: Hint = ['⌘\\', 'notes'];
 /** Getting around a book and what is left on its pages (milestones 76, 77). */
@@ -79,6 +81,7 @@ export function hintsFor(c: HintContext): Hint[] {
     case 'extract': {
       const enrol: Hint[] = c.canEnrol ? [['r', c.kind === 'note' ? 'revisit' : 'start reading']] : [];
       // the rest of a book's keys after the ones it had: a narrow window cuts them off, `docs/keys.md` has them all
+      if (c.text) return [['← →', 'pages'], ...book(c), ...enrol, ['[ ]', 'passages'], ['t', 'contents'], ['/', 'search'], ['b', 'bookmark'], NOTES];
       if (c.pages && c.paper) return [...book(c), ['[ ]', 'passages'], ['g', 'page'], ...back(c), NOTES];
       if (c.pages) return [...book(c), ...enrol, ['[ ]', 'passages'], ['/', 'search'], ...back(c), NOTES, ...(c.touch ? [] : MARKS)];
       return [...selKeys(c.frozen, true, word), ...enrol, ['⌘F', 'find'], ['⌘\\', 'split pane']];
@@ -238,8 +241,8 @@ export function contentsRows(entries: readonly { title: string; depth: number; p
 
 /** The contents narrowed by what was typed, by the palette's own ranking; with nothing typed, every entry in the book's order (not the first forty). */
 /** Places left in books as the palette's rows (milestone 77: bookmarks, highlights, marks): each its name, where it is in small type, its page at the right. `⏎` on one is the command `mk:<its index>`. */
-export function placeRows(places: readonly { title: string; sub: string; page: number }[]): Entry[] {
-  return places.map((p, i) => ({ key: `mk:${i}`, title: p.title, sub: p.sub, tag: 'place' as const, page: p.page, target: { command: `mk:${i}` } }));
+export function placeRows(places: readonly { title: string; sub: string; page?: number }[]): Entry[] {
+  return places.map((p, i) => ({ key: `mk:${i}`, title: p.title, sub: p.sub, tag: 'place' as const, ...(p.page === undefined ? {} : { page: p.page }), target: { command: `mk:${i}` } }));
 }
 export function searchContents(rows: Entry[], q: string): Entry[] {
   return q.trim() ? search(rows, q) : rows;

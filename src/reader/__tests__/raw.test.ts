@@ -7,7 +7,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from '../../format/index.js';
-import { clipPage, mapBook, type Epub } from '../../import/index.js';
+import { clipPage } from '../../import/index.js';
 import { allowLongSelectors } from '../../import/__tests__/long-selectors.js';
 import { fromDoc, itemLines, markerNumber, nextMarker, nodeToRaw, numbered, rawToNode, schema, toDoc } from '../index.js';
 
@@ -15,7 +15,6 @@ allowLongSelectors();
 
 const ROOT = join(import.meta.dirname, '../../..');
 const CORPUS = join(ROOT, 'src/format/__tests__/corpus');
-const EPUB = join(ROOT, 'src/import/__tests__/epub/three-chapters.json');
 const PAGES = join(ROOT, 'src/import/__tests__/pages');
 
 function walk(dir: string): string[] {
@@ -32,16 +31,14 @@ const rawBlocks = (text: string): string[] => parse(text).doc.blocks.flatMap((b)
 
 const sources: { label: string; raws: string[] }[] = [];
 for (const p of walk(CORPUS)) sources.push({ label: relative(ROOT, p), raws: rawBlocks(readFileSync(p, 'utf8')) });
-for (const ch of mapBook(JSON.parse(readFileSync(EPUB, 'utf8')) as Epub).chapters) sources.push({ label: `epub: ${ch.title}`, raws: rawBlocks(`${ch.text}\n`) });
 for (const name of readdirSync(PAGES).sort()) {
   const r = clipPage(readFileSync(join(PAGES, name), 'utf8'), 'https://example.org/x');
   if (r) sources.push({ label: `page: ${name}`, raws: rawBlocks(`${r.text}\n`) });
 }
 
 describe('raw blocks through the pair', () => {
-  it('covers the corpus, the book, and the pages', () => {
+  it('covers the corpus and the pages', () => {
     expect(sources.flatMap((s) => s.raws).length).toBeGreaterThan(40);
-    expect(sources.some((s) => s.label.startsWith('epub') && s.raws.length > 0)).toBe(true);
     expect(sources.some((s) => s.label.startsWith('page') && s.raws.length > 0)).toBe(true);
   });
 

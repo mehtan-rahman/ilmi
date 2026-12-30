@@ -5,7 +5,7 @@
 
 import { invoke } from '@tauri-apps/api/core';
 import { fetch } from '@tauri-apps/plugin-http';
-import { HTML_EXT, TEXT_EXT, cleanText, clipPage, readable, titleFromFileName, type AnkiPackage, type Clipped, type Epub } from '../import/index.js';
+import { HTML_EXT, TEXT_EXT, cleanText, clipPage, readable, titleFromFileName, type AnkiPackage, type Clipped } from '../import/index.js';
 import type { ImageGet } from '../vault/index.js';
 import { loadPdf, pdfText } from './pdfjs.js';
 
@@ -13,10 +13,26 @@ export const PDF_EXT = /\.pdf$/i;
 export const APKG_EXT = /\.apkg$/i;
 export const EPUB_EXT = /\.epub$/i;
 
-/** A dropped or picked book in EPUB, read on the Rust side: its metadata and the spine's XHTML in reading order. */
-export async function readEpub(path: string): Promise<Epub> {
-  if (!EPUB_EXT.test(path)) throw new Error('not a book');
-  return invoke<Epub>('read_epub', { path });
+/** A book in EPUB as it is added (milestone 99): the file whole, and what it says of itself. */
+export interface EpubFile {
+  bytes: Uint8Array;
+  /** Its own title, else its file's name. */
+  title: string;
+  author: string;
+  words: number;
+  /** Its cover picture's bytes. */
+  cover: Uint8Array | null;
+}
+
+const unbase64 = (s: string): Uint8Array => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+/** A dropped or picked book in EPUB. Rejects for one that cannot be read, or is locked by its seller. */
+export async function readEpub(path: string): Promise<EpubFile> {
+  const name = fileName(path);
+  if (!EPUB_EXT.test(name)) throw new Error('not a book');
+  const about = await invoke<{ title: string; creators: string[]; words: number; cover: string | null }>('epub_about', { path });
+  const bytes = new Uint8Array(await invoke<ArrayBuffer>('read_dropped_bytes', { path }));
+  return { bytes, title: about.title || titleFromFileName(name.replace(EPUB_EXT, '')), author: about.creators.join('; '), words: about.words, cover: about.cover === null ? null : unbase64(about.cover) };
 }
 
 /** A dropped or picked Anki package, read on the Rust side (the webview cannot open SQLite): its decks, notetypes, notes, and cards as plain data. */

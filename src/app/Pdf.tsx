@@ -117,6 +117,7 @@ import { InkBar, InkToggle } from './InkBar.js';
 import { redo as inkRedo, undo as inkUndo, useInkTools } from './inkTools.js';
 import { CueActions } from '../plugins/CueActions.js';
 import { onPluginAction, publishSelection, toPluginSelection, type PluginSelection } from '../plugins/index.js';
+import { setHighlight } from './highlights.js';
 import { notesOf, notesTabsOf, pdfForNotes, titleOf } from './names.js';
 import { besideAt } from './panes.js';
 import {
@@ -494,21 +495,6 @@ function dropPdfSurface(id: string): void {
 const pdfDo = (ask: Record<string, unknown>): Promise<Record<string, unknown> | null> => import('@tauri-apps/api/core').then((m) => m.invoke<Record<string, unknown>>('ink_pdf_do', { ask })).catch(() => null);
 /** Room left round a notebook's pages on its surface, px at fit: as the reader leaves round a PDF's. */
 const SURFACE_PAD = { top: 18, side: 30, bottom: 80 };
-
-// ── highlights: the CSS Custom Highlight API, one registry for every lens ──
-
-type HighlightKind = 'ilmi-extract' | 'ilmi-hit' | 'ilmi-at';
-const ranges = new Map<string, Range[]>();
-
-/** Replace what `owner` contributes to `kind` and redraw the merged highlight. A webview without the API draws nothing. */
-function setHighlight(owner: string, kind: HighlightKind, list: Range[]): void {
-  ranges.set(`${owner}:${kind}`, list);
-  if (typeof Highlight === 'undefined' || !CSS.highlights) return;
-  const all: Range[] = [];
-  for (const [k, v] of ranges) if (k.endsWith(`:${kind}`)) all.push(...v);
-  if (all.length) CSS.highlights.set(kind, new Highlight(...all));
-  else CSS.highlights.delete(kind);
-}
 
 /** The text nodes of a rendered text layer, in order. */
 function textNodes(layer: Element): Text[] {

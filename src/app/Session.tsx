@@ -23,13 +23,13 @@ import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type 
 import { createPortal } from 'react-dom';
 import { usePaneSlot } from './paneSlot.js';
 import { emitDocAction, emitGrade, runBlockHooks, schedulerSlot, usePlugins, useSlotGaps } from '../plugins/index.js';
-import { PRI_DEFAULT, READ_AF, WRITE_AF, blanks, cardFields, cardForm, type Block, type Card } from '../format/index.js';
+import { PRI_DEFAULT, READ_AF, WRITE_AF, blanks, cardFields, cardForm, parseRange, type Block, type Card } from '../format/index.js';
 import type { CardSchedule, Doc } from '../format/index.js';
 import { GRADES, advanceRead, advanceSection, cadence, dayOf, grownAt, lineKey, advanceWrite, dirPri, neverTested, nextGap, owesLearning, metElsewhere, itemOwesLearning, pacedInterval, perPassOf, postponed, readTarget, regradeFrom, scheduleOf, whenToDate, type CardItem, type Grade, type QueueItem, type ReadItem, type SectionItem, type WriteItem } from '../schedule/index.js';
 import { finishedBy } from './bookshelf.js';
 import { EL_WORD, FORM_LABEL, doneLine, dueLabel, gapLabels, glyphOf, markOf, ownBlank, paceWords, sourceLabel, standing, trailParts, dueTone } from './items.js';
 import { writeDoc } from './sections.js';
-import { queueId } from './names.js';
+import { queueId, titleOf } from './names.js';
 import type { OpenOpts } from './panes.js';
 import { Pdf, pointInView } from './Pdf.js';
 import { MathText } from './MathText.js';
@@ -44,6 +44,9 @@ import { actOnPassage } from './passages.js';
 import { focusInBook } from './bookNotes.js';
 import { activeExamAt, allDocs, currentVault, logDocAction, note, openNode, optionsAt, unlogReading } from './vault.js';
 import { openNotes } from './book.js';
+import { EpubReader } from './EpubReader.js';
+import { goInText, readHere } from './epubLens.js';
+import { isEpubPath } from '../vault/index.js';
 import { sessionEnded } from './sync.js';
 import { gradeAhead, gradeCard, inSteps, learnCard, type Graded } from './grading.js';
 import { hapticFinished, hapticGrade, hapticReveal, hapticTick } from './haptics.js';
@@ -621,7 +624,10 @@ function DocSession({ item, active, onAct, done, onPass, ...nav }: DocProps) {
   const section = item.kind === 'section';
   // a document with pages opens as its book, a section of it at its boxes (`Pdf.tsx`); a section of a note attached to a
   // PDF on its own opens that PDF's pages, the note beside them (milestone 70, `book.ts`)
-  const pages = !!info?.pdf || (section && info?.of !== undefined);
+  // (a book in EPUB is its own reader, a passage of it its words, lit there)
+  const text = isEpubPath(item.path);
+  const [textEnd, setTextEnd] = useState(false);
+  const pages = text || !!info?.pdf || (section && info?.of !== undefined);
   // (a written notebook that is a PDF's note is its own sheets: what is kept on them is shown on them)
   const pagesId = info?.pdf !== undefined ? item.path : info?.of ?? item.path;
   // a note's pass keeps no place (FORMAT.md §3)
@@ -629,8 +635,10 @@ function DocSession({ item, active, onAct, done, onPass, ...nav }: DocProps) {
   const pri = section ? item.pri : info ? info.pri ?? (reading ? info.read?.pri : info.write?.pri) ?? PRI_DEFAULT : item.pri;
   // the book's last page, once its file is read: a marker at or past it makes ⏎ dismiss
   const [last, setLast] = useState<number | null>(null);
-  const atEnd = atEndOf(item, pages, last);
+  const atEnd = text ? reading && textEnd : atEndOf(item, pages, last);
   const on = () => {
+    // the place in view is the place read to, before the book is put off or finished
+    if (text && reading) { void readHere(item.path).then(() => onAct(atEnd ? 'done' : 'on')).catch(failed('done for today')); return; }
     if (atEnd) { onAct('done'); return; }
     if (!reading || note || !barRef.current) { onAct('on'); return; }
     // done for today records the point at the bottom of the view
@@ -643,6 +651,7 @@ function DocSession({ item, active, onAct, done, onPass, ...nav }: DocProps) {
   useEffect(() => {
     if (item.kind !== 'section') return;
     // a passage is on the pages alone: they open at its boxes, lit
+    if (item.passage?.text !== undefined) { const r = parseRange(item.passage.boxes); if (r) goInText(item.path, r, false); return; }
     if (item.passage) { focusInBook(pagesId, item.passage.boxes); return; }
     useApp.setState({ reveal: { path: item.path, index: item.block, heading: item.heading } });
     // a phone's one page stays the pages, at the section's boxes: there is no pane beside them
@@ -661,10 +670,10 @@ function DocSession({ item, active, onAct, done, onPass, ...nav }: DocProps) {
   }, [item, done, atEnd]);
 
   const word = note ? 'note' : item.kind === 'read' && item.extract ? 'extract' : item.kind === 'section' && item.passage ? 'passage' : undefined;
-  const what = plainMath(section ? `${docs[item.path]?.title ?? sourceLabel(item, docs)} › ${item.heading}` : sourceLabel(item, docs));
+  const what = plainMath(section ? `${docs[item.path]?.title ?? titleOf(item.path, docs, null)} › ${item.heading}` : sourceLabel(item, docs));
   return (
     <div className="doc-session" ref={barRef} data-bar-out={!pages && under ? '1' : undefined} data-el={item.kind} data-book={pages ? '1' : '0'}>
-      {pages ? <Pdf id={pagesId} active={active} session readOn={item.kind === 'read'} onLast={setLast} /> : <Reader id={item.path} active={active} />}
+      {text ? <EpubReader key={`${item.path} ${item.kind === 'section' ? item.passage?.boxes : ''}`} id={item.path} active={active} session onEnd={setTextEnd} /> : pages ? <Pdf id={pagesId} active={active} session readOn={item.kind === 'read'} onLast={setLast} /> : <Reader id={item.path} active={active} />}
       <SessionBar under={pages ? null : under} kind={markOf(item)} {...(word ? { word } : {})} pri={pri} what={what} stands={standing(item, appNow(), info?.pages?.first)} pace={paceWords(item, appNow())} glyph={glyphOf(item)} {...nav}>
         {done ? (<>
           <span className="sb-done" data-done={done.action}>{done.word}</span>

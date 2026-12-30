@@ -12,7 +12,8 @@ import { MENU_ID, runMenu } from './menu.js';
 import { hasCards, studyDeck } from './deckOps.js';
 import { SESSION, WRITTEN_GLYPH, folderPaths, slugName, titleOf } from './names.js';
 import { createWritten, whenKnown } from './written.js';
-import { NEW_NAMES, nameOf, type TextHit } from '../vault/index.js';
+import { NEW_NAMES, isEpubPath, nameOf, type TextHit } from '../vault/index.js';
+import { showContents } from './epubLens.js';
 import { MARK_LIST_EMPTY, attachCancelled, attachNewNote, attachNote, bookInFront, followed, lensOf, markList, openNotes, pdfHashOf, takeContents, togglePortalsBeside, type BookContents, type MarkList, type PlaceRow } from './book.js';
 import { canMove, moveAction, moveSection, sectionActions, statusOf } from './sections.js';
 import { plainMath } from './chromeText.js';
@@ -83,8 +84,13 @@ function sectionCommand(): Command[] {
 }
 
 /** `contents of <book>`, while a book's pages are in the pane in front (milestone 76): its outline as a list, as `t` there opens it. */
+/** The book in front: a PDF by its lens, a book in EPUB by its tab. */
+function inFront(): string | null {
+  const id = activeTab(useApp.getState().panes)?.id;
+  return bookInFront() ?? (id !== undefined && isEpubPath(id) ? id : null);
+}
 function contentsCommand(): Command[] {
-  const book = bookInFront();
+  const book = inFront();
   const s = useApp.getState();
   // a written notebook has no outline and no text to make one from
   if (book === null || s.docs[book]?.written) return [];
@@ -97,7 +103,7 @@ const MARK_LIST_NAME: Record<MarkList, string> = { bookmarks: 'bookmarks', highl
 function marksCommands(): Command[] {
   const s = useApp.getState();
   if (!s.vault) return [];
-  const book = bookInFront();
+  const book = inFront();
   const here = book !== null && pdfHashOf(book) !== null ? titleOf(book, s.docs, s.vault) : null;
   return [
     // a written notebook's sheets hold passages, and nothing a PDF's text gives
@@ -106,7 +112,7 @@ function marksCommands(): Command[] {
       { id: 'highlights-here', title: `highlights in ${here}` },
       { id: 'passages-here', title: `passages in ${here}` },
       // a second pane: not on an iPad or a phone, where a portal's mark peeks
-      ...(s.mobile ? [] : [{ id: 'portals-beside', title: followed(book!) ? `close portals beside ${here}` : `portals beside ${here}` }]),
+      ...(s.mobile || isEpubPath(book!) ? [] : [{ id: 'portals-beside', title: followed(book!) ? `close portals beside ${here}` : `portals beside ${here}` }]),
     ] : []),
     { id: 'bookmarks-all', title: 'bookmarks' },
     { id: 'marks', title: 'marks' },
@@ -302,8 +308,12 @@ export function Palette() {
     if ('command' in t && (t.command === 'study' || t.command === 'practice')) { setStudying(t.command); setQ(''); inputRef.current?.focus(); return; }
     if ('command' in t && t.command.startsWith('study:')) { close(); studyDeck(t.command.slice(6)); return; }
     if ('command' in t && t.command.startsWith('practice:')) { close(); studyDeck(t.command.slice(9), { practice: true }); return; }
-    if ('command' in t && t.command === 'contents') { setContents(bookInFront()); setQ(''); inputRef.current?.focus(); return; }
-    if ('command' in t && MARK_LISTS[t.command]) { setListing({ kind: MARK_LISTS[t.command]!, book: bookInFront() }); setQ(''); inputRef.current?.focus(); return; }
+    if ('command' in t && t.command === 'contents') {
+      const front = inFront();
+      // an EPUB's are down the side of its pages
+      if (front !== null && isEpubPath(front)) { close(); showContents(front); return; }
+      setContents(front); setQ(''); inputRef.current?.focus(); return; }
+    if ('command' in t && MARK_LISTS[t.command]) { setListing({ kind: MARK_LISTS[t.command]!, book: inFront() }); setQ(''); inputRef.current?.focus(); return; }
     if ('command' in t && t.command.startsWith('mk:') && listing) {
       const row = places?.[Number(t.command.slice(3))];
       close();
@@ -383,7 +393,7 @@ export function Palette() {
               <span className="pg" data-t={it.tag}>{it.tag === 'place' ? (it.here ? '▸' : '') : <Glyph g={('open' in it.target && docs[it.target.open]?.written) || (it.key === 'at:new' && attaching?.kind === 'written') || it.key === 'x:new-written' ? WRITTEN_GLYPH : ENTRY_GLYPH[it.tag]} />}</span>
               {it.mark ? <Marked title={it.title} mark={it.mark} /> : <MathText className="pt" dir="auto" text={it.math ?? it.title} />}
               <MathText className="psub" dir="auto" text={it.sub} />
-              <span className="ptag">{it.page !== undefined ? `p. ${it.page}` : it.tag === 'shelf' ? '' : it.tag}</span>
+              <span className="ptag">{it.page !== undefined ? `p. ${it.page}` : it.tag === 'shelf' || it.tag === 'place' ? '' : it.tag}</span>
             </div>
           ))}
         </div>

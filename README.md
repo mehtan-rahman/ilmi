@@ -16,7 +16,8 @@ it belongs to:
 - **Reading.** A PDF, a book in EPUB, a clipped web page, or a pasted text is
   a *source*. You read it in passes; a passage you box on a PDF's pages
   comes back on its own schedule, until you dismiss it, and one you select
-  in a text becomes a *section* of your notes that does the same. A source with reading left returns every day, every other day,
+  in a book in EPUB does the same, and in a clipping or a pasted text it becomes a
+  *section* of your notes. A source with reading left returns every day, every other day,
   or every third day by its priority, so a textbook gets finished.
   Books stand on a *shelf*, on spines drawn from their own covers: what you put
   on its `reading` plank is in the day's queue.
@@ -64,8 +65,8 @@ pushed; `docs/development.md` has the details and the signing secrets.
    already have, as a collection named after it; the folder is left as it
    is.
 2. **Drop something on the window**: a PDF lands beside a Markdown file for
-   your notes on it and opens as a book; an EPUB lands as a notebook with a
-   tab per chapter; a `.txt` or `.md` of prose lands as a source; an Anki
+   your notes on it and opens as a book; an EPUB lands whole and opens at its
+   first page, turned or scrolled; a `.txt` or `.md` of prose lands as a source; an Anki
    package as decks; a web address pasted (⌘V) is clipped as Markdown with
    its images.
 3. **Read.** `r` starts reading a source. Drag on a page or select in the
@@ -196,7 +197,7 @@ src/app/        renderer: React, Zustand store, tokens.css
 src/format/     parser and serializer, the only code that reads or writes a document's text
 src/vault/      open, walk, read, write, watch, and reshape a vault; store.ts is a collection's database as its file system, transfer.ts a folder in and out
 src/schedule/   FSRS grading, the reading and writing loops, the queue
-src/import/     text, pages, card lists, Anki, EPUB, SuperMemo, on their way to files
+src/import/     text, pages, card lists, Anki, SuperMemo, on their way to files
 src/pdf/        the book lens's pure side
 src/plugins/    the plugin runtime
 src/sync/       the engine that merges two devices' changes by CRDT; git sync's merge of a file, by the format's rules

@@ -15,6 +15,7 @@
 // left (it was folded away over a book once, and came back only by its
 // toggle there), and its toggle is the one toggle everywhere.
 
+import { isEpubPath } from '../vault/index.js';
 import { SESSION } from './names.js';
 import { activeTab, type Panes } from './panes.js';
 import type { DocInfo } from './store.js';
@@ -61,9 +62,9 @@ export function bookShown(s: Pick<LayoutState, 'panes' | 'docs' | 'sessionEl'>):
   const id = activeTab(s.panes)?.id;
   if (id === SESSION) {
     const item = s.sessionEl?.item;
-    return !!item && (!!s.docs[item.path]?.pdf || (item.kind === 'section' && s.docs[item.path]?.of !== undefined));
+    return !!item && (isEpubPath(item.path) || !!s.docs[item.path]?.pdf || (item.kind === 'section' && s.docs[item.path]?.of !== undefined));
   }
-  return id !== undefined && !!s.docs[id]?.pdf;
+  return id !== undefined && (isEpubPath(id) || !!s.docs[id]?.pdf);
 }
 
 /** Whether the sidebar's column is drawn: as it was left, whatever is open (a book too: opening one does not close the tree). */

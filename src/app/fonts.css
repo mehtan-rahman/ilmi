@@ -44,3 +44,17 @@
   src: url("@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-600-normal.woff2") format("woff2");
   unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
 }
+
+/* ── a book in EPUB (milestone 100) ──
+   What its `Aa` offers beside the reading serif and Plex: Literata (already
+   the app's), EB Garamond, Amiri. The Arabic faces are declared again for a
+   whole book: their ranges take the space in, since a page where every
+   space falls to another face is laid out five times slower by WebKit. */
+@font-face { font-family: "Book Garamond"; font-style: normal; font-display: swap; font-weight: 400 800; size-adjust: 113%; src: url("@fontsource-variable/eb-garamond/files/eb-garamond-latin-wght-normal.woff2") format("woff2"); }
+@font-face { font-family: "Book Garamond"; font-style: italic; font-display: swap; font-weight: 400 800; size-adjust: 113%; src: url("@fontsource-variable/eb-garamond/files/eb-garamond-latin-wght-italic.woff2") format("woff2"); }
+@font-face { font-family: "Book Garamond Ext"; font-style: normal; font-display: swap; font-weight: 400 800; size-adjust: 113%; src: url("@fontsource-variable/eb-garamond/files/eb-garamond-latin-ext-wght-normal.woff2") format("woff2"); unicode-range: U+0100-02FF, U+1E00-1EFF; }
+@font-face { font-family: "Book Naskh"; font-style: normal; font-display: swap; font-weight: 400 700; src: url("@fontsource-variable/noto-naskh-arabic/files/noto-naskh-arabic-arabic-wght-normal.woff2") format("woff2"); unicode-range: U+0020, U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: "Book Amiri"; font-style: normal; font-display: swap; font-weight: 400; src: url("@fontsource/amiri/files/amiri-arabic-400-normal.woff2") format("woff2"); unicode-range: U+0020, U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: "Book Amiri"; font-style: normal; font-display: swap; font-weight: 700; src: url("@fontsource/amiri/files/amiri-arabic-700-normal.woff2") format("woff2"); unicode-range: U+0020, U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: "Book Plex Arabic"; font-style: normal; font-display: swap; font-weight: 400; src: url("@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2") format("woff2"); unicode-range: U+0020, U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: "Book Plex Arabic"; font-style: normal; font-display: swap; font-weight: 600; src: url("@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-600-normal.woff2") format("woff2"); unicode-range: U+0020, U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFC; }

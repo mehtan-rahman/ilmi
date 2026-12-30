@@ -1,20 +1,21 @@
-// The state of the PDFs that stand on their own (FORMAT.md §1, milestone
-// 70): `.ilmi/reading.json`, `{ "<path>.pdf": { "read": "<the read line's
-// attributes>", "pri": <int>, … } }`, keys sorted. A PDF with a note named
-// after it keeps its state in that note's front matter instead.
+// The state of the files that stand on their own (FORMAT.md §1): the PDFs
+// (milestone 70) and the books in EPUB (99). `.ilmi/reading.json`,
+// `{ "<path>.pdf": { "read": "<the read line's attributes>", "pri": <int>,
+// … } }`, keys sorted. A PDF with a note named after it keeps its state in
+// that note's front matter instead.
 //
 // Merging is the engine's (`src/sync/engine.ts`): since milestone 98 each
-// field of each PDF is a register (`~r|<path>|<field>`), so a book read on
+// field of each file is a register (`~r|<path>|<field>`), so a book read on
 // one device and another put on the shelf on the other both stand. This file
 // is the pure side: reading, writing, and what changed between two.
 
 import { baseOf } from './paths.js';
-import { isPdfPath } from './walk.js';
+import { isAlonePath, isPdfPath } from './walk.js';
 
 export const READING_FILE = '.ilmi/reading.json';
 
-/** What `reading.json` keeps for one PDF, each as the front matter would write it. */
-export interface PdfState {
+/** What `reading.json` keeps for one file, each as the front matter would write it. */
+export interface AloneState {
   read?: string;
   pri?: number;
   /** `notes: none` (2026-11-22). */
@@ -22,15 +23,18 @@ export interface PdfState {
   /** Who wrote it, and its place on the shelf (milestone 98). */
   author?: string;
   shelf?: string;
+  /** A name its file's cannot hold, and how far a book in EPUB is read (milestone 99). */
+  title?: string;
+  place?: string;
 }
 
-const LINES = ['read', 'pri', 'notes', 'author', 'shelf'] as const;
+const LINES = ['title', 'read', 'place', 'pri', 'notes', 'author', 'shelf'] as const;
 const LINE = new RegExp(`^(${LINES.join('|')}): (.*)$`);
-const emptyState = (st: PdfState): boolean => LINES.every((k) => st[k] === undefined);
+const emptyState = (st: AloneState): boolean => LINES.every((k) => st[k] === undefined);
 
-/** The front matter a PDF on its own reads as: a source whose pages are itself, with its state. */
-export function pdfFront(path: string, st: PdfState | undefined): string {
-  const lines = ['---', 'type: source', `pdf: ${baseOf(path)}`];
+/** The front matter a file on its own reads as: a source that is that file, with its state. */
+export function aloneFront(path: string, st: AloneState | undefined): string {
+  const lines = ['---', 'type: source', `${isPdfPath(path) ? 'pdf' : 'epub'}: ${baseOf(path)}`];
   for (const k of LINES) if (st?.[k] !== undefined) lines.push(`${k}: ${st[k]}`);
   lines.push('---', '');
   return lines.join('\n');
@@ -43,8 +47,8 @@ function stateValue(key: string, v: unknown): string | number | undefined {
   return typeof v === 'string' && v.trim() ? v.trim() : undefined;
 }
 
-/** The state a document's text holds for a PDF on its own: the lines `reading.json` keeps, nothing else; null when it holds none. */
-export function pdfStateOf(text: string): PdfState | null {
+/** The state a document's text holds for a file on its own: the lines `reading.json` keeps, nothing else; null when it holds none. */
+export function aloneStateOf(text: string): AloneState | null {
   const front = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(text)?.[1] ?? '';
   const out: Record<string, string | number> = {};
   for (const line of front.split('\n')) {
@@ -53,20 +57,20 @@ export function pdfStateOf(text: string): PdfState | null {
     const v = stateValue(m[1]!, m[1] === 'pri' ? Number(m[2]) : m[2]);
     if (v !== undefined) out[m[1]!] = v;
   }
-  return emptyState(out as PdfState) ? null : out as PdfState;
+  return emptyState(out as AloneState) ? null : out as AloneState;
 }
 
 const obj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** The file as typed: a PDF's fields that read, a PDF with none left out. */
-export function cleanReading(raw: unknown): Record<string, PdfState> {
-  const out: Record<string, PdfState> = {};
+/** The file as typed: each entry's fields that read, one with none left out. */
+export function cleanReading(raw: unknown): Record<string, AloneState> {
+  const out: Record<string, AloneState> = {};
   if (!obj(raw)) return out;
   for (const [path, entry] of Object.entries(raw)) {
-    if (!isPdfPath(path) || !obj(entry)) continue;
+    if (!isAlonePath(path) || !obj(entry)) continue;
     const st: Record<string, string | number> = {};
     for (const k of LINES) { const v = stateValue(k, entry[k]); if (v !== undefined) st[k] = v; }
-    if (!emptyState(st as PdfState)) out[path] = st as PdfState;
+    if (!emptyState(st as AloneState)) out[path] = st as AloneState;
   }
   return out;
 }
@@ -80,7 +84,7 @@ export function readingText(states: Record<string, unknown>): string {
 
 // ── field by field, for the merge ────────────────────────────────
 
-/** Every field of every PDF as the registers name them, `<path>|<field>`, its value as JSON (a field this build does not know is kept too); null for a text that is no such file. */
+/** Every field of every entry as the registers name them, `<path>|<field>`, its value as JSON (a field this build does not know is kept too); null for a text that is no such file. */
 export function readingFields(text: string | null): Map<string, string> | null {
   try {
     const v: unknown = JSON.parse(text ?? '');
@@ -109,5 +113,5 @@ export function readingDiff(was: ReadonlyMap<string, string>, now: ReadonlyMap<s
   return out;
 }
 
-/** The fields builds before milestone 98 kept: one of theirs writes the file whole, without the rest. */
-export const heldBefore98 = (id: string): boolean => /\|(?:read|pri|notes)$/.test(id);
+/** What builds before milestone 98 kept: three fields, of PDFs. One of theirs writes the file whole, without the rest. */
+export const heldBefore98 = (id: string): boolean => /\.pdf\|(?:read|pri|notes)$/i.test(id);

@@ -3,6 +3,8 @@
 // Optional properties are absent, never explicitly undefined, so that two docs
 // compare equal with a plain deep-equal.
 
+import type { Place } from './place.js';
+
 export type NodeType = 'note' | 'source' | 'deck' | 'draft' | 'extract';
 export type CardForm = 'cloze' | 'qa' | 'bidir';
 export type SrState = 'new' | 'learning' | 'review' | 'relearning';
@@ -61,6 +63,13 @@ export interface ReadSchedule {
   af?: number;
   /** Read as a fallback when the document has no `pri` field; dropped once it has one. */
   pri?: number;
+  extra?: Extra;
+}
+
+/** The `place:` field: how far a book in EPUB is read, and what of it that is, as a percent (100: to its end). */
+export interface PlaceLine {
+  at: Place;
+  pct?: number;
   extra?: Extra;
 }
 
@@ -239,6 +248,9 @@ export type Field =
   | { key: 'notes'; value: 'none' }
   /** A book on the shelf (milestone 98). */
   | { key: 'shelf'; value: ShelfLine }
+  /** The book in EPUB a document is, and how far it is read (milestone 99). */
+  | { key: 'epub'; value: string }
+  | { key: 'place'; value: PlaceLine }
   /** The colour of its paper, `#rrggbb` in lowercase; without it the paper follows the theme (milestone 87). */
   | { key: 'paper-color'; value: string }
   /** The colour of its rules, its grid's lines and its dots, `#rrggbb` in lowercase. */
@@ -298,7 +310,7 @@ export interface Diagnostic {
 }
 
 export const FIELD_KEYS: readonly FieldKey[] = [
-  'type', 'title', 'frozen', 'imported', 'started', 'read', 'write', 'default-card', 'pri', 'pdf', 'notes', 'shelf', 'url', 'author', 'published', 'tabs',
+  'type', 'title', 'frozen', 'imported', 'started', 'read', 'write', 'default-card', 'pri', 'pdf', 'epub', 'place', 'notes', 'shelf', 'url', 'author', 'published', 'tabs',
   'new-per-day', 'reviews-per-day', 'retention', 'leech', 'leech-action', 'same-day', 'pages', 'exam', 'finish',
   'written', 'paper', 'sheets', 'paper-rule', 'paper-margin', 'paper-margin-right', 'paper-left', 'paper-right', 'paper-margin-line', 'paper-margin-color', 'paper-top', 'paper-bottom', 'paper-size', 'paper-turn', 'pageless', 'paper-color', 'paper-line',
 ];

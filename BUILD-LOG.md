@@ -6,6 +6,19 @@ was verified, what was not, and the prompt to resume with.
 
 ---
 
+## 2026-12-30 — a book in EPUB, whole, read and in the queue (milestones 99–101)
+
+An `.epub` is one document, read in its own lens, turned or scrolled, left to right or right to left; its place, passages,
+highlights and bookmarks are by chapter, paragraph and letter. The splitter into chapters is gone. PLAN 99–101 have the
+decisions. 100 and 101 are one component and were built together.
+
+**Checks.** The suite in two shards and the Rust tests. `ILMI_SMOKE=epub` (`ILMI_READ` two books, `ILMI_PART` `read`, `words`
+or `shapes`) in the Mac's window with a Gutenberg novel and an Arabic one, its shots looked at. It found what the tests had
+not: the pages with no height under a PDF's own rule, a scroll that went back when a chapter above was let go, a bookmark
+that began a letter late after a word broken over two pages, a session opening the book at its tab's page.
+
+**Not checked.** An iPad or an iPhone, or a simulator, for 98 to 101.
+
 ## 2026-12-30 — the shelf (milestone 98); the reader planned (99–101)
 
 The user: "I'm thinking about adding a bookshelf / book reader … Basically kindle / books app replacement", built in and

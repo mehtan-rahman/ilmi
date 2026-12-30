@@ -648,6 +648,20 @@ describe('53\'s merge cases, for rows and text', () => {
       }
     });
 
+    it('a book in EPUB comes whole, read on one device and moved in the queue on the other (milestone 99)', async () => {
+      const { a, b, storage } = await two();
+      const bytes = new Uint8Array(4096).map((_, i) => (i * 7) % 251);
+      await a.fs.writeBytes(join(ROOT, 'small.epub'), bytes);
+      await set(a, 1000, (s) => { s['small.epub'] = { read: 'due=2026-11-05 ivl=2 reps=0', place: 'at=1:1:0 pct=0' }; });
+      await settle(storage, [a, b]);
+      expect([...await b.fs.readBytes(join(ROOT, 'small.epub'))]).toEqual([...bytes]);
+      await set(a, 1000, (s) => { s['small.epub']!.place = 'at=3:2:40 pct=34'; });
+      await set(b, 2000, (s) => { s['small.epub']!.read = 'due=2026-11-09 ivl=4 reps=1'; });
+      await settle(storage, [a, b]);
+      expect((await states(a))['small.epub']).toEqual({ read: 'due=2026-11-09 ivl=4 reps=1', place: 'at=3:2:40 pct=34' });
+      expect(await b.read(P)).toBe(await a.read(P));
+    });
+
     it('a field taken away here and another set there; the last one gone and one set apart', async () => {
       const { a, b, storage } = await two();
       await set(a, 1000, (s) => { delete s['a.pdf']; });

@@ -1401,7 +1401,7 @@ src/app/           renderer: React, Zustand store, tokens.css
 src/format/        parser and serializer, the only code that reads or writes a document's text
 src/vault/         open, walk, read, write, watch, and reshape a vault; pure over an Fs interface. store.ts is a collection's rows as an Fs (tauri-store.ts over the Rust side, mem-store.ts for tests), transfer.ts a folder in and out
 src/schedule/      ts-fsrs grading, the reading and writing loops, the queue query; slot.ts is the scheduler slot's pure side (which cards another scheduler is asked about, its scores laid over the queue), fsrs7.ts FSRS-7 as a scheduler in it
-src/import/        text from a paste, a page, a list of cards, an Anki package, a book in EPUB, or a SuperMemo collection, on its way to a file
+src/import/        text from a paste, a page, a list of cards, an Anki package, or a SuperMemo collection, on its way to a file
 src/pdf/           the PDF lens's pure side: a page's text from pdf.js items, finding a passage again
 src/plugins/       the plugin runtime (api.ts is the typed handle, runtime.ts the loader) and its tweaks section; scheduler.ts is the scheduler slot's runtime (what is registered, the collection's choice, the scores), index.ts starts both over the open collection
 src/sync/          engine.ts merges a collection's changes by CRDT (registers by a clock, a document's text through Loro, the tree and each directory's order from the registers, change files and snapshots in a storage, the PDFs fetched when asked for; src/app/crdt.ts runs it, src/app/storage.ts makes the storages); merge.ts is git sync's merge of one file changed on both devices, src/app/sync.ts its policy over the Rust commands

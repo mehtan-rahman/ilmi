@@ -8,7 +8,7 @@
 import type { DragDropEvent } from '@tauri-apps/api/webview';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { serialize } from '../../format/index.js';
-import type { Mapped, MappedBook } from '../../import/index.js';
+import type { Mapped } from '../../import/index.js';
 import { INTAKE, queueId } from '../names.js';
 import { activeTab, emptyPanes, openTab } from '../panes.js';
 import { useApp } from '../store.js';
@@ -17,15 +17,14 @@ import {
 } from '../land.js';
 
 /** Stubs that record every write; the readers answer what the test says. */
-function stubs(opts: { text?: string; title?: string; decks?: number; chapters?: number; folders?: string[] } = {}) {
+function stubs(opts: { text?: string; title?: string; decks?: number; folders?: string[] } = {}) {
   const calls: string[] = [];
   const removed: string[] = [];
   const decks = Array.from({ length: opts.decks ?? 1 }, (_, i) => ({ name: `d${i}`, title: `Deck ${i + 1}`, dir: [] as string[], cards: 3, scheduled: 0, doc: { blocks: [] } }));
-  const chapters = Array.from({ length: opts.chapters ?? 3 }, (_, i) => ({ n: i + 1, name: `0${i + 1} Chapter ${i + 1}`, title: `Chapter ${i + 1}`, text: 'words words', words: 2 }));
   const fx: LandFx = {
     readText: async (path) => ({ title: opts.title ?? path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, ''), text: opts.text ?? 'A paragraph of prose, nothing like a card.\n\nAnother one after it.' }),
     readPdf: async () => ({ title: 'Two Pages', text: 'page one\n\npage two', bytes: new Uint8Array([37, 80, 68, 70]), pages: 2 }),
-    readBook: async () => ({ title: 'Muqaddimah', creators: ['Ibn Khaldun'], chapters, words: 6, minutes: 1, dropped: { short: 0, images: 0 } }) as unknown as MappedBook,
+    readBook: async () => ({ bytes: new Uint8Array([80, 75, 3, 4]), title: 'Muqaddimah', author: 'Ibn Khaldun', words: 212000, cover: null }),
     readAnki: async () => ({ decks, empty: 0, other: 0, dropped: {}, media: {} }) as unknown as Mapped,
     fetchPage: async (url) => ({ title: 'A Page', text: 'some words here', page: { url, site: 'example.org', author: 'Someone', published: '2026-01-01', images: [], via: 'defuddle', description: '', words: 3 } }) as Awaited<ReturnType<LandFx['fetchPage']>>,
     importText: async (dir, spec) => { calls.push(`text ${dir}|${spec.title}`); return `${dir ? `${dir}/` : ''}${spec.title}.md`; },
@@ -36,9 +35,8 @@ function stubs(opts: { text?: string; title?: string; decks?: number; chapters?:
       return { book: `${folder}.md`, paths: spec.chapters.map((c, i) => `${folder}/0${i + 1} ${c.title}.md`) };
     },
     importBook: async (dir, book) => {
-      calls.push(`book ${dir}|${book.title}|${book.chapters.length}`);
-      const folder = `${dir ? `${dir}/` : ''}${book.title}`;
-      return { book: `${folder}.md`, folder, paths: book.chapters.map((c) => `${folder}/${c.name}.md`) };
+      calls.push(`book ${dir}|${book.title}|${book.author}|${book.bytes.length}`);
+      return `${dir ? `${dir}/` : ''}${book.title}.epub`;
     },
     importDeck: async (dir, spec) => { calls.push(`deck ${dir}|${spec.title}|${spec.doc.blocks.filter((b) => b.kind === 'card').length}|${serialize(spec.doc).includes('tag=nasara') ? 'tags' : 'no tags'}`); return `${dir ? `${dir}/` : ''}${spec.title}.md`; },
     importAnki: async (dir, ds) => { calls.push(`anki ${dir}|${ds.map((d) => d.title).join(',')}`); return ds.map((d) => `${dir ? `${dir}/` : ''}${d.title}.md`); },
@@ -141,16 +139,12 @@ describe('land or ask', () => {
     expect(calls[1]).toBe('pdf books|Stat|4');
   });
 
-  it('an epub lands as a notebook, its chapters as tabs under the book, opening the first', async () => {
-    const { fx, calls } = stubs({ chapters: 12 });
+  it('an epub lands whole, one document, and opens', async () => {
+    const { fx, calls } = stubs();
     const r = await landFile('/Downloads/muqaddimah.epub', 'books', fx);
     if (r.kind !== 'landed') throw new Error('asked');
-    expect(r.landed.line).toBe('placed Muqaddimah, 12 chapters in books/');
-    expect(r.landed.open).toBe('books/Muqaddimah/01 Chapter 1.md');
-    expect(r.landed.written).toHaveLength(13);
-    expect(r.landed.written[0]).toBe('books/Muqaddimah.md');
-    expect(r.landed.folders).toEqual(['books/Muqaddimah']);
-    expect(calls).toEqual(['book books|Muqaddimah|12']);
+    expect(r.landed).toEqual({ line: 'placed Muqaddimah, 212,000 words in books/', open: 'books/Muqaddimah.epub', written: ['books/Muqaddimah.epub'], folders: [] });
+    expect(calls).toEqual(['book books|Muqaddimah|Ibn Khaldun|4']);
   });
 
   it('a .md and a .txt of prose land as sources, in the root too', async () => {
@@ -181,7 +175,8 @@ describe('land or ask', () => {
 
   it('refuses what it cannot read in the intake\'s words', async () => {
     await expect(landFile('/x/a.docx', '', stubs().fx)).rejects.toThrow('not a file ilmi reads');
-    await expect(landFile('/x/empty.epub', '', stubs({ chapters: 0 }).fx)).rejects.toThrow('no chapters in that book');
+    const locked = { ...stubs().fx, readBook: async () => { throw new Error('the book is locked by its seller'); } };
+    await expect(landFile('/x/locked.epub', '', locked)).rejects.toThrow('the book is locked by its seller');
     await expect(landFile('/x/empty.apkg', '', stubs({ decks: 0 }).fx)).rejects.toThrow('no cards in that package');
   });
 });
@@ -195,12 +190,13 @@ describe('undo', () => {
     expect(newFolders(['x.md'], '', before)).toEqual([]);
   });
 
-  it('removes a landed epub\'s folder whole, not chapter by chapter', async () => {
-    const { fx, removed } = stubs({ chapters: 3 });
-    const r = await landFile('/Downloads/muqaddimah.epub', 'books', fx);
+  it('removes a landed pdf book\'s folder whole, not chapter by chapter', async () => {
+    const { fx, removed } = stubs();
+    const chapters = [1, 2, 3].map((n) => ({ title: `Chapter ${n}`, first: n, last: n, text: 'words' }));
+    const r = await landFile('/x/two-pages.pdf', 'books', { ...fx, readPdf: async () => ({ ...(await stubs().fx.readPdf('')), chapters }) });
     if (r.kind !== 'landed') throw new Error('asked');
     await undoLanded(r.landed, fx.remove);
-    expect(removed).toEqual(['books/Muqaddimah', 'books/Muqaddimah.md']);
+    expect(removed).toEqual(['books/Two Pages', 'books/Two Pages.md']);
   });
 
   it('removes a landed file by itself, its pages going with it', async () => {
@@ -220,17 +216,17 @@ describe('several files, the notice, and the intake', () => {
   it('lands one after another, opens each, and holds an undo for the last; the ones that ask wait on the intake', async () => {
     const s = stubs({ text: 'a\tb\nc\td\ne\tf' });
     const landed = await landFiles(['/x/two-pages.pdf', '/x/cards.txt', '/x/muqaddimah.epub'], 'papers', s.fx);
-    expect(landed.map((l) => l.open)).toEqual(['papers/Two Pages.md', 'papers/Muqaddimah/01 Chapter 1.md']);
+    expect(landed.map((l) => l.open)).toEqual(['papers/Two Pages.md', 'papers/Muqaddimah.epub']);
     const st = useApp.getState();
     expect(st.intakeFiles).toEqual(['/x/cards.txt']);
     expect(st.intakeDir).toBe('papers');
     expect(activeTab(st.panes)?.id).toBe(INTAKE);
-    expect(st.notice).toMatchObject({ line: 'placed Muqaddimah, 3 chapters in papers/', open: 'papers/Muqaddimah/01 Chapter 1.md', undo: true });
-    expect(st.log.slice(0, 2)).toEqual(['placed Muqaddimah, 3 chapters in papers/', 'placed Two Pages, 2 pages in papers/']);
+    expect(st.notice).toMatchObject({ line: 'placed Muqaddimah, 212,000 words in papers/', open: 'papers/Muqaddimah.epub', undo: true });
+    expect(st.log.slice(0, 2)).toEqual(['placed Muqaddimah, 212,000 words in papers/', 'placed Two Pages, 2 pages in papers/']);
     await undoNotice();
-    expect(s.removed).toEqual(['papers/Muqaddimah', 'papers/Muqaddimah.md']);
+    expect(s.removed).toEqual(['papers/Muqaddimah.epub']);
     expect(useApp.getState().notice).toBeNull();
-    expect(useApp.getState().log[0]).toBe('undone: placed Muqaddimah, 3 chapters in papers/');
+    expect(useApp.getState().log[0]).toBe('undone: placed Muqaddimah, 212,000 words in papers/');
   });
 
   it('a file it cannot read is a notice, and the rest still land', async () => {

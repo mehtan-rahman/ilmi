@@ -7,11 +7,12 @@ import {
 } from './attrs.js';
 import {
   FIELD_KEYS, MARGIN_LINES, PAPERS, PAPER_INSET_RANGE, PAPER_MARGIN_RANGE, PAPER_RULE_RANGE, PAPER_TOP_RANGE, isField, type CardForm, type Diagnostic, type Doc, type Field, type FieldKey, type FmEntry,
-  type Exam, type Frontmatter, type LeechAction, type MarginLine, type NodeType, type PageRange, type PaperKind, type Plank, type ReadSchedule, type SectionSchedule, type ShelfLine, type SpineType,
+  type Exam, type Frontmatter, type LeechAction, type MarginLine, type NodeType, type PageRange, type PaperKind, type PlaceLine, type Plank, type ReadSchedule, type SectionSchedule, type ShelfLine, type SpineType,
   type WriteSchedule,
 } from './model.js';
 import { parseTags } from './parse.js';
 import { frac3, normalizeBoxes } from './boxes.js';
+import { formatPlace, parsePlace, type Place } from './place.js';
 
 const NODE_TYPES: readonly NodeType[] = ['note', 'source', 'deck', 'draft', 'extract'];
 const CARD_FORMS: readonly CardForm[] = ['cloze', 'qa', 'bidir'];
@@ -59,6 +60,10 @@ export const SECTION_SPECS: AttrSpec<SectionSchedule>[] = [
 ];
 export const WRITE_SPECS: AttrSpec<WriteSchedule>[] = [
   specWhen('due', 'due'), specInt('ivl', 'ivl'), specInt('reps', 'reps'), specNumMin('af', 'af', AF_MIN), specIntRange('pri', 'pri', PRI_MIN, PRI_MAX), specBool('done', 'done'),
+];
+
+export const PLACE_SPECS: AttrSpec<PlaceLine>[] = [
+  { key: 'at', prop: 'at', parse: parsePlace, format: (x) => formatPlace(x as Place) }, specIntRange('pct', 'pct', 0, 100),
 ];
 
 /** The shelf's planks, in the order they stand (milestone 98). */
@@ -160,7 +165,7 @@ function parseValue(key: FieldKey, raw: string, warn: Warn): Field | null {
       const v = parsePri(stripComment(raw));
       return v === null ? null : { key, value: v };
     }
-    case 'pdf':
+    case 'pdf': case 'epub':
     case 'url':
     case 'author': {
       // a file name relative to the document, a page's address, a name: quoted like a title when it must be
@@ -221,6 +226,10 @@ function parseValue(key: FieldKey, raw: string, warn: Warn): Field | null {
     case 'paper-turn': return stripComment(raw) === 'landscape' ? { key, value: 'landscape' } : null;
     case 'pageless': return stripComment(raw) === 'true' ? { key, value: true } : null;
     case 'notes': return stripComment(raw) === 'none' ? { key, value: 'none' } : null;
+    case 'place': {
+      const v = readTyped<Partial<PlaceLine>>(raw, PLACE_SPECS as AttrSpec<Partial<PlaceLine>>[], warn);
+      return v.at === undefined ? null : { key, value: v as PlaceLine };
+    }
     case 'shelf': {
       const v = readTyped<Partial<ShelfLine>>(raw, SHELF_SPECS as AttrSpec<Partial<ShelfLine>>[], warn);
       return v.on === undefined ? null : { key, value: v as ShelfLine };
@@ -392,7 +401,7 @@ export function formatField(f: Field): string {
     case 'read': return attrLine('read', formatAttrs(writeAttrs(withoutDefaultAf(f.value, READ_AF), READ_SPECS)));
     case 'write': return attrLine('write', formatAttrs(writeAttrs(withoutDefaultAf(f.value, WRITE_AF), WRITE_SPECS)));
     case 'pri': return `pri: ${f.value}`;
-    case 'pdf': case 'url': case 'author': return `${f.key}: ${formatTitle(f.value)}`;
+    case 'pdf': case 'epub': case 'url': case 'author': return `${f.key}: ${formatTitle(f.value)}`;
     case 'published': return `published: ${f.value}`;
     case 'tabs': case 'same-day': return `${f.key}: ${f.value ? 'true' : 'false'}`;
     case 'new-per-day': case 'reviews-per-day': case 'leech': case 'leech-action': return `${f.key}: ${f.value}`;
@@ -406,6 +415,7 @@ export function formatField(f: Field): string {
     case 'paper-size': case 'paper-turn': case 'paper-margin-line': return `${f.key}: ${f.value}`;
     case 'pageless': return 'pageless: true';
     case 'notes': return 'notes: none';
+    case 'place': return attrLine('place', formatAttrs(writeAttrs(f.value, PLACE_SPECS)));
     case 'shelf': return attrLine('shelf', formatAttrs(writeAttrs(f.value, SHELF_SPECS)));
     case 'paper-color': case 'paper-line': case 'paper-margin-color': return `${f.key}: ${f.value.toLowerCase()}`;
   }
@@ -443,6 +453,10 @@ export interface Meta {
   tabs?: boolean;
   /** `notes: none`: its pages have no notes and want none (the app offers no `create notes` on them). */
   noNotes?: true;
+  /** `epub`: the document is a book in EPUB, that file (what one on its own reads as; milestone 99). */
+  epub?: string;
+  /** `place`: how far it is read. */
+  place?: PlaceLine;
   /** `shelf`: it is a book on the shelf, and where (milestone 98). */
   shelf?: ShelfLine;
   /** Study options set on this document (§3, *options*); what applies after inheritance is `schedule/options.ts`. */
@@ -527,6 +541,8 @@ export function meta(doc: Doc): Meta {
       case 'tabs': out.tabs = e.value; break;
       case 'notes': out.noNotes = true; break;
       case 'shelf': out.shelf = e.value; break;
+      case 'epub': out.epub = e.value; break;
+      case 'place': out.place = e.value; break;
       case 'new-per-day': out.newPerDay = e.value; break;
       case 'reviews-per-day': out.reviewsPerDay = e.value; break;
       case 'retention': out.retention = e.value; break;

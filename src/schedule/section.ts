@@ -142,9 +142,10 @@ export function passagesOf(blocks: readonly Block[]): Passage[] {
  * Boxes on a PDF's pages that come back by themselves (FORMAT.md §6.5, *a
  * passage*): a section's line with no heading and no note, kept in the
  * PDF's marks. Made today, back on the cadence of `pri` (its document's).
+ * In a book in EPUB, which has no pages, its words' range stands for boxes.
  */
-export function newPassage(boxes: readonly Box[], now: Date, pri?: number): SectionSchedule & { boxes: string; ivl: number } {
+export function newPassage(boxes: readonly Box[] | string, now: Date, pri?: number): SectionSchedule & { boxes: string; ivl: number } {
   const day = dayOf(now);
   const ivl = firstGap(pri);
-  return { made: day, due: addDays(day, ivl), ivl, boxes: formatBoxes(boxes) };
+  return { made: day, due: addDays(day, ivl), ivl, boxes: typeof boxes === 'string' ? boxes : formatBoxes(boxes) };
 }

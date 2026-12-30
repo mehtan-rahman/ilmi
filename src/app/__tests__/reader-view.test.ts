@@ -10,7 +10,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { blanks, parse, type Blank, type Block, type Card } from '../../format/index.js';
-import { mapBook, type Epub } from '../../import/epub.js';
 import { classifyRaw, fromDoc, frozenKey, imageOnly, inlineRanges, makeState, mathEditKey, passage, revealBackward, schema, splitBlocks, toDoc, type ImageLoader } from '../../reader/index.js';
 import { insideMath, withBlank } from '../Composer.js';
 import { imagePath, isRemote, mimeOf } from '../images.js';
@@ -22,7 +21,6 @@ const WOZ = join(CORPUS, 'wozniak-1990.md');
 const MAXWELL = join(CORPUS, 'maxwell.md');
 const SAMPLER = join(CORPUS, '../fleeting/markdown-sampler.md');
 const MARK = join(CORPUS, '../fleeting/markdown-sampler/mark.png');
-const EPUB = join(dirname(fileURLToPath(import.meta.url)), '../../import/__tests__/epub/three-chapters.json');
 
 function mount(blocks: Block[], frozen = false, images?: ImageLoader, props: Partial<DirectEditorProps> = {}): EditorView {
   const state = makeState(blocks, { frozen: () => frozen, pos: 3, ...(images ? { images } : {}) });
@@ -388,10 +386,8 @@ describe('markdown drawn as markdown', () => {
     view.destroy();
   });
 
-  it('draws an EPUB chapter from the fixture: emphasis, strong, the list, the quote', async () => {
-    const book = JSON.parse(await fsp.readFile(EPUB, 'utf8')) as Epub;
-    const chapter = mapBook(book).chapters[0]!;
-    const { doc, diagnostics } = parse(`${chapter.text}\n`);
+  it('draws a chapter of a book split before milestone 99: emphasis, strong, the list, the quote', () => {
+    const { doc, diagnostics } = parse('Every review is a *small wager* against forgetting.\n\nThe **minimum information principle** says the same.\n\n- cost: the minutes\n- payoff: the years\n\n> Familiarity is cheap. Retrieval is the thing that lasts.\n');
     expect(diagnostics).toEqual([]);
     const view = mount(doc.blocks, true);
     expect(view.dom.querySelector('.md-em')?.textContent).toBe('small wager');

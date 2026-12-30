@@ -174,7 +174,7 @@ describe('reading', () => {
         const pos = meta(loaded.doc).type === 'note' ? '' : ` pos=${before.pos ?? 0}`;
         const line = `due=${addDays(TODAY, ivl)} ivl=${ivl} reps=${(before.reps ?? 0) + 1}${pos}${page} af=2`;
         // a PDF on its own keeps its line in `.ilmi/reading.json`, with its `y`; nothing is written into the file
-        if (path.endsWith('.pdf')) expect(vault.pdfState(path)?.read).toBe(line.replace(` pos=${before.pos ?? 0}`, ` pos=${before.pos ?? 0} y=${(before.y ?? 1).toFixed(3)}`));
+        if (path.endsWith('.pdf')) expect(vault.aloneState(path)?.read).toBe(line.replace(` pos=${before.pos ?? 0}`, ` pos=${before.pos ?? 0} y=${(before.y ?? 1).toFixed(3)}`));
         else expect((await fsp.readFile(join(root, path), 'utf8'))).toContain(`read: ${line}\n`);
       }
       // the sources with reading left (at priority 50: every other day) land on the cadence; the note, the extracts and wozniak, read to its end, grow

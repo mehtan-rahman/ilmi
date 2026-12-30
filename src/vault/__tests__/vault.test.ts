@@ -70,13 +70,13 @@ describe('walk', () => {
     expect(books.children.find((n) => n.name === 'alone')).toEqual({ kind: 'doc', name: 'alone', path: 'books/alone.pdf', pdf: 'books/alone.pdf', bare: true });
     // listed apart from the `.md` documents, and its pages are itself
     expect(vault.documents()).not.toContain('books/alone.pdf');
-    expect(vault.pdfs()).toEqual(['books/alone.pdf']);
+    expect(vault.alone()).toEqual(['books/alone.pdf']);
     expect(await vault.pagesOf('books/alone.pdf')).toBe('books/alone.pdf');
     // it reads as a source whose pages are itself, with the state `.ilmi/reading.json` holds; nothing is read from the PDF
     const loaded = await vault.read('books/alone.pdf');
     expect(meta(loaded.doc)).toMatchObject({ type: 'source', pdf: 'alone.pdf', read: { due: '2026-06-02', ivl: 2, reps: 1, pos: 2, y: 0.25 } });
     expect(loaded.doc.blocks).toEqual([]);
-    expect(vault.pdfState('books/alone.pdf')).toEqual({ read: 'due=2026-06-02 ivl=2 reps=1 pos=2 y=0.250' });
+    expect(vault.aloneState('books/alone.pdf')).toEqual({ read: 'due=2026-06-02 ivl=2 reps=1 pos=2 y=0.250' });
     // the note beside it is attached by naming the file, and is not named after it
     expect(meta((await vault.read('books/notes-on-alone.md')).doc).pdf).toBe('alone.pdf');
     expect(await vault.pagesOf('books/notes-on-alone.md')).toBe('books/alone.pdf');
@@ -105,9 +105,9 @@ describe('walk', () => {
     // renamed: the state follows, and the note that named it names the new file
     const to = await vault.rename(PDF, 'standing alone');
     expect(to).toBe('books/standing alone.pdf');
-    expect(vault.pdfs()).toEqual([to]);
-    expect(vault.pdfState(PDF)).toBeUndefined();
-    expect(vault.pdfState(to)).toMatchObject({ pri: 30 });
+    expect(vault.alone()).toEqual([to]);
+    expect(vault.aloneState(PDF)).toBeUndefined();
+    expect(vault.aloneState(to)).toMatchObject({ pri: 30 });
     expect(meta((await vault.read('books/notes-on-alone.md')).doc).pdf).toBe('standing alone.pdf');
     // moved into a folder: the same
     const moved = await vault.move(to, 'papers/archive');
@@ -116,11 +116,11 @@ describe('walk', () => {
     expect(await vault.pagesOf('books/notes-on-alone.md')).toBe(moved);
     // deleted: the file and its state go; restored, both are back
     const removed = await vault.remove(moved);
-    expect(vault.pdfs()).toEqual([]);
+    expect(vault.alone()).toEqual([]);
     expect(await vault.fs.stat(vault.abs('.ilmi/reading.json'))).toBeNull();
     await vault.restore(removed);
-    expect(vault.pdfs()).toEqual([moved]);
-    expect(vault.pdfState(moved)).toMatchObject({ pri: 30 });
+    expect(vault.alone()).toEqual([moved]);
+    expect(vault.aloneState(moved)).toMatchObject({ pri: 30 });
     // and back where the corpus has it, its state as the corpus has it
     await vault.move(moved, 'books');
     await vault.rename('books/standing alone.pdf', 'alone');

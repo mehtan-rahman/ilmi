@@ -1,15 +1,18 @@
-//! A book in EPUB read on this side, as `anki.rs` reads a package. An
-//! `.epub` is a zip: `META-INF/container.xml` names the OPF package file,
-//! whose `<manifest>` lists the files and whose `<spine>` gives the reading
-//! order; chapter titles come from the navigation document (`nav.xhtml`,
-//! the `<nav epub:type="toc">`) in EPUB 3 or `toc.ncx` in EPUB 2, the title
-//! and creators from `<dc:title>` / `<dc:creator>`. What the renderer needs
-//! comes back as plain data: the metadata, and the spine's XHTML items in
-//! order, each with its href, its markup as a string, and the toc title that
-//! points at it (or at an anchor inside it) when one does. Images are listed
-//! by href, not extracted. The XML is read with `quick-xml` leniently: a
-//! document that stops parsing yields what was read before the error.
+//! A book in EPUB read on this side. An `.epub` is a zip: `META-INF/
+//! container.xml` names the OPF package file, whose `<manifest>` lists the
+//! files and whose `<spine>` gives the reading order; the contents come from
+//! the navigation document (`<nav epub:type="toc">`) in EPUB 3 or `toc.ncx`
+//! in EPUB 2, the title and creators from `<dc:title>` / `<dc:creator>`.
+//!
+//! The file is kept whole and never written (milestone 99). It is read once
+//! into plain data and held while it is read: each document of the spine, a
+//! *chapter*, as its *paragraphs* (`epub_text.rs`), so the contents, the
+//! links, a search and a place in the book (`chapter:paragraph:letter`,
+//! FORMAT.md §3) all speak of the same thing. The XML is read with
+//! `quick-xml` leniently: a document that stops parsing yields what was read
+//! before the error.
 
+use crate::epub_text::{self, Block, Styles};
 use base64::Engine as _;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
@@ -17,34 +20,167 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
+/// What is said of a book as it is added: read from the file it is dropped from.
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct Epub {
+pub struct About {
     /// `<dc:title>`, or `""`.
     pub title: String,
     /// Every `<dc:creator>`, in order.
     pub creators: Vec<String>,
-    /// `<dc:language>`, or `""`.
-    pub language: String,
-    /// The spine in reading order, XHTML items only.
-    pub items: Vec<EpubItem>,
-    /// Manifest hrefs of the images, relative to the package file; not extracted.
-    pub images: Vec<String>,
+    pub words: usize,
     /// The cover picture's bytes in base64: the shelf's (milestone 98).
     pub cover: Option<String>,
 }
 
-#[derive(Serialize, Debug, PartialEq)]
-pub struct EpubItem {
-    /// The manifest href, relative to the package file.
-    pub href: String,
-    /// The item's XHTML as a string.
-    pub html: String,
-    /// The first toc entry pointing at the item, or at an anchor inside it.
-    pub title: Option<String>,
-    /// The navigation document itself, when the spine lists it.
-    pub nav: bool,
+/// A book as its reader opens it: everything but the text.
+#[derive(Serialize, Debug, PartialEq, Clone, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Outline {
+    pub title: String,
+    pub creators: Vec<String>,
+    /// `<dc:language>`, or `""`.
+    pub language: String,
+    /// Read from right to left: most of its letters are of such a script, whatever its metadata says.
+    pub rtl: bool,
+    /// What it is laid out in, in order.
+    pub parts: Vec<Part>,
+    /// The contents, or with none the chapters' first headings.
+    pub toc: Vec<TocEntry>,
+    pub words: usize,
+    /// The name of the picture that is its cover, in the file.
+    pub cover: Option<String>,
+}
+
+/// A run of a chapter's paragraphs that begins a page: a chapter (a document of the spine), cut where the contents say
+/// another begins in it, and a very long one again so that none is slow to open.
+#[derive(Serialize, Debug, PartialEq, Clone)]
+pub struct Part {
+    /// The chapter, and its first paragraph, each from 1.
+    pub chapter: usize,
+    pub paragraph: usize,
+    /// How many letters its paragraphs have, in UTF-16, as the renderer counts.
+    pub letters: usize,
+}
+
+#[derive(Serialize, Debug, PartialEq, Clone)]
+pub struct TocEntry {
+    pub title: String,
+    /// How deep it is nested, from 0.
+    pub depth: usize,
+    /// Where it points: a chapter and a paragraph, each from 1.
+    pub chapter: usize,
+    pub paragraph: usize,
+    /// How many of the book's letters stand before it.
+    pub before: usize,
+}
+
+#[derive(Debug)]
+/// A book read: its outline, and its text a chapter at a time.
+pub struct Book {
+    pub outline: Outline,
+    pub chapters: Vec<Vec<Block>>,
+}
+
+impl Book {
+    /// The paragraphs of a part, from 0.
+    pub fn part(&self, n: usize) -> Option<&[Block]> {
+        let p = self.outline.parts.get(n)?;
+        let blocks = &self.chapters[p.chapter - 1];
+        let end = self.outline.parts.get(n + 1).filter(|x| x.chapter == p.chapter).map_or(blocks.len(), |x| x.paragraph - 1);
+        Some(&blocks[p.paragraph - 1..end])
+    }
+}
+
+/// Where some words are: the paragraph's place, the letters from and to in UTF-16, and what stands about them.
+#[derive(Serialize, Debug, PartialEq, Clone)]
+pub struct Found {
+    pub chapter: usize,
+    pub paragraph: usize,
+    pub from: usize,
+    pub to: usize,
+    pub before: String,
+    pub text: String,
+    pub after: String,
+}
+
+/// The first of them, and how many there are.
+#[derive(Serialize, Debug, PartialEq, Clone, Default)]
+pub struct Hits { pub found: Vec<Found>, pub all: usize }
+
+/// A text as it is looked through, and at each of its bytes where the letter it came from stands (in the text's own
+/// bytes): small letters, one kind of quote and of space; in Arabic the marks over letters and the tatweel left out,
+/// the forms of alef one letter, and a final yeh with or without its dots.
+fn folded(text: &str) -> (String, Vec<usize>) {
+    let mut out = String::with_capacity(text.len());
+    let mut at = Vec::with_capacity(text.len() + 1);
+    for (i, c) in text.char_indices() {
+        let mut put = |c: char| { out.push(c); at.resize(out.len(), i); };
+        match c {
+            '\u{64B}'..='\u{655}' | '\u{670}' | '\u{640}' | '\u{AD}' => {}
+            'أ' | 'إ' | 'آ' | 'ٱ' => put('ا'),
+            'ى' => put('ي'),
+            '’' | '‘' => put('\''),
+            '“' | '”' => put('"'),
+            c if c.is_whitespace() => put(' '),
+            c => c.to_lowercase().for_each(put),
+        }
+    }
+    at.push(text.len());
+    (out, at)
+}
+
+/// How much is shown on either side of what was found, in letters.
+const BEFORE: usize = 44;
+const AFTER: usize = 70;
+
+impl Book {
+    /// Every place the words are, the first `most` told.
+    pub fn find(&self, words: &str, most: usize) -> Hits {
+        let q = folded(words.trim()).0;
+        let mut hits = Hits::default();
+        if q.is_empty() { return hits; }
+        for (c, blocks) in self.chapters.iter().enumerate() {
+            for (p, b) in blocks.iter().enumerate() {
+                let (s, at) = folded(&b.text);
+                let mut from = 0;
+                while let Some(i) = s[from..].find(&q) {
+                    let (i, end) = (from + i, from + i + q.len());
+                    from = end;
+                    hits.all += 1;
+                    if hits.found.len() >= most { continue; }
+                    let (a, z) = (at[i], at[end]);
+                    hits.found.push(Found {
+                        chapter: c + 1,
+                        paragraph: p + 1,
+                        from: utf16(&b.text[..a]),
+                        to: utf16(&b.text[..z]),
+                        before: tail(&b.text[..a]),
+                        text: b.text[a..z].to_string(),
+                        after: head(&b.text[z..]),
+                    });
+                }
+            }
+        }
+        hits
+    }
+}
+
+fn utf16(s: &str) -> usize { s.encode_utf16().count() }
+
+/// The end of a text, from a word's start, `…` before it when it was cut.
+fn tail(s: &str) -> String {
+    let Some((i, _)) = s.char_indices().rev().nth(BEFORE) else { return s.into() };
+    let cut = &s[i..];
+    format!("…{}", cut.find(char::is_whitespace).map_or(cut, |w| cut[w..].trim_start()))
+}
+
+fn head(s: &str) -> String {
+    let Some((i, _)) = s.char_indices().nth(AFTER) else { return s.into() };
+    let cut = &s[..i];
+    format!("{}…", cut.rfind(char::is_whitespace).map_or(cut, |w| cut[..w].trim_end()))
 }
 
 /// A `<manifest>` item.
@@ -70,32 +206,40 @@ struct Package {
     cover: Option<String>,
 }
 
+type Zip = zip::ZipArchive<std::fs::File>;
+
 const NCX: &str = "application/x-dtbncx+xml";
 
-/// The book at `path`, read.
-pub fn read_book(path: &Path) -> Result<Epub, String> {
+/// The zip, its package file read, and the directory that file is in.
+fn open(path: &Path) -> Result<(Zip, Package, String), String> {
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipArchive::new(file).map_err(|e| format!("not a zip: {}", e))?;
     let container = entry(&mut zip, "META-INF/container.xml").ok_or_else(|| "no container in the book".to_string())?;
     let opf_path = rootfile(&container).ok_or_else(|| "no package in the book".to_string())?;
     let opf = entry(&mut zip, &opf_path).ok_or_else(|| "no package in the book".to_string())?;
-    let dir = dir_of(&opf_path);
-    let pkg = package(&opf);
+    Ok((zip, package(&opf), dir_of(&opf_path)))
+}
+
+/// What is said of the book at `path` as it is added.
+pub fn about(path: &Path) -> Result<About, String> {
+    let book = read_book(path)?;
+    let o = book.outline;
+    let cover = o.cover.and_then(|name| picture(path, &name).ok()).map(|b| base64::engine::general_purpose::STANDARD.encode(b));
+    Ok(About { title: o.title, creators: o.creators, words: o.words, cover })
+}
+
+/// The book at `path`, read.
+pub fn read_book(path: &Path) -> Result<Book, String> {
+    let (mut zip, pkg, dir) = open(path)?;
     let by_id: HashMap<&str, &Item> = pkg.items.iter().map(|i| (i.id.as_str(), i)).collect();
-
-    // the table of contents: the nav document first, the NCX when there is none or it names nothing
-    let mut toc: HashMap<String, String> = HashMap::new();
-    if let Some(nav) = pkg.items.iter().find(|i| has_property(i, "nav")) {
-        read_toc(&mut zip, &dir, nav, nav_toc, &mut toc);
-    }
-    if toc.is_empty() {
-        let ncx = pkg.toc.as_deref().and_then(|id| by_id.get(id).copied()).or_else(|| pkg.items.iter().find(|i| i.media == NCX));
-        if let Some(ncx) = ncx {
-            read_toc(&mut zip, &dir, ncx, ncx_toc, &mut toc);
-        }
+    if entry(&mut zip, "META-INF/encryption.xml").is_some_and(|x| locked(&x)) {
+        return Err("the book is locked by its seller".into());
     }
 
-    let mut items = Vec::new();
+    let mut styles = Styles::default();
+    let mut read = Vec::new();
+    // where each document is among the chapters, by its zip path
+    let mut at: HashMap<String, usize> = HashMap::new();
     for idref in &pkg.spine {
         let Some(item) = by_id.get(idref.as_str()) else { continue };
         if !is_xhtml(item) {
@@ -103,11 +247,143 @@ pub fn read_book(path: &Path) -> Result<Epub, String> {
         }
         let path = resolve(&dir, &item.href);
         let Some(html) = entry(&mut zip, &path) else { continue };
-        items.push(EpubItem { href: item.href.clone(), html, title: toc.get(&path).cloned(), nav: has_property(item, "nav") });
+        let chapter = epub_text::read(&html, &path, &mut styles, &mut |p| bytes(&mut zip, p));
+        at.entry(path).or_insert(read.len());
+        read.push(chapter);
     }
-    let images = pkg.items.iter().filter(|i| i.media.starts_with("image/")).map(|i| i.href.clone()).collect();
-    let cover = cover_item(&pkg).and_then(|i| bytes(&mut zip, &resolve(&dir, &i.href))).map(|b| base64::engine::general_purpose::STANDARD.encode(b));
-    Ok(Epub { title: pkg.title, creators: pkg.creators, language: pkg.language, items, images, cover })
+    if read.iter().all(|c| c.blocks.is_empty()) {
+        return Err("no text in the book".into());
+    }
+
+    // a link's target, `<zip path>#<id>`, as a place: the chapter from 1, and the paragraphs it is, from 1
+    let place = |target: &str| -> Option<(usize, usize, usize)> {
+        let (path, id) = target.split_once('#').unwrap_or((target, ""));
+        let c = *at.get(path)?;
+        let last = read[c].blocks.len().max(1);
+        let (from, to) = read[c].anchors.get(id).copied().unwrap_or((0, 1));
+        let from = from.min(last - 1);
+        Some((c + 1, from + 1, to.clamp(from + 1, last)))
+    };
+
+    // the contents: the nav document first, the NCX when there is none or it names nothing
+    let mut entries = pkg.items.iter().find(|i| has_property(i, "nav")).map(|nav| read_toc(&mut zip, &dir, nav, nav_toc)).unwrap_or_default();
+    if entries.is_empty() {
+        let ncx = pkg.toc.as_deref().and_then(|id| by_id.get(id).copied()).or_else(|| pkg.items.iter().find(|i| i.media == NCX));
+        entries = ncx.map(|ncx| read_toc(&mut zip, &dir, ncx, ncx_toc)).unwrap_or_default();
+    }
+    let mut toc: Vec<TocEntry> = entries
+        .into_iter()
+        .filter_map(|(target, title, depth)| place(&target).map(|(chapter, paragraph, _)| TocEntry { title, depth, chapter, paragraph, before: 0 }))
+        .collect();
+    if toc.is_empty() {
+        let heading = |c: usize| read[c].blocks.iter().find(|b| b.kind == "h").map(|b| b.text.replace('\n', " "));
+        toc = (0..read.len()).filter_map(|c| heading(c).map(|title| TocEntry { title, depth: 0, chapter: c + 1, paragraph: 1, before: 0 })).collect();
+    }
+    let letters = |c: usize, to: usize| read[c].blocks.iter().take(to).map(Block::letters).sum::<usize>();
+    for t in &mut toc { t.before = (0..t.chapter - 1).map(|c| letters(c, usize::MAX)).sum::<usize>() + letters(t.chapter - 1, t.paragraph - 1); }
+    let parts = parts(&read, &toc);
+    let mut chapters: Vec<Vec<Block>> = read.iter().map(|c| c.blocks.clone()).collect();
+    for b in chapters.iter_mut().flatten() {
+        // a link to nowhere in the book is only its words
+        b.spans.retain_mut(|s| match (s.kind, &s.to) {
+            ("a" | "n", Some(t)) if !epub_text::outside(t) => match place(t) {
+                Some((c, p, to)) => {
+                    s.to = Some(if s.kind == "n" && to > p { format!("{c}:{p}-{to}") } else { format!("{c}:{p}") });
+                    true
+                }
+                None => false,
+            },
+            _ => true,
+        });
+    }
+    let (mut rtl, mut ltr, mut words) = (0usize, 0usize, 0usize);
+    for b in chapters.iter().flatten() {
+        words += b.text.split_whitespace().count();
+        for c in b.text.chars().filter(|c| c.is_alphabetic()) {
+            if is_rtl(c) { rtl += 1 } else { ltr += 1 }
+        }
+    }
+    let cover = cover_item(&pkg).map(|i| resolve(&dir, &i.href));
+    Ok(Book { outline: Outline { title: pkg.title, creators: pkg.creators, language: pkg.language, rtl: rtl > ltr, parts, toc, words, cover }, chapters })
+}
+
+/// A part longer than this is cut again, at the first heading past half of it, or where it reaches it.
+const LONG: usize = 90_000;
+
+/// The parts a book is laid out in. An entry of the contents inside a chapter begins one when it is no deeper than the
+/// ones that begin a chapter: a section of a chapter stays on its page.
+fn parts(read: &[epub_text::Chapter], toc: &[TocEntry]) -> Vec<Part> {
+    let depth = toc.iter().filter(|t| t.paragraph == 1).map(|t| t.depth).max().unwrap_or(0);
+    let mut out: Vec<Part> = Vec::new();
+    for (c, chapter) in read.iter().enumerate() {
+        let mut now = Part { chapter: c + 1, paragraph: 1, letters: 0 };
+        for (i, b) in chapter.blocks.iter().enumerate() {
+            let begins = toc.iter().any(|t| t.chapter == c + 1 && t.paragraph == i + 1 && t.depth <= depth);
+            if i > 0 && (begins || now.letters >= LONG || (now.letters >= LONG / 2 && b.kind == "h" && chapter.blocks[i - 1].kind != "h" && long_from(chapter, now.paragraph))) {
+                out.push(std::mem::replace(&mut now, Part { chapter: c + 1, paragraph: i + 1, letters: 0 }));
+            }
+            now.letters += b.letters();
+        }
+        if !chapter.blocks.is_empty() { out.push(now); }
+    }
+    out
+}
+
+/// Whether a chapter is long from its paragraph `from` on.
+fn long_from(c: &epub_text::Chapter, from: usize) -> bool {
+    let mut n = 0;
+    c.blocks[from - 1..].iter().any(|b| { n += b.letters(); n > LONG })
+}
+
+/// Hebrew, Arabic, Syriac, Thaana, N'Ko and their presentation forms.
+fn is_rtl(c: char) -> bool {
+    matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF)
+}
+
+/// A picture of the book at `path`, by its zip path.
+pub fn picture(path: &Path, name: &str) -> Result<Vec<u8>, String> {
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| format!("not a zip: {}", e))?;
+    bytes(&mut zip, name).ok_or_else(|| format!("{name}: not in the book"))
+}
+
+/// The books being read, the latest first: a few, each read from its file once.
+#[derive(Default)]
+pub struct Books(Mutex<Vec<(String, Arc<Book>)>>);
+const HELD: usize = 3;
+
+impl Books {
+    /// The book whose file is named `hash`, read from `file` when it is not held.
+    pub fn get(&self, hash: &str, file: impl FnOnce() -> Result<std::path::PathBuf, String>) -> Result<Arc<Book>, String> {
+        let mut held = self.0.lock().unwrap();
+        if let Some(i) = held.iter().position(|(h, _)| h == hash) {
+            let hit = held.remove(i);
+            held.insert(0, hit);
+        } else {
+            let book = Arc::new(read_book(&file()?)?);
+            held.insert(0, (hash.to_string(), book));
+            held.truncate(HELD);
+        }
+        Ok(held[0].1.clone())
+    }
+}
+
+/// Whether a book's `encryption.xml` locks more than its fonts, whose scrambling is no lock.
+fn locked(xml: &str) -> bool {
+    let mut r = reader(xml);
+    let mut method = String::new();
+    loop {
+        match r.read_event() {
+            Ok(Event::Start(e)) | Ok(Event::Empty(e)) => match e.local_name().as_ref() {
+                "EncryptedData" => method.clear(),
+                "EncryptionMethod" => method = attr(&e, "Algorithm").unwrap_or_default(),
+                "CipherReference" if !method.contains("idpf.org/2008/embedding") && !method.contains("ns.adobe.com/pdf/enc") => return true,
+                _ => {}
+            },
+            Ok(Event::Eof) | Err(_) => return false,
+            _ => {}
+        }
+    }
 }
 
 /// The picture the book calls its cover: by its property (EPUB 3), by the package's `<meta>` (EPUB 2; some give the
@@ -121,27 +397,28 @@ fn cover_item(pkg: &Package) -> Option<&Item> {
         .or_else(|| pictures().find(|i| i.id.to_lowercase().contains("cover") || i.href.to_lowercase().contains("cover")))
 }
 
-/// The titles a table of contents gives, by the zip path each points at; the first entry for a path wins.
-fn read_toc(zip: &mut zip::ZipArchive<std::fs::File>, dir: &str, item: &Item, parse: fn(&str) -> Vec<(String, String)>, toc: &mut HashMap<String, String>) {
+/// A table of contents' entries: where each points (`<zip path>#<id>`), its title, how deep it is nested.
+fn read_toc(zip: &mut Zip, dir: &str, item: &Item, parse: fn(&str) -> Vec<(String, String, usize)>) -> Vec<(String, String, usize)> {
     let path = resolve(dir, &item.href);
-    let Some(xml) = entry(zip, &path) else { return };
+    let Some(xml) = entry(zip, &path) else { return Vec::new() };
     let base = dir_of(&path);
-    for (href, title) in parse(&xml) {
-        if !title.is_empty() {
-            toc.entry(resolve(&base, &href)).or_insert(title);
-        }
-    }
+    parse(&xml).into_iter().filter(|(_, title, _)| !title.is_empty()).map(|(href, title, depth)| (target(&base, &href), title, depth)).collect()
+}
+
+/// `href` as `<zip path>#<id>`, resolved against `dir`.
+pub(crate) fn target(dir: &str, href: &str) -> String {
+    format!("{}#{}", resolve(dir, href), href.split_once('#').map(|(_, id)| percent_decode(id)).unwrap_or_default())
 }
 
 /// A zip entry as text, lossily decoded, a byte-order mark dropped; `None` when it is not there.
-fn entry(zip: &mut zip::ZipArchive<std::fs::File>, name: &str) -> Option<String> {
+fn entry(zip: &mut Zip, name: &str) -> Option<String> {
     let bytes = bytes(zip, name)?;
     let text = String::from_utf8_lossy(&bytes);
     Some(text.strip_prefix('\u{feff}').unwrap_or(&text).to_string())
 }
 
 /// A zip entry's bytes; `None` when it is not there.
-fn bytes(zip: &mut zip::ZipArchive<std::fs::File>, name: &str) -> Option<Vec<u8>> {
+fn bytes(zip: &mut Zip, name: &str) -> Option<Vec<u8>> {
     let mut file = zip.by_name(name).ok()?;
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes).ok()?;
@@ -158,7 +435,7 @@ fn has_property(item: &Item, name: &str) -> bool {
 
 // ── paths ────────────────────────────────────────────────────────
 
-fn dir_of(path: &str) -> String {
+pub(crate) fn dir_of(path: &str) -> String {
     path.rfind('/').map(|i| path[..i].to_string()).unwrap_or_default()
 }
 
@@ -181,7 +458,7 @@ fn percent_decode(s: &str) -> String {
 }
 
 /// `href` as a zip path, resolved against the directory `dir`: the fragment and query dropped, percent-escapes decoded, `.` and `..` folded.
-fn resolve(dir: &str, href: &str) -> String {
+pub(crate) fn resolve(dir: &str, href: &str) -> String {
     let bare = href.split(['#', '?']).next().unwrap_or("");
     let decoded = percent_decode(bare);
     let mut parts: Vec<&str> = if decoded.starts_with('/') { Vec::new() } else { dir.split('/').filter(|s| !s.is_empty()).collect() };
@@ -199,16 +476,17 @@ fn resolve(dir: &str, href: &str) -> String {
 
 // ── xml ──────────────────────────────────────────────────────────
 
-fn reader(xml: &str) -> Reader<&[u8]> {
+pub(crate) fn reader(xml: &str) -> Reader<&[u8]> {
     let mut r = Reader::from_str(xml);
     let c = r.config_mut();
     c.check_end_names = false;
     c.allow_unmatched_ends = true;
+    c.allow_dangling_amp = true;
     r
 }
 
 /// The value of the attribute whose local name is `name`.
-fn attr(e: &BytesStart, name: &str) -> Option<String> {
+pub(crate) fn attr(e: &BytesStart, name: &str) -> Option<String> {
     e.attributes().flatten().find(|a| a.key.local_name().as_ref() == name).map(|a| match a.normalized_value(XmlVersion::Implicit1_0) {
         Ok(v) => v.into_owned(),
         Err(_) => a.value.to_string(),
@@ -220,29 +498,8 @@ fn collapse(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// A general reference's text: character references, the XML five, and the HTML entities a navigation document tends to carry; anything else is nothing.
-fn entity(name: &str) -> &'static str {
-    match name {
-        "amp" => "&",
-        "lt" => "<",
-        "gt" => ">",
-        "quot" => "\"",
-        "apos" => "'",
-        "nbsp" => "\u{a0}",
-        "mdash" => "\u{2014}",
-        "ndash" => "\u{2013}",
-        "hellip" => "\u{2026}",
-        "lsquo" => "\u{2018}",
-        "rsquo" => "\u{2019}",
-        "ldquo" => "\u{201c}",
-        "rdquo" => "\u{201d}",
-        "copy" => "\u{a9}",
-        _ => "",
-    }
-}
-
 /// Append the text an event carries to `buf`, references resolved.
-fn push_text(buf: &mut String, ev: &Event) {
+pub(crate) fn push_text(buf: &mut String, ev: &Event) {
     match ev {
         Event::Text(t) => buf.push_str(&t.xml10_content()),
         Event::CData(c) => buf.push_str(&c.xml10_content()),
@@ -257,7 +514,7 @@ fn push_text(buf: &mut String, ev: &Event) {
                     buf.push(c);
                 }
             } else {
-                buf.push_str(entity(&name));
+                buf.push_str(quick_xml::escape::resolve_html5_entity(&name).unwrap_or(""));
             }
         }
         _ => {}
@@ -355,11 +612,12 @@ fn manifest_item(pkg: &mut Package, e: &BytesStart) {
     }
 }
 
-/// An EPUB 3 navigation document: every link inside `<nav epub:type="toc">`, as (href, title), in document order.
-fn nav_toc(xml: &str) -> Vec<(String, String)> {
+/// An EPUB 3 navigation document: every link inside `<nav epub:type="toc">`, as (href, title, depth), in document order.
+fn nav_toc(xml: &str) -> Vec<(String, String, usize)> {
     let mut r = reader(xml);
     let mut out = Vec::new();
-    let mut depth = 0usize;
+    // how deep inside the nav, and how many lists of it are open
+    let (mut depth, mut lists) = (0usize, 0usize);
     let mut link: Option<(String, String)> = None;
     loop {
         match r.read_event() {
@@ -368,20 +626,20 @@ fn nav_toc(xml: &str) -> Vec<(String, String)> {
                 let name = name.as_ref();
                 if depth > 0 {
                     depth += 1;
-                    if name == "a" {
-                        if let Some(href) = attr(&e, "href") {
-                            link = Some((href, String::new()));
-                        }
+                    match name {
+                        "ol" => lists += 1,
+                        "a" => link = attr(&e, "href").map(|href| (href, String::new())),
+                        _ => {}
                     }
-                } else if name == "nav" && attr(&e, "type").map_or(false, |t| t.split_whitespace().any(|w| w == "toc")) {
+                } else if name == "nav" && attr(&e, "type").is_some_and(|t| t.split_whitespace().any(|w| w == "toc")) {
                     depth = 1;
                 }
             }
             Ok(Event::End(e)) if depth > 0 => {
-                if e.local_name().as_ref() == "a" {
-                    if let Some((href, text)) = link.take() {
-                        out.push((href, collapse(&text)));
-                    }
+                match e.local_name().as_ref() {
+                    "ol" => lists = lists.saturating_sub(1),
+                    "a" => out.extend(link.take().map(|(href, text)| (href, collapse(&text), lists.saturating_sub(1)))),
+                    _ => {}
                 }
                 depth -= 1;
             }
@@ -395,28 +653,33 @@ fn nav_toc(xml: &str) -> Vec<(String, String)> {
     }
 }
 
-/// An EPUB 2 NCX: every `<navPoint>`'s label and content source, as (src, label), in document order.
-fn ncx_toc(xml: &str) -> Vec<(String, String)> {
+/// An EPUB 2 NCX: every `<navPoint>`'s content source, label and depth, in document order.
+fn ncx_toc(xml: &str) -> Vec<(String, String, usize)> {
     let mut r = reader(xml);
     let mut out = Vec::new();
+    let mut points = 0usize;
     let mut in_text = false;
     let mut buf = String::new();
     let mut label = String::new();
     loop {
         match r.read_event() {
+            Ok(Event::Start(e)) | Ok(Event::Empty(e)) if e.local_name().as_ref() == "content" => out.extend(attr(&e, "src").map(|src| (src, collapse(&label), points.saturating_sub(1)))),
             Ok(Event::Start(e)) => match e.local_name().as_ref() {
+                "navPoint" => points += 1,
                 "text" => {
                     in_text = true;
                     buf.clear();
                 }
-                "content" => out.extend(attr(&e, "src").map(|src| (src, collapse(&label)))),
                 _ => {}
             },
-            Ok(Event::Empty(e)) if e.local_name().as_ref() == "content" => out.extend(attr(&e, "src").map(|src| (src, collapse(&label)))),
-            Ok(Event::End(e)) if in_text && e.local_name().as_ref() == "text" => {
-                in_text = false;
-                label = buf.clone();
-            }
+            Ok(Event::End(e)) => match e.local_name().as_ref() {
+                "navPoint" => points = points.saturating_sub(1),
+                "text" if in_text => {
+                    in_text = false;
+                    label = buf.clone();
+                }
+                _ => {}
+            },
             Ok(Event::Eof) | Err(_) => return out,
             Ok(ev) => {
                 if in_text {
@@ -571,10 +834,8 @@ pub mod tests {
         dir.join(name)
     }
 
-    #[test]
-    fn reads_the_three_chapter_book() {
-        let epub = scratch("three-chapters.epub");
-        write_book(&epub, &[
+    fn small_book(path: &Path) {
+        write_book(path, &[
             ("META-INF/container.xml", CONTAINER.as_bytes()),
             ("OEBPS/content.opf", OPF3.as_bytes()),
             ("OEBPS/nav.xhtml", NAV.as_bytes()),
@@ -582,31 +843,122 @@ pub mod tests {
             ("OEBPS/ch1.xhtml", CH1.as_bytes()),
             ("OEBPS/ch2.xhtml", CH2.as_bytes()),
             ("OEBPS/ch3.xhtml", CH3.as_bytes()),
-            ("OEBPS/images/map.png", b"\x89PNG\r\n\x1a\nmap"),
+            ("OEBPS/images/map.png", b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x01\x40\0\0\0\xc8"),
             ("OEBPS/images/orn.png", b"\x89PNG\r\n\x1a\norn"),
             ("OEBPS/style.css", b"p { margin: 0 }"),
         ]);
-        let book = read_book(&epub).unwrap();
-        assert_eq!(book.title, "The Small Book");
-        assert_eq!(book.creators, ["A. Author"]);
-        assert_eq!(book.language, "en");
-        assert_eq!(book.items.iter().map(|i| i.href.as_str()).collect::<Vec<_>>(), ["cover.xhtml", "nav.xhtml", "ch1.xhtml", "ch2.xhtml", "ch3.xhtml"]);
-        assert_eq!(book.items.iter().map(|i| i.nav).collect::<Vec<_>>(), [false, true, false, false, false]);
-        assert_eq!(
-            book.items.iter().map(|i| i.title.as_deref()).collect::<Vec<_>>(),
-            [None, None, Some("One: the premise"), None, Some("Three: the close")]
-        );
-        assert_eq!(book.items[0].html, COVER);
-        assert!(book.items[3].html.contains("<h2>Two: the middle</h2>"));
-        assert_eq!(book.images, ["images/map.png", "images/orn.png"]);
+    }
 
+    #[test]
+    fn reads_the_three_chapter_book() {
+        let epub = scratch("three-chapters.epub");
+        small_book(&epub);
+        let book = read_book(&epub).unwrap();
+        let o = &book.outline;
+        assert_eq!((o.title.as_str(), o.creators[0].as_str(), o.language.as_str(), o.rtl), ("The Small Book", "A. Author", "en", false));
+        // the navigation document is a page of the book like any other
+        assert_eq!(o.parts.iter().map(|p| (p.chapter, p.paragraph)).collect::<Vec<_>>(), [(1, 1), (2, 1), (3, 1), (4, 1), (5, 1)]);
+        assert_eq!(o.toc.iter().map(|t| (t.title.as_str(), t.depth, t.chapter, t.paragraph)).collect::<Vec<_>>(), [("One: the premise", 0, 3, 1), ("Three: the close", 0, 5, 1)]);
+        let one = &book.chapters[2];
+        assert_eq!(one.iter().map(|b| b.kind).collect::<Vec<_>>(), ["h", "p", "p", "li", "li", "p", "p"]);
+        assert!(one[1].text.ends_with("for the price of an afternoon."), "the footnote's number is out of the text");
+        assert_eq!(one[1].spans.last().unwrap(), &epub_text::Span { from: one[1].letters(), to_letter: one[1].letters(), kind: "n", to: Some("3:7".into()), label: Some("1".into()) });
+        assert_eq!((one[1].spans[0].kind, one[1].spans[0].from, one[1].spans[0].to_letter), ("i", 18, 29));
+        let a = one[2].spans.iter().find(|s| s.kind == "a").unwrap();
+        assert_eq!(a.to.as_deref(), Some("5:1"));
+        assert_eq!((one[3].marker.as_deref(), one[3].level, one[5].quote), (Some("•"), 1, 1));
+        assert!(one[6].note);
+        assert_eq!(one[6].text, "A note on the wager, for the curious.");
+        let map = &book.chapters[3][2];
+        assert_eq!((map.kind, map.src.as_deref(), map.w, map.h, map.marker.as_deref()), ("img", Some("OEBPS/images/map.png"), 320, 200, Some("A map of the valley")));
+        assert_eq!(book.chapters[3][3].kind, "cap");
+        assert_eq!(o.parts[4].letters, book.chapters[4].iter().map(|b| b.letters()).sum::<usize>());
+        assert_eq!(picture(&epub, "OEBPS/images/orn.png").unwrap(), b"\x89PNG\r\n\x1a\norn");
+        let about = about(&epub).unwrap();
+        assert_eq!((about.title.as_str(), about.words, about.cover), ("The Small Book", o.words, None));
+
+        // for the renderer's tests: the file, and what it reads as
         if let Ok(dir) = std::env::var("ILMI_EPUB_FIXTURE") {
             let dir = Path::new(&dir);
             std::fs::create_dir_all(dir).unwrap();
             std::fs::copy(&epub, dir.join("three-chapters.epub")).unwrap();
-            let json = serde_json::to_string_pretty(&book).unwrap();
+            let json = serde_json::to_string_pretty(&serde_json::json!({ "outline": o, "parts": (0..o.parts.len()).map(|n| book.part(n).unwrap()).collect::<Vec<_>>() })).unwrap();
             std::fs::write(dir.join("three-chapters.json"), format!("{}\n", json)).unwrap();
         }
+    }
+
+    #[test]
+    fn words_are_found_whatever_their_case_their_quotes_and_their_marks() {
+        let b = |t: &str| Block { kind: "p", text: t.into(), ..Block::default() };
+        let book = Book {
+            outline: Outline::default(),
+            chapters: vec![vec![b("Don’t. She said, “DON'T”, 𝒜 don’t.")], vec![], vec![b("إِنَّ العاقِلَ لا يَعدِلُ بالإخوانِ شَيئًا"), b(&format!("{}needle{}", "word ".repeat(30), " tail".repeat(30)))]],
+        };
+        let at = |q: &str| book.find(q, 9).found.iter().map(|f| (f.chapter, f.paragraph, f.from, f.to, f.text.clone())).collect::<Vec<_>>();
+        assert_eq!(at("don't"), [(1, 1, 0, 5, "Don’t".into()), (1, 1, 18, 23, "DON'T".into()), (1, 1, 29, 34, "don’t".into())]);
+        assert_eq!(at("ان العاقل"), [(3, 1, 0, 14, "إِنَّ العاقِلَ".into())]);
+        let f = &book.find("needle", 9).found[0];
+        assert!(f.before.starts_with("…word ") && f.before.ends_with("word "), "{}", f.before);
+        assert!(f.after.starts_with(" tail") && f.after.ends_with(" tail…"), "{}", f.after);
+        assert_eq!((book.find("don't", 1).found.len(), book.find("don't", 1).all), (1, 3));
+        assert_eq!(book.find("  ", 9), Hits::default());
+    }
+
+    #[test]
+    fn a_part_begins_where_the_contents_say_a_chapter_does_and_a_long_one_is_cut() {
+        let ch = |blocks: &[(&'static str, usize)]| epub_text::Chapter {
+            blocks: blocks.iter().map(|(kind, n)| Block { kind, text: "x".repeat(*n), ..Block::default() }).collect(),
+            anchors: HashMap::new(),
+        };
+        let t = |depth, chapter, paragraph| TocEntry { title: "t".into(), depth, chapter, paragraph, before: 0 };
+        let at = |read: &[epub_text::Chapter], toc: &[TocEntry]| parts(read, toc).iter().map(|p| (p.chapter, p.paragraph, p.letters)).collect::<Vec<_>>();
+        // two chapters in one file, the second's section left on its page; a file with nothing in it is no part
+        let read = [ch(&[("h", 1), ("p", 10), ("h", 1), ("p", 20), ("h", 1), ("p", 5)]), ch(&[]), ch(&[("p", 7)])];
+        assert_eq!(at(&read, &[t(0, 1, 1), t(0, 1, 3), t(1, 1, 5)]), [(1, 1, 11), (1, 3, 27), (3, 1, 7)]);
+        // a long one: at a heading past its middle, else where it has grown too long
+        assert_eq!(at(&[ch(&[("p", 50_000), ("p", 10_000), ("h", 5), ("p", 60_000)])], &[]), [(1, 1, 60_000), (1, 3, 60_005)]);
+        assert_eq!(at(&[ch(&[("p", 50_000), ("p", 50_000), ("p", 10)])], &[]), [(1, 1, 100_000), (1, 3, 10)]);
+        assert_eq!(at(&[ch(&[("p", 50_000), ("h", 5), ("p", 1_000)])], &[]), [(1, 1, 51_005)]);
+    }
+
+    #[test]
+    fn a_book_is_read_once_while_it_is_held() {
+        let epub = scratch("held.epub");
+        small_book(&epub);
+        let books = Books::default();
+        let first = books.get("a", || Ok(epub.clone())).unwrap();
+        let again = books.get("a", || Err("read twice".into())).unwrap();
+        assert!(Arc::ptr_eq(&first, &again));
+        for h in ["b", "c", "d"] { books.get(h, || Ok(epub.clone())).unwrap(); }
+        assert_eq!(books.get("a", || Err("let go".into())).err().unwrap(), "let go");
+    }
+
+    /// `ILMI_EPUB_READ=<files>` (`:` between) says how each reads and how long it takes.
+    #[test]
+    fn reads_the_books_named() {
+        for f in std::env::var("ILMI_EPUB_READ").unwrap_or_default().split(':').filter(|f| !f.is_empty()) {
+            let t = std::time::Instant::now();
+            match read_book(Path::new(f)) {
+                Err(e) => println!("{f}: {e}"),
+                Ok(b) => {
+                    let mut kinds: std::collections::BTreeMap<&str, usize> = Default::default();
+                    for x in b.chapters.iter().flatten() {
+                        *kinds.entry(x.kind).or_default() += 1;
+                        for s in &x.spans { *kinds.entry(s.kind).or_default() += 1; }
+                    }
+                    println!("{f}: {:?}, {} by {:?}, rtl {}, {} words, {} chapters, {} in contents, {kinds:?}", t.elapsed(), b.outline.title, b.outline.creators, b.outline.rtl, b.outline.words, b.chapters.len(), b.outline.toc.len());
+                    println!("   {:?}", b.outline.parts.iter().map(|p| (p.chapter, p.paragraph, p.letters)).collect::<Vec<_>>());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_locked_book_says_so_and_scrambled_fonts_are_no_lock() {
+        let enc = |method: &str| format!(r#"<encryption xmlns="urn:x" xmlns:enc="http://www.w3.org/2001/04/xmlenc#"><enc:EncryptedData><enc:EncryptionMethod Algorithm="{method}"/><enc:CipherData><enc:CipherReference URI="x"/></enc:CipherData></enc:EncryptedData></encryption>"#);
+        assert!(locked(&enc("http://www.w3.org/2001/04/xmlenc#aes128-cbc")));
+        assert!(!locked(&enc("http://www.idpf.org/2008/embedding")));
+        assert!(!locked(&enc("http://ns.adobe.com/pdf/enc#RC")));
     }
 
     #[test]
@@ -677,15 +1029,15 @@ pub mod tests {
             ("OPS/a.xhtml", a.as_bytes()),
             ("OPS/text/b two.xhtml", b.as_bytes()),
         ]);
-        let book = read_book(&epub).unwrap();
+        let book = read_book(&epub).unwrap().outline;
         assert_eq!(book.title, "Two Chapters & a Preface");
         assert_eq!(book.creators, ["First Author", "Second Author"]);
         assert_eq!(book.language, "de");
-        assert_eq!(book.items.len(), 2);
-        assert_eq!((book.items[0].href.as_str(), book.items[0].title.as_deref(), book.items[0].nav), ("a.xhtml", Some("Preface"), false));
-        assert_eq!((book.items[1].href.as_str(), book.items[1].title.as_deref()), ("text/b%20two.xhtml", Some("Chapter & verse")));
-        assert_eq!(book.items[1].html, b);
-        assert_eq!(book.images, ["pic.jpg"]);
+        assert_eq!(book.parts, [Part { chapter: 1, paragraph: 1, letters: 8 }, Part { chapter: 2, paragraph: 1, letters: 1 }]);
+        assert_eq!(
+            book.toc.iter().map(|t| (t.title.as_str(), t.depth, t.chapter, t.paragraph)).collect::<Vec<_>>(),
+            [("Preface", 0, 1, 1), ("Preface, part two", 1, 1, 2), ("Chapter & verse", 0, 2, 1)]
+        );
     }
 
     #[test]

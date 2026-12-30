@@ -28,6 +28,7 @@ import { keepOf, storageReady } from './storage.js';
 import { open as pickDirectory } from '@tauri-apps/plugin-dialog';
 import { currentVault, openVault, setClipDir, setDayBy, setItems, setMinutes } from './vault.js';
 import { Glyph } from './icons.js';
+import { MOVES } from './bookType.js';
 import { PairButton, PairCode, PairField, RenewButton } from './PairRows.js';
 
 /** The settings' sections, in the order they are listed. */
@@ -303,6 +304,7 @@ export function Tweaks() {
   const clipImages = useApp((s) => s.clipImages);
   const remoteImages = useApp((s) => s.remoteImages);
   const queueTitles = useApp((s) => s.queueTitles);
+  const bookType = useApp((s) => s.bookType);
   const focusBudget = useApp((s) => s.focusBudget);
   const backlog = useApp((s) => s.backlog);
   const learnNew = useApp((s) => s.learnNew);
@@ -399,6 +401,12 @@ export function Tweaks() {
           onChange={(e) => useApp.getState().setZoom(Number(e.target.value))}
           title="⌘= bigger, ⌘− smaller, ⌘0 back to 100%"
         />
+      </div>
+      <div className="tw-row">
+        <span className="tw-lbl" title="how a book in epub goes on: a page at a time, or down one long page">epub pages</span>
+        <div className="tw-seg">
+          {MOVES.map((m) => <button key={m} type="button" data-active={bookType.move === m ? '1' : '0'} onClick={() => useApp.getState().setBookType({ ...bookType, move: m })}>{m}</button>)}
+        </div>
       </div>
       <div className="tw-row">
         <span className="tw-lbl">show titles in queue</span>

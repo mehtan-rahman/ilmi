@@ -9,7 +9,7 @@ import { MARGIN_LINES, PAPERS, PAPER_INSET_RANGE, PAPER_MARGIN_RANGE, PAPER_RULE
 import { invoke } from '@tauri-apps/api/core';
 import { MARGIN_AT, RULE_TOP, newInsets, paperHex, ruleOf } from './paper.js';
 import { passageMarksOf } from '../pdf/index.js';
-import { childDirOf, childrenAt, entryOf, isDoc, isPdfPath, newId, ordered, passageId, type InkStroke, type PassageMark, type StoreFs } from '../vault/index.js';
+import { childDirOf, childrenAt, entryOf, isAlonePath, isDoc, newId, ordered, passageId, type InkStroke, type PassageMark, type StoreFs } from '../vault/index.js';
 import { askNote, loadMarks, openNotes, setMark } from './book.js';
 import { isPagesPath, isWritten, pdfForNotes } from './names.js';
 import { useApp, type DocInfo } from './store.js';
@@ -429,7 +429,7 @@ export async function setPaper(path: string, paper: PaperKind): Promise<void> {
  */
 export async function addWritten(pagesId: string): Promise<string | null> {
   const pdf = pdfForNotes(pagesId, useApp.getState().docs);
-  if (pdf === null || !isPdfPath(pdf)) return null;
+  if (pdf === null || !isAlonePath(pdf)) return null;
   const note = await askNote(pdf, 'written');
   if (note === null) return null;
   await openNotes(pagesId, note);

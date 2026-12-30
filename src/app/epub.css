@@ -1,0 +1,163 @@
+/* The book reader (milestone 100; `EpubReader.tsx`): a bar over the pages as a
+   PDF's has, the text in columns or a scroll, a foot and a line under it.
+   The text itself is the reader's own: a book's styles are left out but for
+   what means something, so every book is set as the one before it was. */
+
+.book.eb { grid-template-rows: 38px minmax(0, 1fr); background: var(--paper); }
+.eb-bar {
+  display: flex; align-items: center; gap: 10px;
+  min-width: 0; padding: 0 12px;
+  border-bottom: 1px solid var(--line-2);
+  font-family: var(--sans); font-size: var(--t-sm); color: var(--fg-3);
+}
+.eb-bar .pt-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--sans); font-size: var(--t-sm); font-weight: 500; line-height: 1.6; color: var(--fg-1); letter-spacing: 0; }
+.eb-bar .pt-grow { flex: 1 1 0; }
+.eb-bar .pt-btn { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 26px; height: 26px; padding: 0 6px; border: 0; border-radius: var(--radius); background: none; color: var(--fg-2); font: inherit; cursor: default; --ic: 15px; }
+.eb-bar .pt-btn:hover { background: var(--line-3); color: var(--fg-1); }
+.eb-bar .pt-btn[aria-pressed="true"] { color: var(--fg-1); }
+.eb-bar .eb-bookmark[aria-pressed="true"] { color: var(--accent); }
+.eb-bar .eb-bookmark[aria-pressed="true"] path { fill: currentColor; }
+.eb-bar .frozen-tag { appearance: none; flex-shrink: 0; padding: 0; border: 0; background: none; color: var(--fg-3); font: inherit; cursor: default; white-space: nowrap; }
+.eb-bar .frozen-tag:hover { color: var(--fg-1); }
+.eb-pct { flex-shrink: 0; min-width: 34px; text-align: end; font-variant-numeric: tabular-nums; }
+
+/* the pages */
+.eb-pages { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) 40px; min-width: 0; min-height: 0; }
+.eb-pages > .empty { position: absolute; inset: 0; z-index: 1; margin: auto; height: max-content; }
+.eb-room { position: relative; display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; }
+.eb-in-room { min-width: 0; min-height: 0; }
+.eb[data-move="turn"] .eb-in-room { margin-top: 44px; }
+.eb-clip { position: relative; margin: 0 auto; overflow: hidden; }
+.eb[data-move="scroll"] .eb-clip { width: 100%; height: 100%; overflow: hidden auto; overflow-anchor: none; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--fg-4) transparent; }
+.eb-flow { column-fill: auto; color: var(--fg); overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; font-weight: 400; font-kerning: normal; -webkit-user-select: text; user-select: text; cursor: auto; }
+.eb[data-move="turn"] .eb-flow { height: 100%; will-change: transform; touch-action: pan-y pinch-zoom; }
+.eb[data-move="scroll"] .eb-flow { margin: 0 auto; padding: 44px 0 30vh; }
+.eb[data-move="scroll"] .eb-flow > section + section { padding-top: 5em; }
+.eb-flow.slide { transition: transform .26s cubic-bezier(.3, .7, .2, 1); }
+.eb-flow[dir="rtl"] { hyphens: none; -webkit-hyphens: none; }
+.eb-flow ::selection { background: var(--selection); }
+
+/* the text */
+.eb-flow p, .eb-note p { margin: 0; text-indent: 1.35em; orphans: 2; widows: 2; white-space: pre-line; }
+.eb-flow section > :first-child, .eb-flow :is(h1, h2, h3, h4, h5, h6, hr, figure, table, .eb-g) + p, .eb-flow p.eb-g, .eb-note p:first-child { text-indent: 0; }
+.eb-flow .eb-g { margin-top: 1em; }
+.eb-flow :is(h1, h2, h3, h4, h5, h6) { margin: 1.6em 0 .7em; font-family: inherit; font-weight: 600; font-size: 1.12em; line-height: 1.3; letter-spacing: 0; text-align: start; text-wrap: balance; hyphens: none; -webkit-hyphens: none; break-after: avoid; break-inside: avoid; white-space: pre-line; color: var(--fg); }
+.eb-flow h1 { font-size: 1.5em; line-height: 1.2; }
+.eb-flow h2 { font-size: 1.35em; line-height: 1.22; }
+.eb-flow :is(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6) { margin-top: 0; }
+.eb-flow[dir="rtl"] :is(h1, h2, h3, h4, h5, h6) { line-height: 1.5; }
+.eb-flow section > :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
+.eb[data-move="turn"] .eb-flow section > :is(h1, h2, h3, h4, h5, h6):first-child { padding-top: 1.6em; }
+.eb-flow .eb-c { text-align: center; text-indent: 0; }
+.eb-flow .eb-r { text-align: end; text-indent: 0; }
+.eb-flow .eb-q { margin-inline: calc(1.6em * var(--q)) 0; }
+.eb-flow .eb-v { text-indent: 0; text-align: start; margin-inline-start: 2.2em; hyphens: none; -webkit-hyphens: none; }
+.eb-flow .eb-v.eb-c { text-align: center; margin-inline-start: 0; }
+.eb-flow .eb-whole { break-inside: avoid; }
+.eb-flow :not(.eb-v) + .eb-v, .eb-flow .eb-v + .eb-v, .eb-flow .eb-v + p { margin-top: .5em; }
+.eb-flow .eb-li, .eb-note .eb-li { position: relative; text-indent: 0; margin-inline-start: calc(1.6em * var(--d)); }
+.eb-flow .eb-li[data-m]::before, .eb-note .eb-li[data-m]::before { content: attr(data-m); position: absolute; inset-inline-end: calc(100% + .5em); color: var(--fg-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.eb-flow :not(.eb-li) + .eb-li, .eb-flow .eb-li + p:not(.eb-li) { margin-top: .5em; }
+.eb-flow .eb-dt { text-indent: 0; font-weight: 600; break-after: avoid; }
+.eb-flow .eb-dd { text-indent: 0; margin-inline-start: 1.6em; }
+.eb-flow .eb-cap { text-indent: 0; text-align: center; font-size: .85em; line-height: 1.4; color: var(--fg-2); margin: .5em 0 1.2em; }
+.eb-flow pre { margin: .8em 0; font-family: var(--mono); font-size: .78em; line-height: 1.5; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; }
+.eb-flow pre + pre { margin-top: 0; }
+.eb-flow code { font-family: var(--mono); font-size: .86em; }
+.eb-flow :is(sup, sub) { font-size: .7em; line-height: 0; }
+.eb-flow .eb-sc { font-variant-caps: small-caps; }
+.eb-flow a { color: inherit; text-decoration: underline var(--fg-4); text-underline-offset: .2em; cursor: pointer; }
+.eb-flow a:hover { text-decoration-color: var(--accent); }
+.eb-flow hr { width: 4em; margin: 1.6em auto; border: 0; border-top: 1px solid var(--fg-4); }
+.eb-flow figure { margin: .8em 0; text-align: center; break-inside: avoid; }
+.eb-flow .eb-pic { display: block; margin: 0 auto; max-width: 100%; max-height: calc(var(--eb-h, 80vh) - 2.4em); width: auto; height: auto; object-fit: contain; }
+.eb-flow .eb-nopic { color: var(--fg-3); font-size: .9em; }
+.eb-flow .eb-in { height: 1em; width: auto; vertical-align: -.12em; }
+[data-theme="dark"] .eb-flow :is(.eb-pic, .eb-in) { filter: brightness(.88); }
+.eb-flow table { width: 100%; margin: 1em 0; border-collapse: collapse; font-size: .86em; line-height: 1.4; text-align: start; hyphens: none; -webkit-hyphens: none; }
+.eb-flow :is(td, th) { padding: .35em .8em .35em 0; vertical-align: top; text-align: start; white-space: pre-line; border-bottom: 1px solid var(--line-2); font-weight: 400; }
+.eb-flow th { font-weight: 600; }
+.eb-flow tr { break-inside: avoid; }
+/* a footnote's number: drawn from an attribute, so it is no letter of the text */
+.eb-fn { appearance: none; margin: -4px 0; padding: 4px 3px; border: 0; background: none; vertical-align: .5em; font: 500 .62em/1 var(--sans); text-indent: 0; color: var(--fg-3); cursor: pointer; }
+.eb-fn::before { content: attr(data-n); }
+.eb-fn:hover { color: var(--fg-1); }
+
+/* what is marked, drawn over the words */
+::highlight(book-ink-1) { background-color: color-mix(in oklab, var(--accent) 30%, transparent); }
+::highlight(book-ink-2) { background-color: color-mix(in oklab, var(--el-write) 30%, transparent); }
+::highlight(book-ink-3) { background-color: color-mix(in oklab, var(--el-read) 30%, transparent); }
+::highlight(book-ink-4) { background-color: color-mix(in oklab, var(--late) 30%, transparent); }
+::highlight(book-passage) { text-decoration: underline 1.5px var(--accent); text-underline-offset: .26em; text-decoration-skip-ink: none; }
+::highlight(book-hit) { background-color: color-mix(in oklab, var(--el-read) 32%, transparent); }
+
+/* the sides, the ribbon, the foot, the line */
+.eb-side { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; width: 44px; padding: 0; border: 0; background: none; color: var(--fg-4); opacity: 0; cursor: default; transition: opacity .12s; --ic: 18px; }
+.eb-room:hover > .eb-side { opacity: 1; }
+.eb-side:hover { color: var(--fg-2); }
+.eb-side.l { left: 0; } .eb-side.l .ic { transform: scaleX(-1); }
+.eb-side.r { right: 0; }
+.eb-ribbon { position: absolute; z-index: 2; top: 0; right: 48px; width: 13px; height: 26px; background: var(--accent); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 74%, 0 100%); pointer-events: none; }
+.eb-foot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding: 0 var(--eb-side, 56px); font-family: var(--sans); font-size: var(--t-xs); color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.eb-foot > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eb-foot > :last-child { text-align: end; white-space: nowrap; }
+.eb-foot button { padding: 6px; border: 0; background: none; font: inherit; font-weight: 500; color: var(--fg-1); white-space: nowrap; cursor: default; }
+.eb-line { position: absolute; left: 0; right: 0; bottom: 0; height: 9px; padding: 0; border: 0; background: none; cursor: default; }
+.eb-line::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--line-2); }
+.eb-line i { position: absolute; inset-inline-start: 0; bottom: 0; height: 2px; background: var(--accent); }
+.eb-line:hover::before, .eb-line:hover i { height: 4px; }
+
+/* what floats */
+.sel-cue .eb-when { padding: 0 4px; font-family: var(--sans); font-size: var(--t-sm); color: var(--fg-3); white-space: nowrap; }
+.eb-type, .eb-note { position: fixed; z-index: 30; box-sizing: border-box; background: var(--paper); border: 1px solid var(--line-1); border-radius: var(--radius); box-shadow: var(--shadow-float); }
+.eb-type { display: grid; gap: 12px; width: 264px; padding: 10px 14px 14px; font-family: var(--sans); font-size: var(--t-sm); color: var(--fg-2); }
+.eb-type button { padding: 3px 0; border: 0; border-bottom: 1.5px solid transparent; background: none; font: inherit; color: var(--fg-2); cursor: default; }
+.eb-type button:hover { color: var(--fg-1); }
+.eb-type button[aria-pressed="true"] { color: var(--fg-1); border-color: var(--accent); }
+.eb-faces button { display: flex; align-items: center; gap: 10px; width: 100%; height: 30px; padding: 0; border: 0; font-size: 16px; --ic: 14px; }
+.eb-faces button[aria-checked="true"] { color: var(--fg-1); }
+.eb-faces .ic { order: 3; }
+.eb-faces button > :first-child { margin-inline-end: auto; }
+.eb-smp { font-size: 17px; }
+.eb-set { display: grid; grid-template-columns: 72px 1fr; align-items: center; }
+.eb-set > span { color: var(--fg-3); }
+.eb-set > div { display: flex; gap: 18px; }
+.eb-set b { min-width: 20px; padding: 3px 0; font-weight: 400; text-align: center; color: var(--fg-1); font-variant-numeric: tabular-nums; }
+.eb-note { width: 320px; max-width: calc(100vw - 16px); max-height: 40vh; overflow: auto; padding: 10px 14px; font: 14.5px/1.5 var(--serif); color: var(--fg-1); }
+
+/* contents and search, down the side of the pages */
+.eb-drawer { position: absolute; z-index: 5; left: 0; top: 38px; bottom: 0; box-sizing: border-box; width: min(320px, 100%); padding: 10px 0 24px; overflow: auto; background: var(--paper); border-right: 1px solid var(--line-1); box-shadow: var(--shadow-float); font-family: var(--sans); font-size: var(--t-sm); scrollbar-width: thin; scrollbar-color: var(--fg-4) transparent; }
+.eb-drawer button { width: 100%; border: 0; background: none; font: inherit; text-align: start; color: var(--fg-2); cursor: default; }
+.eb-drawer button:hover { background: var(--line-3); color: var(--fg-1); }
+.eb-ch { display: flex; gap: 12px; padding: 5px 18px; }
+.eb-ch > :first-child { min-width: 0; }
+.eb-ch > :last-child { margin-inline-start: auto; color: var(--fg-3); font-size: var(--t-xs); line-height: 1.7; font-variant-numeric: tabular-nums; }
+.eb-ch[aria-current] { color: var(--fg-1); background: var(--accent-soft); }
+.eb-hit { display: block; padding: 8px 18px; font: 13.5px/1.45 var(--serif) !important; }
+.eb-hit small { display: block; font: var(--t-xs)/1.4 var(--sans); color: var(--fg-3); }
+.eb-hit b { color: var(--fg-1); font-weight: 600; }
+.eb-more { padding: 8px 18px; }
+.eb-drawer input { display: block; box-sizing: border-box; width: calc(100% - 36px); height: 30px; margin: 0 18px 8px; padding: 0; border: 0; border-bottom: 1px solid var(--line-1); border-radius: 0; outline: none; background: none; font: inherit; font-size: var(--t-md); color: var(--fg-1); }
+.eb-drawer input:focus { border-color: var(--accent); }
+.eb-drawer p { margin: 8px 18px; color: var(--fg-3); }
+.insp .insp-cards.insp-words .cl-t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
+
+/* a finger's sizes */
+html[data-mobile="1"] .book.eb { grid-template-rows: 46px minmax(0, 1fr); }
+html[data-mobile="1"] .eb-bar .pt-btn { min-width: 38px; height: 38px; --ic: 18px; }
+html[data-mobile="1"] .eb-bar .frozen-tag { min-height: 38px; }
+html[data-mobile="1"] .eb-drawer { top: 46px; }
+html[data-mobile="1"] .eb-drawer button { padding-top: 11px; padding-bottom: 11px; font-size: 15px; }
+html[data-mobile="1"] .eb-drawer input { height: 40px; font-size: 16px; }
+html[data-mobile="1"] .eb-type button { min-height: 34px; min-width: 24px; font-size: 15px; }
+html[data-mobile="1"] .eb-line { height: 20px; }
+html[data-shape="phone"] .eb-bar { gap: 6px; padding: 0 8px; }
+/* as a PDF's: how far in, and not the name, which the tab before it said */
+html[data-shape="phone"] .eb-bar .pt-title { display: none; }
+html[data-shape="phone"] .eb[data-move="turn"] .eb-in-room { margin-top: 14px; }
+html[data-shape="phone"] .eb-pages { grid-template-rows: minmax(0, 1fr) 34px; }
+html[data-shape="phone"] .eb-ribbon { right: 28px; }
+html[data-shape="phone"] .eb-drawer { width: 100%; border: 0; box-shadow: none; }
+html[data-shape="phone"] .pane:has(.eb) { background: var(--paper); }
+[data-theme="eink"] .eb-flow.slide { transition: none; }
+@media (prefers-reduced-motion: reduce) { .eb-flow.slide, .eb-side { transition: none; } }

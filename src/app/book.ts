@@ -20,15 +20,16 @@
 
 import { useSyncExternalStore } from 'react';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { parseBoxes, setField } from '../format/index.js';
+import { comparePlaces, parseBoxes, parsePlace, parseRange, setField } from '../format/index.js';
 import { dayOf, dayStart, whenToDate } from '../schedule/index.js';
 import { appNow } from './clock.js';
 import { bookmarksOf, collectionMark, collectionMarks, emptyTrail, highlightsOf, passageMarksOf, isCollectionMark, letterId, lettersOf, type ContentsEntry, type Trail } from '../pdf/index.js';
-import { MARKS_DIR, dirOf, join, marksHashOf, marksMap, marksPath, parseMarks, relFrom, serializeMarks, type Mark, type Marks, type PassageMark, type StoreFs } from '../vault/index.js';
+import { MARKS_DIR, dirOf, isEpubPath, join, marksHashOf, marksMap, marksPath, parseMarks, parseTextMarks, relFrom, serializeMarks, type Mark, type Marks, type PassageMark, type StoreFs, type TextMark, type TextMarks } from '../vault/index.js';
 import { noteTabOf, notesPath, notesTabsOf, pagesOf, pdfForNotes, SESSION, titleOf } from './names.js';
 import { boxesLabel, createWritten, placeOfSheet } from './written.js';
 import { activeTab, besideAt, closeBeside, openBeside, openTab, openTwin, openWhereBeside } from './panes.js';
 import { useApp, type DocInfo } from './store.js';
+import { goInText } from './epubLens.js';
 import { notify } from './land.js';
 import { currentVault, onHiddenChange, openNode } from './vault.js';
 
@@ -158,7 +159,7 @@ export function ensureNote(pagesId: string, typed = false): Promise<string | nul
   const s = useApp.getState();
   const note = noteFor(pagesId, typed);
   if (note !== null) return Promise.resolve(note);
-  if (!s.docs[pagesId] || s.docs[pagesId].pdf !== pagesId) return Promise.resolve(null);
+  if (!s.docs[pagesId] || pdfForNotes(pagesId, s.docs) !== pagesId) return Promise.resolve(null);
   asking?.resolve(null);
   return new Promise((resolve) => {
     asking = { pdf: pagesId, resolve };
@@ -347,8 +348,11 @@ export function openWeb(url: string): void {
 // written again, which the engine records as one register (the entry that
 // changed). A file that changed under us (a sync) is read again.
 
-interface Held { marks: Marks; rest: Record<string, unknown> }
+/** A file is a PDF's (`marks`, by its pages) or a book in EPUB's (`texts`, by its places). */
+interface Held { marks: Marks; texts: TextMarks; rest: Record<string, unknown> }
 const NO_MARKS: Marks = Object.freeze({}) as Marks;
+const NO_TEXTS: TextMarks = Object.freeze({}) as TextMarks;
+const heldText = (h: Held | undefined): string => serializeMarks({ ...h?.marks, ...h?.texts } as Marks, h?.rest);
 let heldFor: unknown = null;
 const held = new Map<string, Held>();
 const loading = new Map<string, Promise<Marks>>();
@@ -369,12 +373,13 @@ function fresh(): void {
 
 async function readMarks(hash: string): Promise<Held> {
   const vault = currentVault();
-  if (!vault) return { marks: {}, rest: {} };
+  if (!vault) return { marks: {}, texts: {}, rest: {} };
   const abs = vault.abs(marksPath(hash));
   const text = (await vault.fs.stat(abs)) ? await vault.fs.readText(abs).catch(() => null) : null;
   const all = marksMap(text) ?? {};
   const marks = parseMarks(text);
-  return { marks, rest: Object.fromEntries(Object.entries(all).filter(([k]) => !(k in marks))) };
+  const texts = parseTextMarks(text);
+  return { marks, texts, rest: Object.fromEntries(Object.entries(all).filter(([k]) => !(k in marks) && !(k in texts))) };
 }
 
 /** A PDF's marks, read once. */
@@ -409,20 +414,30 @@ export function marksOf(hash: string | null): Marks {
 /** A PDF's marks, as they change. */
 export const useMarks = (hash: string | null): Marks => useSyncExternalStore(subscribe, () => marksOf(hash));
 
+/** A book in EPUB's marks as they are held, and as they change. */
+export function textMarksOf(hash: string | null): TextMarks {
+  if (hash === null) return NO_TEXTS;
+  marksOf(hash);
+  return held.get(hash)?.texts ?? NO_TEXTS;
+}
+export const useTextMarks = (hash: string | null): TextMarks => useSyncExternalStore(subscribe, () => textMarksOf(hash));
+
 /** One entry set, or (null) taken away: held at once, the file written behind it. */
-export async function setMark(hash: string, id: string, mark: Mark | null): Promise<void> {
+export async function setMark(hash: string, id: string, mark: Mark | TextMark | null): Promise<void> {
   await loadMarks(hash);
   const vault = currentVault();
-  const was = held.get(hash) ?? { marks: {}, rest: {} };
-  const { [id]: _gone, ...others } = was.marks;
-  const next: Held = { marks: mark ? { ...others, [id]: mark } : others, rest: was.rest };
+  const was = held.get(hash) ?? { marks: {}, texts: {}, rest: {} };
+  const { [id]: _page, ...marks } = was.marks;
+  const { [id]: _text, ...texts } = was.texts;
+  if (mark && 'page' in mark) marks[id] = mark; else if (mark) texts[id] = mark;
+  const next: Held = { marks, texts, rest: was.rest };
   held.set(hash, next);
   tell();
   if (!vault) return;
   const w = writing.get(hash) ?? { n: 0, chain: Promise.resolve() };
   writing.set(hash, w);
   w.n += 1;
-  const text = serializeMarks(next.marks, next.rest);
+  const text = heldText(next);
   w.chain = w.chain.then(async () => {
     await vault.fs.mkdir(vault.abs(MARKS_DIR));
     await vault.fs.writeText(vault.abs(marksPath(hash)), text);
@@ -441,7 +456,7 @@ onHiddenChange((paths) => {
     const vault = heldFor;
     void readMarks(hash).then((h) => {
       if (vault !== currentVault() || (writing.get(hash)?.n ?? 0) > 0) return;
-      if (serializeMarks(h.marks, h.rest) === serializeMarks(held.get(hash)?.marks ?? {}, held.get(hash)?.rest)) return;
+      if (heldText(h) === heldText(held.get(hash))) return;
       held.set(hash, h);
       tell();
     }).catch(console.error);
@@ -455,6 +470,12 @@ export const onMarks = subscribe;
 export function heldMarks(): Map<string, Marks> {
   fresh();
   return new Map([...held].map(([h, v]) => [h, v.marks]));
+}
+
+/** Every book in EPUB's marks as they are held now, by its hash. */
+export function heldTextMarks(): Map<string, TextMarks> {
+  fresh();
+  return new Map([...held].map(([h, v]) => [h, v.texts]));
 }
 
 /** Every PDF's marks, by its hash: each file under `.ilmi/marks/` read once (the palette's `bookmarks` and `marks`, a capital mark gone to). */
@@ -472,12 +493,12 @@ export async function allMarks(): Promise<Map<string, Marks>> {
   return new Map([...held].map(([h, v]) => [h, v.marks]));
 }
 
-/** The SHA-256 of the PDF whose pages the document at `id` is; a written notebook's own id, which stands where a PDF's hash does (milestone 82); null when it has none, or the collection is no store. */
+/** The SHA-256 of the PDF whose pages the document at `id` is, or of the book in EPUB it is; a written notebook's own id, which stands where a PDF's hash does (milestone 82); null when it has none, or the collection is no store. */
 export function pdfHashOf(id: string): string | null {
   const vault = currentVault();
   const info = useApp.getState().docs[id];
   if (info?.written) return info.written.id;
-  const rel = info?.pdf;
+  const rel = info?.pdf ?? (isEpubPath(id) ? id : undefined);
   if (!vault || rel === undefined || !('blobAt' in vault.fs)) return null;
   return (vault.fs as StoreFs).blobAt(join(vault.root, rel));
 }
@@ -487,7 +508,7 @@ export function bookFor(hash: string, page: number): string | null {
   const docs = useApp.getState().docs;
   let best: { id: string; rank: number } | null = null;
   for (const [id, info] of Object.entries(docs)) {
-    if (info.pdf === undefined || pdfHashOf(id) !== hash) continue;
+    if ((info.pdf === undefined && !isEpubPath(id)) || pdfHashOf(id) !== hash) continue;
     const r = info.pages;
     const rank = !r ? 0 : page >= r.first && page <= r.last ? 1 : 2;
     if (!best || rank < best.rank || (rank === best.rank && id < best.id)) best = { id, rank };
@@ -632,7 +653,7 @@ export function followTo(id: string, from: BookLens, portal: string, to: { page:
 }
 
 /** When a passage is next, in a list's words: `due today`, `back in 4d`, `dismissed`. */
-export function passageWhen(m: PassageMark, now: Date): string {
+export function passageWhen(m: { due?: string }, now: Date): string {
   if (m.due === undefined) return 'dismissed';
   const d = Math.round((dayStart(dayOf(whenToDate(m.due))).getTime() - dayStart(dayOf(now)).getTime()) / 86400000);
   return d <= 0 ? 'due today' : d === 1 ? 'back tomorrow' : `back in ${d}d`;
@@ -648,16 +669,26 @@ export function goToPassage(hash: string, m: PassageMark, from?: string): void {
 
 /** The palette's lists of what is left in books: a book's bookmarks, highlights or passages, every book's bookmarks, the marks by a letter. */
 export type MarkList = 'bookmarks' | 'highlights' | 'passages' | 'all-bookmarks' | 'marks';
-/** A row of such a list: its name, where it is, its page, and going there. */
-export interface PlaceRow { title: string; sub: string; page: number; go(): void }
+/** A row of such a list: its name, where it is, its page (none in an EPUB, which has no pages), and going there. */
+export interface PlaceRow { title: string; sub: string; page?: number; go(): void }
 /** What a list says when it is empty: how one is made. */
 export const MARK_LIST_EMPTY: Record<MarkList, string> = {
-  bookmarks: 'no bookmarks in this pdf, b names the place in view',
-  highlights: 'no highlights in this pdf, h on a selection makes one',
-  passages: 'no passages here, drag a box on a page, then e',
+  bookmarks: 'no bookmarks in this book, b names the place in view',
+  highlights: 'no highlights in this book, h on a selection makes one',
+  passages: 'no passages here, choose words or drag a box on a page, then e',
   'all-bookmarks': 'no bookmarks yet, b in a book names the place in view',
   marks: 'no marks yet, ⇧M and a letter in a book sets one',
 };
+
+/** An EPUB's bookmarks, highlights or passages, in the book's order. */
+function textRows(id: string, kind: 'bookmarks' | 'highlights' | 'passages', marks: TextMarks): PlaceRow[] {
+  return Object.values(marks).flatMap((m) => {
+    if (`${m.kind}s` !== kind) return [];
+    const at = m.kind === 'bookmark' ? parsePlace(m.place) : null;
+    const r = m.kind === 'bookmark' ? at && { from: at, to: at } : parseRange(m.range);
+    return r ? [{ r, title: m.kind === 'bookmark' ? m.name : m.text, sub: m.kind === 'passage' ? passageWhen(m, appNow()) : '' }] : [];
+  }).sort((a, b) => comparePlaces(a.r.from, b.r.from)).map(({ r, title, sub }) => ({ title, sub, go: () => goInText(id, r) }));
+}
 
 /** The rows of a list: `book` the book in front, for the lists that are one book's. */
 export async function markList(kind: MarkList, book: string | null): Promise<PlaceRow[]> {
@@ -667,6 +698,7 @@ export async function markList(kind: MarkList, book: string | null): Promise<Pla
   if (kind === 'bookmarks' || kind === 'highlights' || kind === 'passages') {
     if (hash === null) return [];
     const marks = await loadMarks(hash);
+    if (isEpubPath(book!)) return textRows(book!, kind, textMarksOf(hash));
     const go = (m: { page: number; y: number }) => () => goToMark(hash, m, book ?? undefined);
     // a passage by its pages and when it is next; gone to, its boxes are lit
     // (a notebook's by where its sheet lies)
@@ -679,7 +711,9 @@ export async function markList(kind: MarkList, book: string | null): Promise<Pla
   if (kind === 'all-bookmarks') {
     const rows: PlaceRow[] = [];
     for (const [h, marks] of all) for (const [, m] of bookmarksOf(marks)) rows.push({ title: m.name, sub: nameOf(h, m.page), page: m.page, go: () => goToMark(h, m) });
-    return rows.sort((a, b) => (a.sub < b.sub ? -1 : a.sub > b.sub ? 1 : a.page - b.page));
+    for (const [h, texts] of heldTextMarks()) { const id = bookFor(h, 1); if (id !== null) for (const r of textRows(id, 'bookmarks', texts)) rows.push({ ...r, sub: nameOf(h, 1) }); }
+    // (an EPUB's come in the book's order already, and the sort keeps it)
+    return rows.sort((a, b) => (a.sub < b.sub ? -1 : a.sub > b.sub ? 1 : (a.page ?? 0) - (b.page ?? 0)));
   }
   // the marks by a letter: the book in front's own, then the collection's
   const own = hash !== null ? lettersOf(all.get(hash) ?? {}).filter(([, m]) => !isCollectionMark(m.letter)).map(([, m]): PlaceRow => ({ title: m.letter, sub: '', page: m.page, go: () => goToMark(hash, m, book ?? undefined) })) : [];

@@ -155,7 +155,8 @@ export const pathLabel = (path: string): string => path.replace(/\.md$/, '');
  */
 export function sourceLabel(item: QueueItem, docs: Record<string, DocInfo>, by: 'title' | 'path' = 'title'): string {
   const name = by === 'path' ? pathLabel(item.path) : docs[item.path]?.title ?? nameOf(item.path);
-  if (item.kind === 'section') return `${name} — ${item.heading}`;
+  // (words kept of a book in EPUB are the row's own line: beside them, the book)
+  if (item.kind === 'section') return item.passage?.text !== undefined ? name : `${name} — ${item.heading}`;
   if (item.kind !== 'card' || !item.section) return name;
   return `${name} — ${item.section.replace(/^§\d+\s*—\s*/, '')}`;
 }
@@ -247,7 +248,7 @@ export function standing(item: QueueItem, now: Date, firstPage?: number): string
   switch (item.kind) {
     case 'section':
       // a passage has nothing written under it: when it was boxed, and which time back this is
-      if (item.passage) return `${item.sched.made ? `boxed ${shortDay(item.sched.made)}` : 'boxed'}, ${item.sched.reps ? `back for the ${nth(item.sched.reps + 1)} time` : item.sched.made === dayOf(now) ? 'new' : 'first time back'}`;
+      if (item.passage) return `${item.passage.text !== undefined ? 'kept' : 'boxed'}${item.sched.made ? ` ${shortDay(item.sched.made)}` : ''}, ${item.sched.reps ? `back for the ${nth(item.sched.reps + 1)} time` : item.sched.made === dayOf(now) ? 'new' : 'first time back'}`;
       return standsWords({ written: item.written, cards: item.cards, reps: item.sched.reps ?? 0, ...(item.sched.made ? { made: item.sched.made } : {}), ...(item.sched.boxes !== undefined ? { boxes: item.sched.boxes } : {}) }, now);
     case 'read':
       if (item.note || item.extract) return standsWords({ written: !!item.written, cards: item.cards ?? 0, reps: item.sched.reps ?? 0 }, now);

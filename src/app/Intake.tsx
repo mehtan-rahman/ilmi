@@ -20,27 +20,27 @@
 // two) gets a delimiter row and lands as a deck instead; an Anki text export
 // is read by its header. A dropped `.apkg` is read on the Rust side and its
 // decks listed; each lands as a deck file with its progress
-// (`src/import/anki.ts`). A dropped `.epub` is read there too and its
-// chapters listed; they land as sources in a folder named for the book
-// (`src/import/epub.ts`).
+// (`src/import/anki.ts`). A dropped `.epub` is read there too, and lands as
+// it is, one document (milestone 99).
 
 import type { DragDropEvent } from '@tauri-apps/api/webview';
 import { open as pickFile } from '@tauri-apps/plugin-dialog';
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
 import {
   CARD_KINDS, CARD_LABEL, SIDE_KINDS, SIDE_LABEL, cleanText, deckDoc, deckLabel, deriveTitle, detect, droppedLabel, isUrl, leftoverLines,
-  mapBook, mapPackage, position, readingLabel, splitCards, stats, titleFromFileName, toCards, type CardDelim, type Delims, type Mapped, type MappedBook, type SideDelim,
+  mapPackage, splitCards, stats, titleFromFileName, toCards, type CardDelim, type Delims, type Mapped, type SideDelim,
 } from '../import/index.js';
 import { NEW_NAMES } from '../vault/index.js';
 import { CardText } from './CardText.js';
 import { importClipNode } from './clipping.js';
-import { APKG_EXT, EPUB_EXT, PDF_EXT, fetchReadable, readAnkiPackage, readDropped, pdfOf, readDroppedPdf, readEpub, type PageInfo } from './fetch.js';
+import { APKG_EXT, EPUB_EXT, PDF_EXT, fetchReadable, readAnkiPackage, readDropped, pdfOf, readDroppedPdf, readEpub, type EpubFile, type PageInfo } from './fetch.js';
 import { PICK_EXT, dropRoutes } from './land.js';
 import { folderPaths, titleOf } from './names.js';
 import type { OpenOpts } from './panes.js';
 import { pdfText } from './pdfjs.js';
 import { useApp } from './store.js';
-import { importAnkiNode, importBookNode, importDeckNode, importNode, importPdfBookNode, importPdfNode, note as notice } from './vault.js';
+import { readingLabel } from './epub.js';
+import { importAnkiNode, importDeckNode, importEpubNode, importNode, importPdfBookNode, importPdfNode, note as notice } from './vault.js';
 
 /** A PDF waiting on the intake: it lands as the pair, the text beside it as the fallback body. */
 interface PendingPdf {
@@ -56,8 +56,6 @@ export const intakeHooks: { ingestFile?: (path: string) => Promise<void>; ingest
 /** The default name of a deck landed from text. */
 const DECK_NAME = 'cards';
 
-/** The default name of a book whose package has no title. */
-const BOOK_NAME = 'book';
 
 /** How an Anki header's separator is named in the row. */
 const SEP_NAME: Record<string, string> = { '\t': 'tab', ',': 'comma', ';': 'semicolon', ' ': 'space', '|': 'pipe', ':': 'colon' };
@@ -98,8 +96,8 @@ export function Intake({ active, onOpen }: Props) {
   const [anki, setAnki] = useState<Mapped | null>(null);
   /** The package's decks turned off, by their Anki names: left out at place. A package read in starts with all on. */
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
-  /** A book waiting on the intake: its chapters, listed where the text would be. */
-  const [book, setBook] = useState<MappedBook | null>(null);
+  /** A book waiting on the intake: the file, who wrote it where the text would be. */
+  const [book, setBook] = useState<EpubFile | null>(null);
   /** The delimiters the user chose over the detected ones; `null` follows detection. */
   const [delims, setDelims] = useState<Delims | null>(null);
   const [both, setBoth] = useState(false);
@@ -136,11 +134,11 @@ export function Intake({ active, onOpen }: Props) {
   const ankiCards = picked.reduce((n, d) => n + d.cards, 0);
 
   // a PDF lands even without a text layer: it opens as pages, nothing to select
-  const can = (book ? book.chapters.length > 0 : anki ? picked.length > 0 : deck ? deck.cards.length > 0 : st.words > 0 || !!pdf) && !busy;
+  const can = (book ? true : anki ? picked.length > 0 : deck ? deck.cards.length > 0 : st.words > 0 || !!pdf) && !busy;
   // pasted or typed text is the user's own: a note
   const asNote = !fromFile && !pdf && !page && !book && !anki;
   /** The name it lands under when the title is left alone, or emptied. */
-  const titleDefault = book ? book.title || BOOK_NAME : cardsMode ? DECK_NAME : deriveTitle(raw);
+  const titleDefault = book ? book.title : cardsMode ? DECK_NAME : deriveTitle(raw);
   const titleShown = typed ? title : title || titleDefault;
   const setSide = (side: SideDelim) => { if (used) setDelims({ ...used, side }); };
   const setCard = (card: CardDelim) => { if (used) setDelims({ ...used, card }); };
@@ -154,7 +152,7 @@ export function Intake({ active, onOpen }: Props) {
 
   const fail = (e: unknown, fallback: string) => {
     const msg = e instanceof Error ? e.message : String(e);
-    setNote(msg === 'not a text file' || msg === 'nothing readable' || msg === 'no cards in that package' || msg === 'no chapters in that book' ? msg : fallback);
+    setNote(msg === 'not a text file' || msg === 'nothing readable' || msg === 'no cards in that package' || msg === 'the book is locked by its seller' || msg === 'no text in the book' ? msg : fallback);
   };
 
   const fresh = () => {
@@ -236,8 +234,7 @@ export function Intake({ active, onOpen }: Props) {
       }
       if (EPUB_EXT.test(path)) {
         setNote('reading');
-        const b = mapBook(await readEpub(path));
-        if (!b.chapters.length) throw new Error('no chapters in that book');
+        const b = await readEpub(path);
         turn.current++;
         setRaw('');
         setPdf(null);
@@ -350,11 +347,11 @@ export function Intake({ active, onOpen }: Props) {
     setBusy(true);
     try {
       if (book) {
-        const name = titleShown.trim() || titleDefault.trim() || BOOK_NAME;
-        const { paths } = await importBookNode(chosen, { title: name, chapters: book.chapters });
-        notice(`placed ${plural(book.chapters.length, 'chapter')} in ${name}`);
+        const title = titleShown.trim() || book.title;
+        const path = await importEpubNode(chosen, { ...book, title });
+        notice(`placed ${title}`);
         clear();
-        if (open && paths[0]) onOpen(paths[0], {});
+        if (open) onOpen(path, {});
         return;
       }
       if (anki) {
@@ -421,15 +418,7 @@ export function Intake({ active, onOpen }: Props) {
 
         {book ? (
           <div className="book-list">
-            {book.creators.length > 0 && <div className="book-by">{book.creators.join(', ')}</div>}
-            <div className="deck-list">
-              {book.chapters.map((c) => (
-                <div key={c.name} className="deck-row">
-                  <span className="dname"><span className="num">{position(c.n, book.chapters.length)}</span>{c.title}</span>
-                  <span className="dcount">{plural(c.words, 'word')}</span>
-                </div>
-              ))}
-            </div>
+            {book.author && <div className="book-by">{book.author}</div>}
           </div>
         ) : anki ? (
           <div className="deck-list">
@@ -489,23 +478,9 @@ export function Intake({ active, onOpen }: Props) {
           <div className="intake-detail">
             {book && (
               <div className="stats">
-                <span><b>{book.chapters.length.toLocaleString()}</b> {book.chapters.length === 1 ? 'chapter' : 'chapters'}</span>
+                <span><b>{book.words.toLocaleString()}</b> words</span>
                 <span className="dot" />
-                <span>{book.words.toLocaleString()} words</span>
-                <span className="dot" />
-                <span>{readingLabel(book.minutes)}</span>
-                {book.dropped.short > 0 && (
-                  <>
-                    <span className="dot" />
-                    <span>{plural(book.dropped.short, 'short page')} skipped</span>
-                  </>
-                )}
-                {book.dropped.images > 0 && (
-                  <>
-                    <span className="dot" />
-                    <span>{plural(book.dropped.images, 'image')} dropped</span>
-                  </>
-                )}
+                <span>{readingLabel(book.words)}</span>
                 <button type="button" className="link" onClick={clear}>not this →</button>
               </div>
             )}

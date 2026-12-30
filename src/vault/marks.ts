@@ -15,9 +15,15 @@
 //
 // Merging is the engine's (`src/sync/engine.ts`): each entry is a register
 // (`~m|<sha256>|<id>`), so two devices that each add one end with both.
+//
+// A book in EPUB has no pages (milestone 100): its entries say where by its
+// places (`3:12:40`, `format/place.ts`), a bookmark by `place`, a highlight
+// and a passage by `range`, and are typed apart (`TextMark`).
+//
 // This file is the pure side: reading, writing, and what changed between two.
 
 import { normalizeBoxes, parseBoxes } from '../format/boxes.js';
+import { formatPlace, formatRange, parsePlace, parseRange } from '../format/place.js';
 
 export const MARKS_DIR = '.ilmi/marks';
 
@@ -58,10 +64,19 @@ export type Mark = Bookmark | LetterMark | Highlight | Portal | PassageMark;
 /** A PDF's marks, by their keys. */
 export type Marks = Record<string, Mark>;
 
+// ── in a book in EPUB (milestone 100) ──
+interface TextBase { at: number }
+export interface TextBookmark extends TextBase { kind: 'bookmark'; place: string; name: string }
+export interface TextHighlight extends TextBase { kind: 'highlight'; range: string; text: string; ink: number }
+/** Words that come back (FORMAT.md §6.5): a passage as a PDF's is, `range` standing where its boxes do; its key is `s-<range>`. */
+export interface TextPassage extends TextBase { kind: 'passage'; range: string; text: string; made?: string; due?: string; ivl?: number; reps?: number; af?: number; pri?: number }
+export type TextMark = TextBookmark | TextHighlight | TextPassage;
+export type TextMarks = Record<string, TextMark>;
+
 /** How many inks a highlight has. */
 export const INKS = 4;
 
-/** A passage's key: its boxes, as written. */
+/** A passage's key: its boxes, or its words' range, as written. */
 export const passageId = (boxes: string): string => `s-${boxes}`;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -73,10 +88,40 @@ const unit = (v: unknown): v is number => typeof v === 'number' && Number.isFini
 const pageNo = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1;
 const obj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+const madeAt = (v: Record<string, unknown>): number => (typeof v.at === 'number' && Number.isFinite(v.at) ? Math.round(v.at) : 0);
+const inkOf = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= INKS ? v : 1);
+
+/** What of a section's line an entry holds, a value that does not read left out. */
+function lineOf(v: Record<string, unknown>): { made?: string; due?: string; ivl?: number; reps?: number; af?: number; pri?: number } {
+  return {
+    ...(typeof v.made === 'string' && DAY.test(v.made) ? { made: v.made } : {}),
+    ...(typeof v.due === 'string' && WHEN.test(v.due) ? { due: v.due } : {}),
+    ...(count(v.ivl) ? { ivl: v.ivl } : {}),
+    ...(count(v.reps) ? { reps: v.reps } : {}),
+    ...(typeof v.af === 'number' && Number.isFinite(v.af) && v.af >= 1.1 ? { af: v.af } : {}),
+    ...(count(v.pri) && v.pri <= 100 ? { pri: v.pri } : {}),
+  };
+}
+
+/** One entry of a book in EPUB as it is typed, or null for one that does not read, or is a PDF's. */
+export function textMarkOf(v: unknown): TextMark | null {
+  if (!obj(v)) return null;
+  const at = madeAt(v);
+  if (v.kind === 'bookmark') {
+    const p = typeof v.place === 'string' ? parsePlace(v.place) : null;
+    return p && typeof v.name === 'string' ? { kind: 'bookmark', place: formatPlace(p), name: v.name, at } : null;
+  }
+  const r = typeof v.range === 'string' ? parseRange(v.range) : null;
+  if (!r || typeof v.text !== 'string') return null;
+  const words = { range: formatRange(r), text: v.text, at };
+  if (v.kind === 'highlight') return { kind: 'highlight', ...words, ink: inkOf(v.ink) };
+  return v.kind === 'passage' ? { kind: 'passage', ...words, ...lineOf(v) } : null;
+}
+
 /** One entry as it is typed, or null for one that does not read (kept out of the lists, never out of the file's merge). */
 export function markOf(v: unknown): Mark | null {
   if (!obj(v) || !pageNo(v.page) || !unit(v.y)) return null;
-  const base = { page: v.page, y: r4(v.y), at: typeof v.at === 'number' && Number.isFinite(v.at) ? Math.round(v.at) : 0 };
+  const base = { page: v.page, y: r4(v.y), at: madeAt(v) };
   switch (v.kind) {
     case 'bookmark': return typeof v.name === 'string' ? { ...base, kind: 'bookmark', name: v.name } : null;
     case 'mark': return typeof v.letter === 'string' && /^[A-Za-z]$/.test(v.letter) ? { ...base, kind: 'mark', letter: v.letter } : null;
@@ -87,8 +132,7 @@ export function markOf(v: unknown): Mark | null {
         if (!Array.isArray(q) || q.length !== 5 || !pageNo(q[0]) || !q.slice(1).every(unit)) return null;
         quads.push([q[0], r4(q[1] as number), r4(q[2] as number), r4(q[3] as number), r4(q[4] as number)]);
       }
-      const ink = typeof v.ink === 'number' && Number.isInteger(v.ink) && v.ink >= 1 && v.ink <= INKS ? v.ink : 1;
-      return quads.length ? { ...base, kind: 'highlight', quads, text: v.text, ink } : null;
+      return quads.length ? { ...base, kind: 'highlight', quads, text: v.text, ink: inkOf(v.ink) } : null;
     }
     case 'portal': {
       const to = v.to;
@@ -98,14 +142,7 @@ export function markOf(v: unknown): Mark | null {
     }
     case 'passage': {
       if (typeof v.boxes !== 'string' || !parseBoxes(v.boxes)) return null;
-      const out: PassageMark = { ...base, kind: 'passage', boxes: normalizeBoxes(v.boxes) };
-      if (typeof v.made === 'string' && DAY.test(v.made)) out.made = v.made;
-      if (typeof v.due === 'string' && WHEN.test(v.due)) out.due = v.due;
-      if (count(v.ivl)) out.ivl = v.ivl;
-      if (count(v.reps)) out.reps = v.reps;
-      if (typeof v.af === 'number' && Number.isFinite(v.af) && v.af >= 1.1) out.af = v.af;
-      if (count(v.pri) && v.pri <= 100) out.pri = v.pri;
-      return out;
+      return { ...base, kind: 'passage', boxes: normalizeBoxes(v.boxes), ...lineOf(v) };
     }
     default: return null;
   }
@@ -146,8 +183,18 @@ export function parseMarks(text: string | null): Marks {
   return out;
 }
 
-/** The file's text for a PDF's marks; `rest` the entries of the file that did not read, kept as they were. */
-export function serializeMarks(marks: Marks, rest: Record<string, unknown> = {}): string {
+/** A book in EPUB's marks from its file's text. */
+export function parseTextMarks(text: string | null): TextMarks {
+  const out: TextMarks = {};
+  for (const [k, v] of Object.entries(marksMap(text) ?? {})) {
+    const m = textMarkOf(v);
+    if (m) out[k] = m;
+  }
+  return out;
+}
+
+/** The file's text for a book's marks; `rest` the entries of the file that did not read, kept as they were. */
+export function serializeMarks(marks: Marks | TextMarks, rest: Record<string, unknown> = {}): string {
   return marksText({ ...rest, ...marks });
 }
 

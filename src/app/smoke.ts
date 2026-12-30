@@ -50,10 +50,11 @@
 // `ILMI_SMOKE=math` opens maxwell, reads its formula chips in the reader,
 // then enters a session over its three blanks inside math and logs each
 // hidden and revealed (the first by a click on the chip), grading as it goes.
-// `ILMI_SMOKE=epub` drops the fixture book (`ILMI_EPUB=<path>`, else
-// `three-chapters.epub` in the vault) on the intake, reads the preview,
-// places it, logs the tree and each chapter's first lines, and starts
-// reading the first chapter with `r`.
+// `ILMI_SMOKE=epub` adds the books `ILMI_READ` names (paths, `|` between:
+// an English one, an Arabic one, and the fixture `three-chapters.epub`), reads each turned and scrolled, checks
+// that no page is skipped and that a place holds across the type and the two
+// ways, then makes a passage, a highlight, a bookmark and a card of the
+// English one's words and reads the passage and the book in a session.
 // `ILMI_SMOKE=clip` hands `ilmi://` links to the clipper's handler as the
 // OS would: `new` with content, with a folder, with an address (fetched),
 // `open`, a foreign vault, and garbage, logging the file written, the tab,
@@ -1529,46 +1530,315 @@ export async function smokeMath(vault: Vault): Promise<void> {
     log(`failed: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
-
+/**
+ * The book reader (`ILMI_SMOKE=epub`, milestones 99 to 101): the books `ILMI_READ` names, `|` between (an English one,
+ * an Arabic one), read through both ways, what is made of their words, and a day's session over them.
+ */
 export async function smokeEpub(vault: Vault): Promise<void> {
-  const log = (s: string) => info(`smoke epub: ${s}`);
-  const shot = async (name: string, ms = 10000) => { await sleep(600); log(`shot: ${name}`); await sleep(ms); };
-  const q = <T extends Element>(sel: string) => document.querySelector<T>(sel);
-  const qa = (sel: string) => Array.from(document.querySelectorAll<HTMLElement>(sel));
-  const firstLines = async (path: string) => { const l = await vault.read(path, true); return `${l.text.split('\n').slice(0, 7).join(' / ')}; blocks ${l.doc.blocks.map((b) => b.kind).join(',')}; diagnostics ${l.diagnostics.length}`; };
+  const log = (s: string) => void info(`smoke epub: ${s}`);
+  const q = <T extends Element = HTMLElement>(sel: string) => document.querySelector<T>(sel);
+  const qa = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)];
+  const shot = async (name: string) => { await sleep(350); log(`shot: ${name}`); await sleep(useApp.getState().mobile ? 3000 : 1500); };
+  const poll = async (probe: () => unknown, what: string, ms = 8000) => {
+    const t0 = Date.now();
+    while (!probe()) { if (Date.now() - t0 > ms) throw new Error(`${what} (waited ${ms} ms)`); await sleep(20); }
+  };
+  let n = 0;
+  const check = (ok: boolean, what: string) => { if (!ok) throw new Error(what); n++; };
+  const key = (k: string, more: KeyboardEventInit = {}) => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...more })); };
   try {
-    setInspector({ open: true });
-    openIntake('');
-    await until(() => q<HTMLTextAreaElement>('.intake textarea'));
-    log(`intake hint: "${q('.intake .paste-hint')?.textContent}"`);
-    const { intakeHooks } = await import('./Intake.js');
-    const epub = (await invoke<string | null>('dev_env', { name: 'ILMI_EPUB' })) ?? `${await sourceDir()}/three-chapters.epub`;
-    await intakeHooks.ingestFile!(epub);
-    const detail = await until(() => q('.intake-detail') ?? (q('.intake .paste-hint .note')?.textContent && q('.intake .paste-hint .note')?.textContent !== 'reading' ? q('.intake .paste-hint') : null), 15000);
-    if (!detail.classList.contains('intake-detail')) throw new Error(`intake said "${detail.textContent}"`);
+    const { addBooks } = await import('./bookshelf.js');
+    const { enrolReading } = await import('./vault.js');
+    const { parsePlace, comparePlaces } = await import('../format/index.js');
+    const { textMarksOf, pdfHashOf } = await import('./book.js');
+    const { DEFAULT_BOOK_TYPE } = await import('./bookType.js');
+    const state = () => useApp.getState();
+    state().setTheme('light');
+    state().setBookType(DEFAULT_BOOK_TYPE);
+    await poll(() => state().files.length === 66, 'the sample', 15000);
+    setInspector({ open: false });
+    const added = await addBooks(((await invoke<string | null>('dev_env', { name: 'ILMI_READ' })) ?? '').split('|'));
+    check(added.length === 3 && added.every((p) => p.endsWith('.epub')), 'three books added, whole');
+    const eb = () => q('.eb')!;
+    const type_in = (el: HTMLInputElement, v: string) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
+    const laid = () => Number(eb()?.dataset.laid ?? 0);
+    const at = () => parsePlace(eb().dataset.at ?? '1:1:0')!;
+    const moved = async (f: () => void, what: string) => { const was = laid(); f(); await poll(() => laid() > was, what); };
+    const type = (t: Partial<import('./bookType.js').BookType>) => state().setBookType({ ...state().bookType, ...t });
+    const open = async (p: string) => { const t = performance.now(); openNode(p); await poll(() => eb()?.dataset.at && q('.eb-flow section') && state().docs[p], `${p} open`); return Math.round(performance.now() - t); };
+    /** Every page of the parts from here, turned: each after the one before, nothing left out between two (the last letters of one page and the first of the next are neighbours). */
+    const through = async (pages: number) => {
+      let was = at();
+      let longest = 0;
+      const t0 = performance.now();
+      for (let i = 0; i < pages && eb().dataset.end !== '1'; i++) {
+        const t = performance.now();
+        await moved(() => key('ArrowDown'), `page ${i + 1} turned`);
+        longest = Math.max(longest, performance.now() - t);
+        if (comparePlaces(at(), was) <= 0) throw new Error(`page ${i + 1} is not after the one before: ${JSON.stringify(was)} ${JSON.stringify(at())}`);
+        was = at();
+      }
+      n++;
+      return `${pages} pages in ${Math.round(performance.now() - t0)} ms, the longest ${Math.round(longest)} ms`;
+    };
+    // a part of it at a time (`ILMI_PART`), each about a minute; with none, all of it
+    const part = await invoke<string | null>('dev_env', { name: 'ILMI_PART' });
+    const doing = (what: string) => !part || part === what;
+    if (doing('read')) for (const [i, p] of added.slice(0, 2).entries()) {
+      const name = i === 0 ? 'en' : 'ar';
+      type({ move: 'turn' });
+      log(`${name}: open in ${await open(p)} ms`);
+      await shot(`${name}-first`);
+      key('t');
+      await poll(() => q('.eb-drawer[data-kind="contents"] .eb-ch'), 'the contents');
+      await shot(`${name}-contents`);
+      const chapters = qa('.eb-ch');
+      const t = performance.now();
+      await moved(() => chapters[Math.floor(chapters.length * 0.6)]!.click(), 'a chapter from the contents');
+      log(`${name}: ${chapters.length} in the contents, a chapter opened in ${Math.round(performance.now() - t)} ms`);
+      if (q('.eb-drawer')) key('Escape');
+      await poll(() => !q('.eb-drawer'), 'the contents closed');
+      check(state().docs[p]?.place === undefined, 'a jump is no reading: nothing is written');
+      log(`${name}: ${await through(60)}`);
+      await shot(`${name}-turn`);
+      // the same place whatever the type is, and scrolled as turned
+      const stood = at();
+      state().setBookType({ ...state().bookType, ltr: { ...state().bookType.ltr, size: 24 }, rtl: { ...state().bookType.rtl, size: 27 } });
+      await sleep(300);
+      check(comparePlaces(at(), stood) === 0, 'larger type, the same place');
+      state().setBookType(DEFAULT_BOOK_TYPE);
+      await sleep(300);
+      type({ move: 'scroll' });
+      await poll(() => q('.eb[data-move="scroll"] .eb-flow section + section'), 'scrolled');
+      await sleep(300);
+      check(at().chapter === stood.chapter && Math.abs(at().paragraph - stood.paragraph) <= 1, `scrolled at the same place: ${JSON.stringify(stood)} ${JSON.stringify(at())}`);
+      await shot(`${name}-scroll`);
+      const clip = q('.eb-clip')!;
+      let was = at();
+      let slow = 0;
+      for (let k = 0; k < 120; k++) {
+        const t1 = performance.now();
+        clip.scrollTop += clip.clientHeight * 0.8;
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        slow = Math.max(slow, performance.now() - t1);
+        if (comparePlaces(at(), was) < 0) throw new Error(`scrolled on and the place went back: ${JSON.stringify(was)} ${JSON.stringify(at())}`);
+        was = at();
+      }
+      check(qa('.eb-flow section').length <= 6, 'only the chapters around are laid down');
+      log(`${name}: scrolled to ${JSON.stringify(at())}, the longest step ${Math.round(slow)} ms`);
+      for (let k = 0; k < 40; k++) { clip.scrollTop -= clip.clientHeight * 0.8; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); if (comparePlaces(at(), was) > 0) throw new Error('scrolled back and the place went on'); was = at(); }
+      n++;
+      type({ move: 'turn' });
+      await sleep(400);
+      // what is read is written, and the tab come back to is where it was
+      await poll(() => state().docs[p]?.place, 'the place is written', 5000);
+      log(`${name}: ${JSON.stringify(state().docs[p]!.place)}`);
+    }
+
+    if (doing('notes')) {
+      // a footnote where its number is, a link in the text and the way back, over the small book
+      const small = added[2]!;
+      await open(small);
+      key('t');
+      await poll(() => q('.eb-ch'), 'the contents of the small book');
+      await moved(() => qa('.eb-ch')[0]!.click(), 'its first chapter');
+      const at0 = at();
+      const press = (el: HTMLElement) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      press(q('.eb-fn')!);
+      await poll(() => q('.eb-note'), 'the footnote');
+      check((q('.eb-note')!.textContent ?? '').length > 5, 'the footnote has its words');
+      log(`footnote: "${q('.eb-note')!.textContent}"`);
+      await shot('footnote');
+      key('Escape');
+      await poll(() => !q('.eb-note'), 'the footnote closed');
+      const link = qa('.eb-flow a[data-to]').find((a) => a.dataset.to?.startsWith('5:'))!;
+      await moved(() => press(link), 'a link gone to');
+      check(at().chapter === 5, `the link goes to its chapter: ${eb().dataset.at}`);
+      await shot('link');
+      await poll(() => !q('.eb-flow img') && q('.eb-nopic'), 'a picture that does not draw is its words');
+      await sleep(1800);
+      check((state().docs[small]!.place?.pct ?? 0) < 100, 'at its end by a link, it is not read');
+      check(!!q('[data-tool="back"]'), 'the way back');
+      await moved(() => key('Backspace'), 'back');
+      check(at().chapter <= at0.chapter, 'and back');
+      // ⌘= is the book's type, not the app's
+      const zoom = state().zoom;
+      key('=', { metaKey: true });
+      await poll(() => state().bookType.ltr.size === 19, 'larger by a key');
+      check(state().zoom === zoom, 'the app keeps its size');
+      key('0', { metaKey: true });
+      await poll(() => state().bookType.ltr.size === 18, 'its own size again');
+      useApp.setState({ paletteOpen: true });
+      await poll(() => q('.palette-input input'), 'the palette');
+      type_in(q<HTMLInputElement>('.palette-input input')!, 'small book');
+      await sleep(200);
+      await shot('palette');
+      useApp.setState({ paletteOpen: false });
+      if (part) { log(`done, ${n} checks`); return; }
+    }
+
+    // the words of the English one
+    const book = added[0]!;
+    await open(book);
+    const hash = pdfHashOf(book)!;
     await sleep(300);
-    log(`dropped ${epub.slice(epub.lastIndexOf('/') + 1)}: h1 "${q('.intake h1')?.textContent}"; by "${q('.book-by')?.textContent}"; chapters ${qa('.book-list .deck-row').map((r) => `${r.querySelector('.dname')?.textContent} (${r.querySelector('.dcount')?.textContent})`).join(' | ')}; count "${q('.intake-detail .stats')?.textContent}"; title "${q<HTMLInputElement>('.intake .field input')?.value}"; textarea ${q('.intake textarea') ? 'shown' : 'none'}`);
-    await shot('epub-intake');
-    q<HTMLButtonElement>('.intake .place.primary')!.click();
-    const first = await until(() => vault.documents().find((d) => /^The Small Book\/01 /.test(d)), 10000);
-    await until(() => (vault.documents().filter((d) => d.startsWith('The Small Book/')).length >= 3 ? true : null), 10000);
+    if (part && part !== 'read') {
+      key('t');
+      await poll(() => q('.eb-ch'), 'the contents');
+      await moved(() => qa('.eb-ch')[70]!.click(), 'a chapter from the contents');
+      await through(8);
+      await poll(() => state().docs[book]?.place, 'the place is written', 5000);
+    }
+    if (doing('words')) {
+    key('/');
+    await poll(() => q('.eb-drawer input'), 'the search');
+    type_in(q<HTMLInputElement>('.eb-drawer input')!, "don't you believe");
+    await poll(() => qa('.eb-hit').length > 0 || q('.eb-drawer p'), 'the hits');
+    log(`${qa('.eb-hit').length} hits for don't you believe`);
+    await shot('search');
+    if (qa('.eb-hit').length) { await moved(() => q('.eb-hit')!.click(), 'a hit gone to'); check(qa('.eb').length === 1, 'the hit is in the book'); }
+    key('Escape');
+    await shot('hit');
+    const pick = async (words = 9) => {
+      const box = q('.eb-room')!.getBoundingClientRect();
+      const el = qa('.eb-flow p').find((x) => { const r = x.getClientRects()[0]; return !!r && r.left > box.left && r.right < box.right && r.top > box.top + 60 && r.bottom < box.bottom && (x.textContent ?? '').split(' ').length > words + 4; })!;
+      const text = [...(function* (n: Node): Generator<Text> { for (const c of n.childNodes) if (c.nodeType === 3) yield c as Text; else yield* w(c); })(el)].find((x) => x.data.split(' ').length > words + 3)!;
+      let end = 0;
+      for (let k = 0; k < words; k++) end = text.data.indexOf(' ', end + 1);
+      getSelection()!.setBaseAndExtent(text, 0, text, end);
+      return text.data.slice(0, end);
+    };
+    function* w(n: Node): Generator<Text> { for (const c of n.childNodes) if (c.nodeType === 3) yield c as Text; else yield* w(c); }
+    const said = await pick();
+    const pr = getSelection()!.getRangeAt(0).getBoundingClientRect();
+    for (const e of ['pointerdown', 'pointerup']) q('.eb-room')!.dispatchEvent(new PointerEvent(e, { bubbles: true, isPrimary: true, button: 0, pointerType: 'mouse', clientX: pr.right, clientY: pr.bottom - 4 }));
+    await poll(() => q('.sel-cue'), 'the bar over what is chosen');
+    await shot('cue');
+    key('e');
+    await poll(() => Object.values(textMarksOf(hash)).some((m) => m.kind === 'passage'), 'a passage kept');
+    const passage = Object.values(textMarksOf(hash)).find((m) => m.kind === 'passage')!;
+    check(passage.kind === 'passage' && passage.text === said.trim() && !!passage.due, `the passage is its words: ${JSON.stringify(passage)}`);
+    await poll(() => state().queue.some((i) => i.kind === 'section' && i.passage?.text !== undefined), 'the passage in the queue');
+    n++;
+    await pick(4);
+    key('h');
+    await poll(() => Object.values(textMarksOf(hash)).some((m) => m.kind === 'highlight'), 'a highlight');
+    key('b');
+    await poll(() => q('.eb-ribbon'), 'the bookmark');
+    await shot('marked');
+    key('b');
+    await poll(() => !q('.eb-ribbon'), 'the bookmark gone');
+    key('b');
+    await poll(() => q('.eb-ribbon'), 'the bookmark again');
+    q<HTMLButtonElement>('[data-tool="aa"]')!.click();
+    await poll(() => q('.eb-type'), 'the type');
+    await shot('type');
+    key('Escape');
+    await poll(() => !q('.eb-type'), 'the type closed');
+    // the notes beside, and a card into them
+    const dir = book.split('/').slice(0, -1).join('/');
+    const { attachNote } = await import('./book.js');
+    const note = await vault.createDoc(dir, 'note', 'on the brothers');
+    await attachNote(book, note);
+    await poll(() => state().docs[book]?.notes?.includes(note), 'the note is the book\'s');
+    key('\\', { metaKey: true });
+    await poll(() => state().panes.panes.length === 2, 'the notes beside');
     await sleep(500);
-    const chapters = vault.documents().filter((d) => d.startsWith('The Small Book/')).sort();
-    log(`placed ${chapters.length} files: ${chapters.join(' | ')}`);
-    for (const c of chapters) log(`${c}: ${await firstLines(c)}`);
-    log(`notices: ${useApp.getState().log.slice(0, 1).join(' | ')}; intake ${q('.intake .book-list') ? 'still lists the book' : 'cleared'}`);
-    const surface = await until(() => q<HTMLElement>('.doc-view .draft-doc'));
+    await shot('notes');
+    q('.eb')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    useApp.setState({ panes: { ...state().panes, active: 0 } });
+    await sleep(200);
+    await pick(6);
+    key('m');
+    await poll(() => q('.card-pop .composer'), 'the card');
+    await shot('card');
+    key('Escape');
+    await poll(() => !q('.card-pop'), 'the card put away');
+    key('\\', { metaKey: true });
+    await poll(() => state().panes.panes.length === 1, 'the notes away');
+    // the inspector
+    setInspector({ open: true });
+    useApp.setState({ bookInsp: true });
+    await poll(() => qa('.insp-words li').length === 3, 'a passage, a bookmark and a highlight in the inspector');
+    await shot('inspector');
+    useApp.setState({ bookInsp: false });
+
+    // a day's session: the passage, then a stretch of the book
+    await enrolReading(book);
+    await poll(() => state().queue.some((i) => i.kind === 'read' && i.path === book), 'the book in the queue');
+    const items = [state().queue.find((i) => i.kind === 'card' && !!i.path)!, state().queue.find((i) => i.kind === 'section' && i.passage?.text !== undefined)!, state().queue.find((i) => i.kind === 'read' && i.path === book)!];
+    useApp.setState({ session: { seq: (state().session?.seq ?? 0) + 1, items } });
+    openNode(SESSION);
+    await poll(() => q('.recall-meta'), 'a card first');
+    await sleep(500);
+    await shot('session-card');
+    key(' ');
     await sleep(400);
-    log(`reader: crumb "${q('.doc-view .crumb')?.textContent}"; blocks ${surface.children.length}; marks ${surface.querySelectorAll('.ed-mark').length}; frozen ${(document.querySelector<HTMLElement>('.doc-view')?.dataset.frozen === '1' ? 'frozen' : 'editable')}; enrol "${q('.frozen-tag.enrol')?.textContent}"; first block "${surface.firstElementChild?.textContent?.slice(0, 60)}"`);
-    log(`tree rows: ${qa('.tree .trow').map((r) => r.textContent?.trim()).filter((t) => t && /Small Book|One|Two|Three/.test(t)).join(' | ')}`);
-    await shot('epub-chapter');
-    press('r');
-    await until(() => (q('.read-gutter') ? true : null));
-    await sleep(600);
-    const enrolled = (await vault.read(first, true)).text.split('\n').find((l) => l.startsWith('read:'));
-    log(`reading: ${enrolled}; rule ${q<HTMLElement>('.read-rule')?.style.height}; bottom strip "${q('.bot')?.textContent}"; queries ${qa('.queries .row').map((r) => `${r.querySelector('.name')?.textContent} ${r.querySelector('.meta')?.textContent}`).join(', ')}`);
-    await shot('epub-reading');
-    log('done');
+    key('3');
+    await poll(() => q('.doc-session .eb')?.dataset.at && q('.doc-session .eb-flow section'), 'the passage in a session');
+    await sleep(500);
+    const range = passage.kind === 'passage' ? passage.range.split('-')[0]! : '';
+    check(comparePlaces(at(), parsePlace(range)!) <= 0 && at().chapter === parsePlace(range)!.chapter, `the page has the passage: ${range} ${eb().dataset.at}`);
+    await shot('session-passage');
+    const dueWas = passage.kind === 'passage' ? passage.due : '';
+    key('Enter');
+    await poll(() => { const m = Object.values(textMarksOf(hash)).find((x) => x.kind === 'passage'); return m?.kind === 'passage' && m.due !== dueWas && m.reps === 1; }, 'the passage passed');
+    await poll(() => q('.doc-session[data-el="read"] .eb')?.dataset.at, 'the book after it');
+    await sleep(500);
+    const before = state().docs[book]!.place!;
+    check(comparePlaces(at(), before.at) === 0, `it opens where it was read to: ${JSON.stringify(before)} ${eb().dataset.at}`);
+    for (let i = 0; i < 4; i++) await moved(() => key('ArrowRight'), 'a page read in the session');
+    await shot('session-read');
+    const here = at();
+    key('Enter');
+    await poll(() => state().docs[book]?.read?.reps === 1, 'done for today');
+    check(comparePlaces(state().docs[book]!.place!.at, here) === 0, 'read to the page it was left at');
+    log(`reading.json: ${(await vault.fs.readText(vault.abs('.ilmi/reading.json'))).replace(/\s+/g, ' ')}`);
+    }
+    if (doing('shapes')) {
+    for (const t of ['dark', 'eink'] as const) { state().setTheme(t); openNode(added[t === 'dark' ? 0 : 1]!); await poll(() => q('.eb-flow section'), t); await shot(`theme-${t}`); }
+    state().setTheme('light');
+
+    // a device's shapes, laid out in this window: the page as large as the glass, `mobile` as the platform says it
+    // (on a device, or a simulator of one, it is the size it is)
+    const device = state().mobile;
+    const glass = async (w: number, h: number) => {
+      if (device) return;
+      Object.defineProperty(window, 'innerWidth', { value: w, configurable: true });
+      Object.defineProperty(window, 'innerHeight', { value: h, configurable: true });
+      Object.assign(document.body.style, { width: `${w}px`, height: `${h}px`, transform: 'translateZ(0)', overflow: 'hidden' });
+      document.documentElement.dataset.mobile = '1';
+      useApp.setState({ mobile: true });
+      window.dispatchEvent(new Event('resize'));
+      await sleep(700);
+    };
+    const small = async (name: string) => { await sleep(350); log(`shot: ${name}`); await sleep(device ? 3000 : 1500); };
+    openNode(book);
+    await glass(820, 780);
+    await poll(() => q('.eb-flow section'), 'on an iPad');
+    await small('ipad');
+    const box = q('.eb-room')!.getBoundingClientRect();
+    const finger = (e: string, x: number, y = box.top + 200) => q('.eb-room')!.dispatchEvent(new PointerEvent(e, { bubbles: true, isPrimary: true, button: 0, pointerType: 'touch', clientX: x, clientY: y }));
+    const pg0 = at();
+    await moved(() => { finger('pointerdown', box.right - 60); finger('pointerup', box.right - 60); }, 'a press on the side turns');
+    check(comparePlaces(at(), pg0) > 0, 'on, by a press on the right');
+    await moved(() => { finger('pointerdown', box.left + 200); finger('pointermove', box.left + 260); finger('pointermove', box.left + 340); finger('pointerup', box.left + 340); }, 'a swipe turns');
+    check(comparePlaces(at(), pg0) <= 0, 'and back, by a swipe');
+    const pg1 = at();
+    await moved(() => { finger('pointerdown', box.right - 60); finger('pointerup', box.right - 60); }, 'and on again');
+    check(comparePlaces(at(), pg1) > 0, 'on again');
+    await glass(390, 760);
+    if (device && !state().phone) { log(`done, ${n} checks`); return; }
+    await poll(() => state().phone && q('.eb-flow section'), 'on a phone');
+    await small('phone');
+    openNode(added[1]!);
+    await poll(() => q('.eb-flow[dir="rtl"] section'), 'the Arabic one on a phone');
+    await small('phone-ar');
+    q<HTMLButtonElement>('[data-tool="contents"]')!.click();
+    await poll(() => q('.eb-ch'), 'the contents on a phone');
+    await small('phone-contents');
+    }
+    log(`done, ${n} checks`);
   } catch (e) {
     log(`failed: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -2198,22 +2468,6 @@ export async function smokeRender(vault: Vault): Promise<void> {
     const row = qa<HTMLElement>('.qlist .row').find((r) => r.textContent?.includes('backticks') || r.querySelector('.md-code'));
     log(`queue row: "${row?.querySelector('.body')?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 80)}" with code ${row?.querySelectorAll('.md-code').length ?? 0}`);
 
-    // a chapter from the fixture book: emphasis, strong, the list, the quote
-    openIntake('');
-    await until(() => q<HTMLTextAreaElement>('.intake textarea'));
-    const { intakeHooks } = await import('./Intake.js');
-    const epub = (await invoke<string | null>('dev_env', { name: 'ILMI_EPUB' })) ?? `${await sourceDir()}/three-chapters.epub`;
-    await intakeHooks.ingestFile!(epub);
-    await until(() => q('.intake-detail'), 15000);
-    await sleep(300);
-    q<HTMLButtonElement>('.intake .place.primary')!.click();
-    const first = await until(() => vault.documents().find((d) => /^The Small Book( \d+)?\/01 /.test(d)), 10000);
-    await until(() => q<HTMLElement>('.doc-view .draft-doc'));
-    await sleep(600);
-    log(`chapter ${first}: ${drawn()}`);
-    log(`chapter first paragraph: "${q('.doc-view .draft-doc p.dd-p')?.textContent?.slice(0, 90)}"`);
-    await shot('render-chapter');
-
     // the toggle: off, a remote image gives way to its alt; the vault's own stay
     useApp.setState({ tweaksOpen: true });
     const rowEl = await until(() => qa<HTMLElement>('.tweaks .tw-row').find((r) => r.querySelector('.tw-lbl')?.textContent === 'show remote images'));
@@ -2635,7 +2889,7 @@ export async function smokeLand(vault: Vault): Promise<void> {
   const key = (el: Element | Window, k: string) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
   const contextmenu = (el: Element, x: number, y: number) => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
   const entries = () => qa<HTMLElement>('.ctx-menu .ci').map((e) => e.textContent).join(' | ');
-  const docsNow = () => vault.documents().length;
+  const docsNow = () => vault.documents().length + vault.alone().length;
   const tree = () => vault.tree.map((n) => (n.kind === 'folder' ? `${n.name}/{${n.children.map((c) => c.name).join(', ')}}` : n.name)).join(' ');
   const notice = () => { const n = q<HTMLElement>('.notice'); return n ? `"${n.querySelector('.nl')?.textContent}" [${qa<HTMLElement>('.notice .na').map((b) => b.textContent).join(' ')}]` : 'none'; };
   const center = (el: Element) => { const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] as const; };
@@ -2665,24 +2919,24 @@ export async function smokeLand(vault: Vault): Promise<void> {
     const [rx, ry] = center(reader);
     const n1 = docsNow();
     const book = await dropAt([epub], rx, ry);
-    await until(() => (docsNow() >= n1 + 3 ? true : null), 15000);
+    await until(() => (docsNow() > n1 ? true : null), 15000);
     await sleep(800);
-    log(`epub on the reader (tab ${WOZ}) at ${rx},${ry}: landed ${book?.map((l) => `${l.line} → ${l.open}; folders ${l.folders.join(', ')}`).join('; ')}; tab ${tab()}; notice ${notice()}`);
+    log(`epub on the reader (tab ${WOZ}) at ${rx},${ry}: landed ${book?.map((l) => `${l.line} → ${l.open}`).join('; ')}; tab ${tab()}; notice ${notice()}`);
     log(`tree: ${tree()}; papers: ${vault.documents().filter((d) => d.startsWith('papers/')).join(', ')}`);
     await shot('land-epub-reader');
 
-    // undo from the notice: the book's folder goes
+    // undo from the notice: the book goes
     q<HTMLButtonElement>('.notice .na')?.click();
     await until(() => (docsNow() <= n1 ? true : null), 10000);
     await sleep(500);
-    log(`undo: ${docsNow()} documents; notice ${notice()}; log "${useApp.getState().log[0]}"; book folder ${vault.documents().some((d) => d.includes('Small Book')) ? 'STILL THERE' : 'gone'}`);
+    log(`undo: ${docsNow()} documents; notice ${notice()}; log "${useApp.getState().log[0]}"; the book ${vault.alone().some((d) => d.includes('Small Book')) ? 'STILL THERE' : 'gone'}`);
 
     // Import… with the picker stubbed: the book again, into the active tab's folder
     openNode('essays');
     await until(() => q('.folder-view'));
     const n2 = docsNow();
     const imported = await importFiles(undefined, async () => [epub]);
-    await until(() => (docsNow() >= n2 + 3 ? true : null), 15000);
+    await until(() => (docsNow() > n2 ? true : null), 15000);
     await sleep(600);
     log(`import… (picker stubbed, tab essays): ${imported.map((l) => `${l.line} → ${l.open}`).join('; ')}; notice ${notice()}`);
     log(`tree: ${tree()}`);
@@ -18954,7 +19208,7 @@ async function writtenSmoothErase(log: (s: string) => void, part: string): Promi
     const tapAt = (el: Element) => { const r = el.getBoundingClientRect(); ask('tap', (r.left + r.width / 2) / window.innerWidth, (r.top + r.height / 2) / window.innerHeight); };
     const TITLES = ['a book alone', 'another book alone'];
     const pathOf = (title: string) => Object.keys(docsNow()).find((k) => k.startsWith('fleeting/') && k.endsWith('.pdf') && docsNow()[k]!.title === title) ?? Object.keys(docsNow()).find((k) => k === `fleeting/${title}.pdf`) ?? null;
-    const flagOf = (path: string) => cv()!.pdfState(path)?.notes ?? null;
+    const flagOf = (path: string) => cv()!.aloneState(path)?.notes ?? null;
     const paths: string[] = [];
     for (const title of TITLES) {
       let path = pathOf(title);
@@ -19002,7 +19256,7 @@ async function writtenSmoothErase(log: (s: string) => void, part: string): Promi
       book = await open(B);
       must(bar(book).word?.textContent === 'create notes' && bar(book).plus && !flagOf(B), 'the other book as it was: create notes and its +');
       await shot('notesbar-b-offered', 3000);
-      log(`notesbar: set; reading.json ${JSON.stringify({ [A]: cv()!.pdfState(A), [B]: cv()!.pdfState(B) ?? null })}`);
+      log(`notesbar: set; reading.json ${JSON.stringify({ [A]: cv()!.aloneState(A), [B]: cv()!.aloneState(B) ?? null })}`);
       return;
     }
     // after a launch
@@ -19031,7 +19285,7 @@ async function writtenSmoothErase(log: (s: string) => void, part: string): Promi
     await poll(() => !flagOf(A) && !docsNow()[A]?.noNotes, '⌘\\ clears it too', 10000);
     attachCancelled();
     useApp.setState({ paletteOpen: false, noteAttach: null });
-    log(`notesbar: after a launch; reading.json ${JSON.stringify({ [A]: cv()!.pdfState(A) ?? null, [B]: cv()!.pdfState(B) ?? null })}`);
+    log(`notesbar: after a launch; reading.json ${JSON.stringify({ [A]: cv()!.aloneState(A) ?? null, [B]: cv()!.aloneState(B) ?? null })}`);
     return;
   }
 

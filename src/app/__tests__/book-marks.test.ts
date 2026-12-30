@@ -525,7 +525,7 @@ describe('highlights', () => {
     await drawPalette();
     await runCommand('highlights in');
     expect(rows().length).toBe(0);
-    expect(document.querySelector('.palette-empty')!.textContent).toBe('no highlights in this pdf, h on a selection makes one');
+    expect(document.querySelector('.palette-empty')!.textContent).toBe('no highlights in this book, h on a selection makes one');
   });
 });
 

@@ -48,6 +48,7 @@ notes/
   books/
     alone.pdf                a PDF on its own: a document of its pages, no `.md` of its name
     notes-on-alone.md        a note attached to it (§3 `pdf: alone.pdf`)
+    a-novel.epub             a book in EPUB: a document of its own, whole
     worked-problems.md       written notes (§3 `written`): a note whose pages are paper
   german.md                  a deck (type: deck in front-matter)
   fleeting/
@@ -63,12 +64,12 @@ notes/
         eigenvalues.md
   .ilmi/                     app-private state, never required
     order.json               the order chosen for a directory's children
-    reading.json             the reading state of the PDFs on their own, and their place on the shelf
+    reading.json             the reading state of the PDFs on their own and the EPUBs, and their place on the shelf
     covers/<sha256>.jpg      the covers of the books on the shelf
     scheduler.json           the scheduler the collection's cards are studied by, when not the built in, and FSRS-7's fitted weights
     ink/<sha256>/<page>.pkdrawing   what is written on a PDF's pages
     ink/<id>/<sheet>.pkdrawing      what is written on a written notebook's sheets
-    marks/<sha256>.json      what is left on a PDF's pages: bookmarks, marks, highlights, portals, passages
+    marks/<sha256>.json      what is left on a PDF's pages: bookmarks, marks, highlights, portals, passages; or in an EPUB: bookmarks, highlights, passages
     marks/<id>.json          the passages kept on a written notebook's sheets
     reviews/                 the review log, one file a month
       2026-10.jsonl
@@ -119,6 +120,37 @@ notes/
   other; a vault from then opens with its unpaired PDFs as documents.
   Synced through a storage it merges a field of a PDF at a time (since
   milestone 98; before, the last to write the file had it whole).
+- **An `.epub` is a document of its own** (since milestone 99), always, also
+  with an `.md` of its name beside it: a source, in the tree by its title,
+  kept whole and never written. Its state is in `.ilmi/reading.json` as a
+  PDF's on its own is, with two fields more:
+
+  ```
+  {
+    "books/a-novel.epub": { "read": "due=2027-01-01 ivl=2 reps=1", "place": "at=3:12:40 pct=34", "title": "A Novel: or, the Colon" }
+  }
+  ```
+
+  `title` is the book's own, written only when the file's name does not say
+  it (a name cannot hold every character). `place` is how far it is read:
+  `at` a place in the text (below), `pct` a whole number 0–100, how much of
+  its text is before that, 100 when its end was read. Its `read` line has no
+  `pos`. A note is attached to it as to a PDF, by naming it in `pdf` (§3).
+  Before milestone 99 a book in EPUB was split when it came in, into a
+  document a chapter; such documents are as they were.
+- **A place in an EPUB** is `chapter:paragraph:letter`. The chapter is the
+  book's documents in reading order (the package's `spine`), from 1, every
+  one counted. The paragraph is the chapter's pieces that stand on their own,
+  from 1, in the order of the text: a paragraph, a heading, a list item, a
+  table's cell, a line kept as typed, a picture, a rule, and words loose in a
+  wrapper beside any of them; a footnote's paragraphs count, though the app
+  shows them where they are called. The letter is a place in the piece's text,
+  from 0, in UTF-16 units: every run of white space one space, none at either
+  end, a `<br>` one newline, the number that calls a footnote left out. A
+  stretch is two places, `3:12:40-3:13:5`, the second after its last letter.
+  Nothing of the type or the size of the page is in a place, so it is the same
+  on every device. What a piece is does not change from one version of the app
+  to the next: marks are kept by it.
 - **The covers of the books on the shelf** (§3, `shelf`; milestone 98) are
   JPEGs no taller than 640 px in `.ilmi/covers/`, named by the SHA-256 of
   their own bytes: a PDF's first page with something on it, an EPUB's own
@@ -524,7 +556,7 @@ needs it.
 
 **Type.** A `note` is the person's own writing: editable, cards anywhere in
 it, no schedule unless asked. A `source` is what someone else wrote, read
-incrementally: imports, PDFs, EPUB chapters, clippings; every importer
+incrementally: imports, PDFs, books in EPUB, clippings; every importer
 writes `type: source`. `extract`, `draft` (incremental writing), and `deck`
 are below. A file with no `type` is a note, so a plain folder of Markdown
 opened as a vault is notes; except that a file with no `type` and an
@@ -890,8 +922,8 @@ children changes with the field, and without it they are the same nodes in
 the tree. `tabs: false` is the default and is written only when set by hand.
 How the rail draws them is the app's, not the file's: extracts among the
 children are not drawn as tabs (a tab's show as one line under it), and it
-draws three levels. A book imported from an EPUB lands as a document with
-`tabs: true` and its chapters in its children directory.
+draws three levels. A book imported from an EPUB before milestone 99 is a
+document with `tabs: true` and its chapters in its children directory.
 
 **Options.** `new-per-day`, `reviews-per-day`, `retention`, `leech`,
 `leech-action`, and `same-day` are study options. Set on a document, each applies to its
@@ -961,7 +993,7 @@ What is left is counted in prose blocks, or on a chapter in its `pages`
 means nothing and is left as written. It means nothing on a note, a draft, a
 deck or an extract, on a source with no `read` line, and on a document read
 by all of a PDF's pages with no `pages`, since nothing says how long a PDF is
-until it is opened. So a PDF on its own (§1) has none: `reading.json` holds no
+until it is opened. So a PDF on its own (§1), and an EPUB, has none: `reading.json` holds no
 `finish`, and a `finish` given there is dropped.
 
 **title** is written plain when it can be and as a double-quoted JSON string
@@ -1475,7 +1507,15 @@ sample's Lindqvist chapters and the classical prose reader's passage 12 are
 converted this way: the book's text is on the pages (`pdf`, `pages`), the
 body is the notes, and no extract document is left under them.
 
-**A passage marked in a text source** (a clipping, an EPUB chapter: `e`
+**A passage in an EPUB** (since milestone 101) is an entry of the book's
+marks as a PDF's passage is, and comes back by the same rules; in place of
+`boxes` it has `range`, the stretch it is (§1), and `text`, its words, which
+are what it is named by. Its key is `s-<range>`. A highlight there is
+`{ "kind": "highlight", "range", "text", "ink", "at" }` and a bookmark
+`{ "kind": "bookmark", "place", "name", "at" }`. An app from before then
+reads none of them and leaves them in the file.
+
+**A passage marked in a text source** (a clipping, a chapter split from an EPUB: `e`
 on a selection) is a section of the source's note, `notes.md` in the
 source's children directory, made the first time with `title: <the
 source's title> — notes`: a `##` heading named from the passage's first

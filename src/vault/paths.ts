@@ -30,10 +30,10 @@ export function pdfOf(path: string): string {
   return `${childDirOf(path)}.pdf`;
 }
 
-/** Display name: the file name without `.md`; a PDF on its own (milestone 70) without `.pdf`. */
+/** Display name: the file name without `.md`; a file on its own without `.pdf` or `.epub`. */
 export function nameOf(path: string): string {
   const base = baseOf(path);
-  return base.endsWith('.md') ? base.slice(0, -3) : /\.pdf$/i.test(base) ? base.slice(0, -4) : base;
+  return base.replace(/\.md$|\.(?:pdf|epub)$/i, '');
 }
 
 /** True when `path` is `dir` itself or inside it. `dir` may be `''`. */

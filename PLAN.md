@@ -10318,15 +10318,21 @@ the sample's have blank fronts, which made a white cover. Adding a book does not
 one loses neither. Checked in the Mac's window in the three themes, and in a phone's shape laid out in that window; **not
 run on an iPad or an iPhone**, nor in a simulator.
 
-### [ ] 99. An EPUB is a document of its own
+### [x] 99. An EPUB is a document of its own
 An `.epub` in the collection is what a `.pdf` on its own is (70): kept whole and never written, in the tree, its state in
 `reading.json`, its marks by its SHA-256, notes attached by naming it. Imported, it lands so, not split into a note a
 chapter (a book split before stays as it is; `keep as one book` where its file is still at hand). The book is read on the
 Rust side a chapter at a time (`epub.rs`): text, images, its own styles left out but for what means something. A place in
 it is `{chapter, paragraph, letter}`, shown as a percent, never a page number that changes with the type.
 **Done when** the sample's EPUB lands, exports, syncs and comes back byte for byte, and its place survives a rename.
+**Done 2026-12-30.** `epub.rs` (the container, the contents, the parts, search) and `epub_text.rs` (a chapter as pieces with
+spans over their text, never markup) on the Rust side; `format/place.ts`. The place is a field of its own beside `read`,
+`place: at=3:12:40 pct=34`, so two devices that read and graded merge field by field. What a piece is is frozen in
+FORMAT.md §1: marks are kept by it. The queue counts an EPUB as 100. Notes on one name it in `pdf`, the field a PDF's do.
+The old splitter is gone. `keep as one book` is not built: the file of a book split before was never kept, so adding it
+again is the way. A book locked by its seller says so; embedded fonts obfuscated are not a lock. MathML shows as text.
 
-### [ ] 100. The book reader
+### [x] 100. The book reader
 Asked by the user of the mockup: "I would like option to scroll as well", "Remember to also support arabic as well", "Leave
 turn vs scroll as a setting". The mockup's reader: a page turned, or the book scrolled, by one setting for every book (`Aa`,
 turn unless changed); size, face, spacing, margins; contents; search that sets aside Arabic marks and the forms of alef;
@@ -10336,10 +10342,21 @@ and size. Verse keeps its two halves. **Kept from the mockup's measuring in WebK
 page rather than being put in to measure; only the chapters around the place are laid down when scrolling.
 **Done when** an English and an Arabic book are read through in both ways on the Mac, the iPad and the phone, a chapter
 opening in under 100 ms.
+**Done 2026-12-30, on the Mac; not on a device.** `epubPages.ts` lays a book out in columns a part at a time (a part is a chapter as the contents
+have it, a very long one cut at a heading), `EpubReader.tsx` is the lens, `bookType.ts` the type, two sets of it and one
+`turn` or `scroll`, on the device. What is read and the page in view are two things: a jump does not move the read point
+until about three pages are read there, and the foot has the way back. Contents and search are down the side of the pages,
+not the palette. *The Brothers Karamazov* and an Arabic *Kalila wa-Dimna*, in WebKit on the Mac: a chapter from the
+contents in 26 to 42 ms, a page turned in 57 ms at most, 60 turned and 120 steps scrolled with none skipped or gone back. The
+iPad's and the phone's shapes were laid out in the Mac's window only.
 
-### [ ] 101. A book read in the day's queue
+### [x] 101. A book read in the day's queue
 The reader is what a PDF's pages are to the rest of the app: `e` a passage that comes back, `m` a card, `h` a highlight,
 `[ ]` between passages, the notes in the pane beside, the session's next, later and dismiss under it. Passages and
 highlights are kept by place in the book's marks file, two devices merged entry by entry as a PDF's are.
 **Done when** a day's session goes through a card, a passage from an EPUB and a chapter of it, and each lands where a PDF's
 does.
+**Done 2026-12-30.** Entries in the same `.ilmi/marks/<sha256>.json`, by `range` where a PDF's have boxes or quads, typed apart
+(`TextMark`); an older app leaves them alone. A passage is named by its words. A card goes into the book's note, picked or
+made first if there is none. In a session the book is where it was read to, whatever its own tab shows, and `done for
+today` writes the page it is left at. The palette lists an EPUB's bookmarks, highlights and passages as a PDF's.

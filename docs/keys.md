@@ -136,6 +136,15 @@ in a book        a document with pages: a PDF, a chapter of one, a written
                  rule (so does a press in a page's left margin, beside a
                  line); ↓ ↑ or j k move it a line, the page following;
                  r sets the read point to it; v or esc lets it go
+in an epub       ← → a page (the way the book reads), space ⇧space on and
+                 back, ↓ ↑ a page, or a few lines when it scrolls; ⌘= ⌘− ⌘0
+                 the size of the type;
+                 on a selection: e a passage that comes back, m a card, h a
+                 highlight (again on one clears it); b a bookmark at the
+                 page, again takes it away; [ ] the passage before and the
+                 next;
+                 t the contents, / search the book, ⌫ back to where you had
+                 read to; r start reading, ⌘\ the notes
 in the palette   over a book: contents ·, passages ·, bookmarks ·,
                  highlights · (its own), portals beside · (the book again in the pane
                  beside, following the portals of the page being read, into

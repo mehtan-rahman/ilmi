@@ -5,14 +5,14 @@
 // Either is the store of record; this class is a cache with a conflict
 // rule: never overwrite a file whose stamp moved since we read it.
 
-import { PRI_DEFAULT, REVIEWS_DIR, formatLogLine, isReading, mergeReadings, mergeReviews, parseLog, reviewFile, meta, parse, serialize, setField, type Block, type Card, type Diagnostic, type Doc, type NodeType, type Reading, type ReadingLine, type Review } from '../format/index.js';
+import { PRI_DEFAULT, REVIEWS_DIR, formatLogLine, formatTitle, isReading, mergeReadings, mergeReviews, parseLog, reviewFile, meta, parse, serialize, setField, type Block, type Card, type Diagnostic, type Doc, type NodeType, type Reading, type ReadingLine, type Review } from '../format/index.js';
 import { cadence } from '../schedule/growth.js';
 import { join, relative, sameStamp, type Fs, type Stamp } from './fs.js';
 import { ORDER_FILE, childrenAt, cleanOrder, entryOf, followMove, forget, ordered, placeEntry, pruneOrder, restoreOrder, type Order } from './order.js';
 import { baseOf, childDirOf, cleanName, dirOf, fileName, isDoc, joinRel, nameOf, normRel, pdfOf, rekey, relFrom, within } from './paths.js';
-import { READING_FILE, cleanReading, pdfFront, pdfStateOf, readingText, type PdfState } from './reading.js';
+import { READING_FILE, cleanReading, aloneFront, aloneStateOf, readingText, type AloneState } from './reading.js';
 import { newId, type InkStroke } from './store.js';
-import { documents, isDocPath, isHidden, isPdfPath, pdfs, walk, type DocNode, type TreeNode } from './walk.js';
+import { documents, isDocPath, isAlonePath, isHidden, isPdfPath, alone, walk, type DocNode, type TreeNode } from './walk.js';
 
 export interface Loaded {
   path: string;
@@ -79,7 +79,7 @@ export interface Removed {
   dirs: string[];
   order: Order;
   /** A PDF on its own: its reading state, put back with it. */
-  reading?: PdfState;
+  reading?: AloneState;
 }
 
 /** Default file names for new nodes, by type. */
@@ -195,6 +195,9 @@ export interface ImportSpec {
 /** What `Vault.attachImages` is given for one address: the bytes and the content type, or null when the fetch failed. */
 export type ImageGet = (url: string) => Promise<{ bytes: Uint8Array; type: string } | null>;
 
+/** A file's extension with its dot, as its name has it. */
+const extOf = (path: string): string => path.slice(path.lastIndexOf('.'));
+
 /** The file extension for an image content type; null when it is not an image this keeps. */
 export function imageExt(type: string): string | null {
   const t = type.split(';')[0]!.trim().toLowerCase();
@@ -284,7 +287,7 @@ export class Vault {
   /** The order chosen for each directory, as `.ilmi/order.json` holds it (`order.ts`). */
   order: Order = {};
   /** The reading state of the PDFs on their own, as `.ilmi/reading.json` holds it (milestone 70). */
-  private reading: Record<string, PdfState> = {};
+  private reading: Record<string, AloneState> = {};
   private cache = new Map<string, Loaded>();
   private listeners = new Set<(ev: VaultEvent) => void>();
   private pending: Promise<void> = Promise.resolve();
@@ -315,8 +318,8 @@ export class Vault {
   }
 
   /** Every PDF on its own in the tree (FORMAT.md §1, milestone 70), depth first: each reads as a document whose pages are itself. */
-  pdfs(): string[] {
-    return pdfs(this.tree);
+  alone(): string[] {
+    return alone(this.tree);
   }
 
   /** The tree node of a document, when it is in the tree. */
@@ -366,10 +369,10 @@ export class Vault {
     if (hit && !fresh) return hit;
     const abs = this.abs(path);
     const stamp = await this.fs.stat(abs);
-    // a PDF on its own reads as a document: a source whose pages are itself, its reading state from `reading.json`, no body
-    if (isPdfPath(path)) {
+    // a file on its own reads as a document: a source that is that file, its reading state from `reading.json`, no body
+    if (isAlonePath(path)) {
       if (!stamp || stamp.isDir) throw new Error(`${path}: no such file`);
-      return this.cachePdf(path, stamp);
+      return this.cacheAlone(path, stamp);
     }
     const text = await this.fs.readText(abs);
     const { doc, diagnostics } = parse(text);
@@ -378,16 +381,16 @@ export class Vault {
     return loaded;
   }
 
-  private cachePdf(path: string, stamp: Stamp | null): Loaded {
-    const text = pdfFront(path, this.reading[path]);
+  private cacheAlone(path: string, stamp: Stamp | null): Loaded {
+    const text = aloneFront(path, this.reading[path]);
     const { doc, diagnostics } = parse(text);
     const loaded: Loaded = { path, text, doc, diagnostics, stamp };
     this.cache.set(path, loaded);
     return loaded;
   }
 
-  /** The reading state of the PDF on its own at `path`, as `reading.json` holds it; undefined for none. */
-  pdfState(path: string): PdfState | undefined {
+  /** The reading state of the file on its own at `path`, as `reading.json` holds it; undefined for none. */
+  aloneState(path: string): AloneState | undefined {
     return this.reading[path];
   }
 
@@ -450,25 +453,25 @@ export class Vault {
   }
 
   /**
-   * A write to a PDF on its own: nothing is written into the file, ever;
+   * A write to a file on its own: nothing is written into the file, ever;
    * the lines `reading.json` keeps go there, and the rest of what
    * was written is dropped. Reported as a change to the document it reads
    * as, so its row and its queue items follow.
    */
-  private async commitPdf(path: string, text: string): Promise<Loaded> {
-    const st = pdfStateOf(text);
+  private async commitAlone(path: string, text: string): Promise<Loaded> {
+    const st = aloneStateOf(text);
     const was = this.reading[path];
     if (JSON.stringify(st) !== JSON.stringify(was ?? null)) {
       if (st) this.reading[path] = st; else delete this.reading[path];
       await this.writeReading();
     }
-    const loaded = this.cachePdf(path, await this.fs.stat(this.abs(path)));
+    const loaded = this.cacheAlone(path, await this.fs.stat(this.abs(path)));
     this.emit({ kind: 'doc', path, loaded });
     return loaded;
   }
 
   private async commit(path: string, text: string): Promise<Loaded> {
-    if (isPdfPath(path)) return this.commitPdf(path, text);
+    if (isAlonePath(path)) return this.commitAlone(path, text);
     const abs = this.abs(path);
     await this.atomicWrite(abs, text);
     const stamp = await this.fs.stat(abs);
@@ -556,8 +559,8 @@ export class Vault {
           const loaded = await this.read(rel, true);
           this.emit({ kind: 'doc', path: rel, loaded });
         }
-      } else if (!st || st.isDir || isPdfPath(rel)) {
-        // a PDF that came or went is a document's pages coming or going
+      } else if (!st || st.isDir || isAlonePath(rel)) {
+        // a PDF that came or went is a document's pages coming or going, a book a document
         rewalk = true;
       }
     }
@@ -575,24 +578,24 @@ export class Vault {
         this.emit({ kind: 'order', order });
       }
     }
-    // the reading state of the PDFs on their own changed under us (a sync): each whose state moved reads anew
+    // the reading state of the files on their own changed under us (a sync): each whose state moved reads anew
     if (hidden.includes(READING_FILE)) await this.reloadReading();
     if (hidden.length) this.emit({ kind: 'hidden', paths: hidden });
   }
 
-  /** `reading.json` read again: every PDF on its own whose state differs from what was held is reported as changed. */
+  /** `reading.json` read again: every file on its own whose state differs from what was held is reported as changed. */
   private async reloadReading(): Promise<void> {
     const next = await this.loadReading();
     const was = this.reading;
     this.reading = next;
-    for (const path of this.pdfs()) {
+    for (const path of this.alone()) {
       if (JSON.stringify(was[path] ?? null) === JSON.stringify(next[path] ?? null)) continue;
       const stamp = await this.fs.stat(this.abs(path));
-      this.emit({ kind: 'doc', path, loaded: this.cachePdf(path, stamp) });
+      this.emit({ kind: 'doc', path, loaded: this.cacheAlone(path, stamp) });
     }
   }
 
-  async loadReading(): Promise<Record<string, PdfState>> {
+  async loadReading(): Promise<Record<string, AloneState>> {
     const abs = this.abs(READING_FILE);
     if (!(await this.fs.stat(abs))) return {};
     try {
@@ -613,7 +616,7 @@ export class Vault {
     await this.atomicWrite(abs, readingText(this.reading));
   }
 
-  /** The reading state of a PDF on its own moved with it (a rename, a move): its entry follows. */
+  /** The reading state of a file on its own moved with it (a rename, a move): its entry follows. */
   private async rekeyReading(from: string, to: string): Promise<void> {
     const st = this.reading[from];
     if (!st) return;
@@ -623,9 +626,9 @@ export class Vault {
   }
 
   /**
-   * After a PDF on its own moved from `oldPdf` to `newPdf`: every note whose
+   * After a file on its own moved from `oldPdf` to `newPdf`: every note whose
    * `pdf` field named it names the new file (FORMAT.md §3). Every document
-   * is looked at, which is the cost of a PDF that any note may name. A
+   * is looked at, which is the cost of a file that any note may name. A
    * written notebook that moved is followed the same way by the notes
    * attached to it (the notebook itself and what is under it have moved,
    * and are not among them).
@@ -640,25 +643,30 @@ export class Vault {
   }
 
   /**
-   * A PDF on its own, new in `dir` (milestone 70): the file as `name.pdf`
-   * and no `.md` beside it, enrolled in reading from today on the cadence
-   * of the default priority, as an imported source is. Resolves to its path.
+   * A file on its own, new in `dir`: a PDF (milestone 70) or a book in EPUB
+   * (99), as `name.<ext>` and no `.md` beside it, with `state`; with
+   * `today`, enrolled in reading from then on the cadence of the default
+   * priority, as an imported source is. A title its file name cannot hold
+   * is kept as one. Resolves to its path.
    */
-  addPdf(dir: string, spec: { title: string; bytes: Uint8Array; today?: string; state?: PdfState }): Promise<string> {
+  addAlone(dir: string, ext: 'pdf' | 'epub', spec: { title: string; bytes: Uint8Array; today?: string; state?: AloneState }): Promise<string> {
     return this.serial(async () => {
       if (!spec.bytes.length) throw new Error('nothing to import');
       const title = spec.title.trim() || NEW_NAMES.source;
       await this.ensureDir(dir);
-      const name = await this.freeName(dir, fileName(title));
-      const path = `${joinRel(dir, name)}.pdf`;
+      const clean = fileName(title);
+      const path = `${joinRel(dir, await this.freeName(dir, clean))}.${ext}`;
       await this.atomicWriteBytes(this.abs(path), spec.bytes);
-      this.reading[path] = spec.state ?? { read: `due=${spec.today ?? localDay(new Date())} ivl=${firstGap(undefined)} reps=0 pos=0` };
+      this.reading[path] = {
+        ...(clean === title ? {} : { title: formatTitle(title) }),
+        ...(spec.today === undefined ? {} : { read: `due=${spec.today} ivl=${firstGap(undefined)} reps=0${ext === 'pdf' ? ' pos=0' : ''}` }),
+        ...spec.state,
+      };
       await this.writeReading();
       await this.rewalk();
       return path;
     });
   }
-
 
   // --- tree ---------------------------------------------------------------
   //
@@ -673,9 +681,9 @@ export class Vault {
     return run;
   }
 
-  /** True when `dir/name`, `dir/name.md`, or `dir/name.pdf` exists: each would collide with, or be adopted by, a node of that name. */
+  /** True when `dir/name`, `dir/name.md`, or a file on its own of that name exists: each would collide with, or be adopted by, a node of that name. */
   private async taken(dir: string, name: string): Promise<boolean> {
-    for (const ext of ['', '.md', '.pdf']) if (await this.fs.stat(this.abs(joinRel(dir, name + ext)))) return true;
+    for (const ext of ['', '.md', '.pdf', '.epub']) if (await this.fs.stat(this.abs(joinRel(dir, name + ext)))) return true;
     return false;
   }
 
@@ -1002,10 +1010,10 @@ export class Vault {
       if (!clean) throw new Error(`"${name}" is not a name`);
       if (clean === nameOf(path)) return path;
       const dir = dirOf(path);
-      const to = isDoc(path) ? `${joinRel(dir, clean)}.md` : isPdfPath(path) ? `${joinRel(dir, clean)}.pdf` : joinRel(dir, clean);
+      const to = isDoc(path) ? `${joinRel(dir, clean)}.md` : isAlonePath(path) ? joinRel(dir, clean + extOf(path)) : joinRel(dir, clean);
       const pagesMoved = await this.relocate(path, to);
-      // a PDF on its own: its reading state follows, and the notes that name it name the new file
-      if (isPdfPath(path)) {
+      // a file on its own: its reading state follows, and the notes that name it name the new file
+      if (isAlonePath(path)) {
         await this.rekeyReading(path, to);
         await this.retargetNotes(path, to);
       }
@@ -1043,13 +1051,13 @@ export class Vault {
       const was = isDoc(path) ? meta((await this.read(path)).doc) : undefined;
       const named = was?.pdf;
       await this.relocate(path, to);
-      if (isPdfPath(path)) {
+      if (isAlonePath(path)) {
         await this.rekeyReading(path, to);
         await this.retargetNotes(path, to);
       }
       // a written notebook: the notes attached to it name it where it is now
       if (was?.written) await this.retargetNotes(path, to);
-      // (a sibling that is a document of its own, a PDF on its own or a written notebook, stays where it is, as any note may name it: the field follows instead, below)
+      // (a sibling that is a document of its own, a file on its own or a written notebook, stays where it is, as any note may name it: the field follows instead, below)
       const own = named !== undefined && !named.includes('/') && (isDocPath(named) || this.node(joinRel(dirOf(path), named))?.bare === true);
       if (named !== undefined && !named.includes('/') && named !== baseOf(pdfOf(path)) && !own) {
         const from = joinRel(dirOf(path), named);
@@ -1234,8 +1242,8 @@ export class Vault {
         await this.fs.remove(this.abs(childDirOf(path)));
         await this.fs.remove(this.abs(pdfOf(path)));
       }
-      // a PDF on its own takes its reading state with it
-      if (isPdfPath(path) && this.reading[path]) {
+      // a file on its own takes its reading state with it
+      if (isAlonePath(path) && this.reading[path]) {
         removed.reading = this.reading[path];
         delete this.reading[path];
         await this.writeReading();
@@ -1288,7 +1296,7 @@ export class Vault {
     return this.serial(async () => {
       const dir = dirOf(path);
       const name = await this.freeName(dir, `${nameOf(path)} copy`);
-      const to = isDoc(path) ? `${joinRel(dir, name)}.md` : isPdfPath(path) ? `${joinRel(dir, name)}.pdf` : joinRel(dir, name);
+      const to = isDoc(path) ? `${joinRel(dir, name)}.md` : isAlonePath(path) ? joinRel(dir, name + extOf(path)) : joinRel(dir, name);
       const copy = async (from: string, dest: string): Promise<void> => {
         const st = await this.fs.stat(this.abs(from));
         if (!st) return;

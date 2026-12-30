@@ -6,7 +6,7 @@
 // tab's folder, the root when there is none.
 //
 // What needs no choice lands straight away with the intake's defaults and
-// opens: a PDF, a book (its chapters in a folder named for it), a text or
+// opens: a PDF, a book, a text or
 // HTML file that does not read as cards, an Anki package with one deck. A
 // notice says what landed and where, with `undo` (removes what was written,
 // a folder made for it too) and `open`. What needs a choice (text that
@@ -22,15 +22,15 @@
 import { meta, parse, type Doc } from '../format/index.js';
 import { getCurrentWebview, type DragDropEvent } from '@tauri-apps/api/webview';
 import { open as pickFile } from '@tauri-apps/plugin-dialog';
-import { HTML_EXT, TEXT_EXT, deriveTitle, detect, isUrl, titleFromFileName, mapBook, mapPackage, stats, type Chapter, type ClipImage, type Mapped, type MappedBook, type MappedDeck } from '../import/index.js';
-import { NEW_NAMES, dirOf, isDoc, within, type ImportDeckSpec, type ImportPdfSpec, type ImportSpec, type PdfChapterSpec, type TreeNode } from '../vault/index.js';
+import { HTML_EXT, TEXT_EXT, deriveTitle, detect, isUrl, titleFromFileName, mapPackage, stats, type ClipImage, type Mapped, type MappedDeck } from '../import/index.js';
+import { NEW_NAMES, dirOf, isAlonePath, isDoc, within, type ImportDeckSpec, type ImportPdfSpec, type ImportSpec, type PdfChapterSpec, type TreeNode } from '../vault/index.js';
 import { importClipNode } from './clipping.js';
-import { APKG_EXT, EPUB_EXT, PDF_EXT, fetchReadable, fileName, readAnkiPackage, readDropped, readDroppedPdf, readEpub, type Fetched, type FetchedPdf } from './fetch.js';
+import { APKG_EXT, EPUB_EXT, PDF_EXT, fetchReadable, fileName, readAnkiPackage, readDropped, readDroppedPdf, readEpub, type EpubFile, type Fetched, type FetchedPdf } from './fetch.js';
 import { folderPaths } from './names.js';
 import { pageDropAt } from './pageImages.js';
 import { activeTab } from './panes.js';
 import { useApp } from './store.js';
-import { currentVault, importAnkiNode, importBookNode, importDeckNode, importNode, importPdfBookNode, importPdfNode, note, openIntake, openNode, removeNode } from './vault.js';
+import { currentVault, importAnkiNode, importDeckNode, importEpubNode, importNode, importPdfBookNode, importPdfNode, note, openIntake, openNode, removeNode } from './vault.js';
 
 // ── pure ─────────────────────────────────────────────────────────
 
@@ -87,8 +87,8 @@ export interface DropHit {
 export function dropTarget(hit: DropHit | null, tab: string | undefined): string {
   if (hit) return hit.folder ? hit.path : dirOf(hit.path);
   if (tab === undefined || tab.startsWith(':')) return '';
-  // a document's folder; a PDF on its own is a file too (milestone 70)
-  return isDoc(tab) || /\.pdf$/i.test(tab) ? dirOf(tab) : tab;
+  // a document's folder; a file on its own is one too
+  return isDoc(tab) || isAlonePath(tab) ? dirOf(tab) : tab;
 }
 
 /** The row an element is part of: the nearest `[data-path]`, a folder when its `data-kind` says so. */
@@ -124,7 +124,7 @@ const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n ==
 export interface Landed {
   /** `placed · Muqaddimah · 12 chapters in books/` */
   line: string;
-  /** What opens: the document, or a book's first chapter. */
+  /** What opens: the document, or a PDF's first chapter. */
   open: string;
   /** The documents written, vault-relative. */
   written: string[];
@@ -138,13 +138,13 @@ export type Outcome = { kind: 'landed'; landed: Landed } | { kind: 'ask'; path: 
 export interface LandFx {
   readText(path: string): Promise<Fetched>;
   readPdf(path: string): Promise<FetchedPdf>;
-  readBook(path: string): Promise<MappedBook>;
+  readBook(path: string): Promise<EpubFile>;
   readAnki(path: string): Promise<Mapped>;
   fetchPage(url: string): Promise<Fetched>;
   importText(dir: string, spec: ImportSpec): Promise<string>;
   importPdf(dir: string, spec: ImportPdfSpec): Promise<string>;
   importPdfBook(dir: string, spec: ImportPdfSpec & { chapters: PdfChapterSpec[] }): Promise<{ book: string; paths: string[] }>;
-  importBook(dir: string, book: { title: string; chapters: Chapter[] }): Promise<{ book: string; folder: string; paths: string[] }>;
+  importBook(dir: string, book: { title: string; author: string; bytes: Uint8Array }): Promise<string>;
   importAnki(dir: string, decks: MappedDeck[]): Promise<string[]>;
   importDeck(dir: string, spec: ImportDeckSpec): Promise<string>;
   importClip(dir: string, spec: ImportSpec, images: ClipImage[]): Promise<{ path: string }>;
@@ -156,13 +156,13 @@ export interface LandFx {
 export const realFx: LandFx = {
   readText: readDropped,
   readPdf: readDroppedPdf,
-  readBook: async (path) => mapBook(await readEpub(path)),
+  readBook: readEpub,
   readAnki: async (path) => mapPackage(await readAnkiPackage(path)),
   fetchPage: fetchReadable,
   importText: importNode,
   importPdf: importPdfNode,
   importPdfBook: importPdfBookNode,
-  importBook: importBookNode,
+  importBook: importEpubNode,
   importAnki: importAnkiNode,
   importDeck: importDeckNode,
   importClip: importClipNode,
@@ -170,13 +170,10 @@ export const realFx: LandFx = {
   remove: removeNode,
 };
 
-/** The default name of a book whose package has no title, as the intake has it. */
-const BOOK_NAME = 'book';
-
 /**
  * Read one file and land it in `dir` with the intake's defaults, or say it
  * needs the intake. Rejects with the intake's words for a file it cannot
- * read (`not a text file`, `no chapters in that book`, …).
+ * read (`not a text file`, `not a zip`, …).
  */
 export async function landFile(path: string, dir: string, fx: LandFx = realFx): Promise<Outcome> {
   const kind = fileKind(path);
@@ -199,11 +196,8 @@ export async function landFile(path: string, dir: string, fx: LandFx = realFx): 
     }
     case 'epub': {
       const b = await fx.readBook(path);
-      if (!b.chapters.length) throw new Error('no chapters in that book');
-      const title = (b.title || BOOK_NAME).trim();
-      // a notebook: the book's document with its chapters as tabs
-      const { book, paths } = await fx.importBook(dir, { title, chapters: b.chapters });
-      return done(`${title}, ${plural(b.chapters.length, 'chapter')}`, [book, ...paths], paths[0]!);
+      const book = await fx.importBook(dir, b);
+      return done(`${b.title}, ${plural(b.words, 'word')}`, [book], book);
     }
     case 'apkg': {
       const m = await fx.readAnki(path);

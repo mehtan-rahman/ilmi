@@ -25,7 +25,7 @@
 import { visibleBottom } from './viewport.js';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type MouseEvent, type ReactElement, type ReactNode, type SetStateAction } from 'react';
 import type { NodeType } from '../format/index.js';
-import { NEW_NAMES, childDirOf, dirOf, isDoc, isPdfPath } from '../vault/index.js';
+import { NEW_NAMES, childDirOf, dirOf, isAlonePath, isDoc } from '../vault/index.js';
 import { hasCards, studyDeck, studyNodes } from './deckOps.js';
 import { importFiles, failed } from './land.js';
 import { GLYPH, WRITTEN_GLYPH, descendants, findNode, glyphOf, itemsLabel, kindOf, moveTargets, titleOf, type MoveTarget, type NodeKind } from './names.js';
@@ -226,7 +226,7 @@ export function NodeMenu({ at, set, onCreated, onRename, onSubtab, onMoved, sele
   useEffect(() => { if (lost) set(null); }, [lost, set]);
   if (lost) return null;
   const kind: NodeKind = at.id === '' ? 'folder' : kindOf(at.id, docs);
-  const pdfAlone = isPdfPath(at.id);
+  const alone = isAlonePath(at.id);
   // new items, imports, and the intake land in the folder, or inside the document (its children directory)
   const dir = childDirOf(at.id);
   const act = (fn: () => void) => (e: MouseEvent) => { e.stopPropagation(); ran.current = true; fn(); set(null); };
@@ -346,7 +346,7 @@ export function NodeMenu({ at, set, onCreated, onRename, onSubtab, onMoved, sele
         <>
           {opens}
           {/* a PDF on its own holds nothing (milestone 70): nothing is made under it */}
-          {!pdfAlone && NEW_KINDS.map(([k, label]) => (
+          {!alone && NEW_KINDS.map(([k, label]) => (
             <Fragment key={k}>
               <div className="ci" onClick={act(() => create(k))}>
                 <span className="cg"><Glyph g={GLYPH[k]} /></span>{label}
@@ -358,13 +358,13 @@ export function NodeMenu({ at, set, onCreated, onRename, onSubtab, onMoved, sele
               )}
             </Fragment>
           ))}
-          {!pdfAlone && <div className="cd" />}
-          {!pdfAlone && (
+          {!alone && <div className="cd" />}
+          {!alone && (
             <div className="ci" onClick={act(() => { void importFiles(dir).catch(failed('import')); })}>
               <span className="cg"><Glyph g="↧" /></span>import a file…
             </div>
           )}
-          {!pdfAlone && (
+          {!alone && (
             <div className="ci" onClick={act(() => openIntake(dir))}>
               <span className="cg"><Glyph g={GLYPH.intake} /></span>add from text or a link
             </div>
@@ -419,7 +419,7 @@ export function NodeMenu({ at, set, onCreated, onRename, onSubtab, onMoved, sele
               </div>
             </>
           )}
-          {node && !isDoc(at.id) && !pdfAlone && onSubtab && (
+          {node && !isDoc(at.id) && !alone && onSubtab && (
             <>
               <div className="cd" />
               <div className="ci" onClick={act(() => onSubtab(at.id))}>
@@ -429,7 +429,7 @@ export function NodeMenu({ at, set, onCreated, onRename, onSubtab, onMoved, sele
           )}
           {node && (
             <>
-              {!pdfAlone && <div className="cd" />}
+              {!alone && <div className="cd" />}
               <div className="ci" onClick={act(() => onRename(at.id))}>
                 <span className="cg"><Glyph g="✎" /></span>rename<span className="ck">F2</span>
               </div>

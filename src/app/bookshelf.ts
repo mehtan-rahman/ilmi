@@ -6,19 +6,18 @@
 
 import { open as pickFile } from '@tauri-apps/plugin-dialog';
 import { meta, parse, parseTags, serialize, setField, type Doc, type Plank, type ShelfLine } from '../format/index.js';
-import { mapBook } from '../import/epub.js';
-import { titleFromFileName } from '../import/index.js';
 import { dayOf, whenToDate } from '../schedule/index.js';
-import { childDirOf, dirOf, isDoc, isPdfPath, nameOf as nameOfPath, pdfStateOf, within, type PdfState } from '../vault/index.js';
+import { childDirOf, dirOf, isDoc, isEpubPath, isPdfPath, nameOf as nameOfPath, aloneStateOf, within, type AloneState } from '../vault/index.js';
 import { appNow } from './clock.js';
 import { coverOf, keepPicture } from './covers.js';
+import { epubCover, printedPages } from './epub.js';
 import { fileName, readEpub, readPdfBook } from './fetch.js';
 import { failed, fileKind, notify } from './land.js';
 import { titleOf } from './names.js';
 import { readImagePath } from './pageImages.js';
 import { byName } from './tagTree.js';
 import { useApp, type DocInfo } from './store.js';
-import { currentVault, enrolIn, importBookNode, removeNode } from './vault.js';
+import { currentVault, enrolIn, removeNode } from './vault.js';
 
 export const PLANK_NAME: Record<Plank, string> = { reading: 'reading', unread: 'not started', finished: 'finished', reference: 'reference' };
 
@@ -44,7 +43,8 @@ export function booksOf(docs: Record<string, DocInfo>): Book[] {
     if (!info.shelf) continue;
     const b: Book = { path, title: titleOf(path, docs, null), author: info.author ?? '', line: info.shelf };
     const { pos, y } = info.read ?? {};
-    if (info.pdf && info.shelf.pages && info.read) b.read = pos ? Math.min(1, (pos - 1 + (y ?? 1)) / info.shelf.pages) : 0;
+    if (isEpubPath(path)) b.read = (info.place?.pct ?? 0) / 100;
+    else if (info.pdf && info.shelf.pages && info.read) b.read = pos ? Math.min(1, (pos - 1 + (y ?? 1)) / info.shelf.pages) : 0;
     const due = [info.read?.due, ...chaptersOf(path, docs).map((p) => docs[p]?.read?.due)].filter((d): d is string => !!d).sort((a, z) => +whenToDate(a) - +whenToDate(z))[0];
     if (due) b.due = due;
     out.push(b);
@@ -162,29 +162,29 @@ export const setAuthor = async (path: string, author: string): Promise<void> => 
 /** The book's own cover, found and kept, and how long it is: its first page, when it has pages. */
 export async function cover(path: string): Promise<void> {
   const info = useApp.getState().docs[path];
-  const pdf = isPdfPath(path) ? path : info?.pdf;
-  if (!pdf || info?.written) return;
+  const file = isPdfPath(path) || isEpubPath(path) ? path : info?.pdf;
+  if (!file || info?.written) return;
   try {
-    const { hash, pages } = await coverOf(pdf);
+    const { hash, pages } = isEpubPath(file) ? await epubCover(file) : await coverOf(file);
     await setLine(path, (l) => ({ ...l, pages: l.pages ?? pages, ...(hash ? { cover: hash } : {}) }));
-  } catch (e) { console.error('cover', pdf, e); }
+  } catch (e) { console.error('cover', file, e); }
 }
 
 /** Past its last page a book that was being read is finished: what a dismissal in the queue says of the plank (`Session.tsx`). */
 export function finishedBy(doc: Doc, day: string, pos?: number): void {
-  const { shelf, read } = meta(doc);
-  if (shelf?.on !== 'reading' || !shelf.pages || Math.max(read?.pos ?? 0, pos ?? 0) < shelf.pages) return;
+  const { shelf, read, epub, place } = meta(doc);
+  if (shelf?.on !== 'reading' || (epub !== undefined ? place?.pct !== 100 : !shelf.pages || Math.max(read?.pos ?? 0, pos ?? 0) < shelf.pages)) return;
   setField(doc, 'shelf', { ...shelf, on: 'finished', since: day });
 }
 
 // ── a book brought in ────────────────────────────────────────────
 
-/** The state a PDF on its own lands with: its line and who wrote it, as `reading.json` holds them. */
-function pdfStateFor(line: ShelfLine, author: string): PdfState {
+/** The state a file on its own lands with: its line and who wrote it, as `reading.json` holds them. */
+function aloneStateFor(line: ShelfLine, author: string): AloneState {
   const { doc } = parse('');
   setField(doc, 'shelf', line);
   if (author) setField(doc, 'author', author);
-  return pdfStateOf(serialize(doc)) ?? {};
+  return aloneStateOf(serialize(doc)) ?? {};
 }
 
 /** Where a book added on the shelf is filed: the folder most of the shelf is in, `books` for the first. */
@@ -193,9 +193,6 @@ export function booksDir(books: readonly Book[]): string {
   for (const b of books) n.set(dirOf(b.path), (n.get(dirOf(b.path)) ?? 0) + 1);
   return [...n].sort((a, b) => b[1] - a[1] || byName(a[0], b[0]))[0]?.[0] ?? 'books';
 }
-
-/** About how many words a printed page has: how thick a book with no pages is. */
-const PAGE_WORDS = 280;
 
 /** One file onto the shelf, not started; null for what is no book. */
 async function bring(file: string): Promise<string | null> {
@@ -208,18 +205,11 @@ async function bring(file: string): Promise<string | null> {
   if (dir && !(await vault.fs.stat(vault.abs(dir))) && !vault.documents().includes(`${dir}.md`)) await vault.createFolder(dirOf(dir), nameOfPath(dir));
   if (kind === 'pdf') {
     const r = await readPdfBook(file);
-    return vault.addPdf(dir, { title: r.title, bytes: r.bytes, state: pdfStateFor({ ...line, pages: r.pages, ...(r.cover ? { cover: r.cover } : {}) }, r.author) });
+    return vault.addAlone(dir, 'pdf', { title: r.title, bytes: r.bytes, state: aloneStateFor({ ...line, pages: r.pages, ...(r.cover ? { cover: r.cover } : {}) }, r.author) });
   }
-  const read = await readEpub(file);
-  const book = mapBook(read);
-  if (!book.chapters.length) throw new Error('no chapters in that book');
-  const { book: path } = await importBookNode(dir, { title: (book.title || titleFromFileName(fileName(file).replace(/\.epub$/i, ''))).trim(), chapters: book.chapters }, false);
-  const hash = read.cover ? await keepPicture(unbase64(read.cover)).catch(() => null) : null;
-  await vault.update(path, (doc) => {
-    setField(doc, 'shelf', { ...line, pages: Math.max(1, Math.round(book.words / PAGE_WORDS)), ...(hash ? { cover: hash } : {}) });
-    if (book.creators.length) setField(doc, 'author', book.creators.join('; '));
-  });
-  return path;
+  const book = await readEpub(file);
+  const hash = book.cover ? await keepPicture(book.cover).catch(() => null) : null;
+  return vault.addAlone(dir, 'epub', { title: book.title, bytes: book.bytes, state: aloneStateFor({ ...line, pages: printedPages(book.words), ...(hash ? { cover: hash } : {}) }, book.author) });
 }
 
 /** Files added on the shelf (picked, or dropped on it), one after another, said as one at the end with one undo; what would not go on is named. */
@@ -245,8 +235,6 @@ export async function addBooks(files: readonly string[]): Promise<string[]> {
   else if (said.length) notify(said.join(', '));
   return added;
 }
-
-const unbase64 = (s: string): Uint8Array => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 /** `add a book`: the file picker, several allowed. */
 export async function pickBooks(pick: () => Promise<string | string[] | null> = () => pickFile({ multiple: true, directory: false, filters: [{ name: 'epub or pdf', extensions: ['epub', 'pdf'] }] })): Promise<string[]> {

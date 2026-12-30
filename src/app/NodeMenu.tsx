@@ -30,6 +30,7 @@ import { hasCards, studyDeck, studyNodes } from './deckOps.js';
 import { importFiles, failed } from './land.js';
 import { GLYPH, WRITTEN_GLYPH, descendants, findNode, glyphOf, itemsLabel, kindOf, moveTargets, titleOf, type MoveTarget, type NodeKind } from './names.js';
 import { createWritten } from './written.js';
+import { canShelve, shelve, unshelve } from './bookshelf.js';
 import { useApp } from './store.js';
 import { deleteNode, deleteNodes } from './remove.js';
 import { createNode, duplicateNode, enrolReading, moveNode, openDir, openIntake, openNode, openNodeBeside, setTabs, sortByName } from './vault.js';
@@ -396,6 +397,15 @@ export function NodeMenu({ at, set, onCreated, onRename, onSubtab, onMoved, sele
               </div>
             </>
           )}
+          {node && (docs[at.id]?.shelf ? (
+            <div className="ci" data-act="unshelve" onClick={act(() => { unshelve(at.id).catch(fail); })}>
+              <span className="cg"><Glyph g={GLYPH.shelf} /></span>take off the shelf
+            </div>
+          ) : canShelve(at.id, docs) && (
+            <div className="ci" data-act="shelve" onClick={act(() => { shelve(at.id).catch(fail); })}>
+              <span className="cg"><Glyph g={GLYPH.shelf} /></span>put on the shelf
+            </div>
+          ))}
           {node && isDoc(at.id) && (
             <>
               <div className="cd" />

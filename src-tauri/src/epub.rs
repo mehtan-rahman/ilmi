@@ -10,6 +10,7 @@
 //! by href, not extracted. The XML is read with `quick-xml` leniently: a
 //! document that stops parsing yields what was read before the error.
 
+use base64::Engine as _;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 use serde::Serialize;
@@ -30,6 +31,8 @@ pub struct Epub {
     pub items: Vec<EpubItem>,
     /// Manifest hrefs of the images, relative to the package file; not extracted.
     pub images: Vec<String>,
+    /// The cover picture's bytes in base64: the shelf's (milestone 98).
+    pub cover: Option<String>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -63,6 +66,8 @@ struct Package {
     spine: Vec<String>,
     /// The spine's `toc` attribute: the NCX item's id, in EPUB 2.
     toc: Option<String>,
+    /// `<meta name="cover">`: the cover's item id, in EPUB 2.
+    cover: Option<String>,
 }
 
 const NCX: &str = "application/x-dtbncx+xml";
@@ -101,7 +106,19 @@ pub fn read_book(path: &Path) -> Result<Epub, String> {
         items.push(EpubItem { href: item.href.clone(), html, title: toc.get(&path).cloned(), nav: has_property(item, "nav") });
     }
     let images = pkg.items.iter().filter(|i| i.media.starts_with("image/")).map(|i| i.href.clone()).collect();
-    Ok(Epub { title: pkg.title, creators: pkg.creators, language: pkg.language, items, images })
+    let cover = cover_item(&pkg).and_then(|i| bytes(&mut zip, &resolve(&dir, &i.href))).map(|b| base64::engine::general_purpose::STANDARD.encode(b));
+    Ok(Epub { title: pkg.title, creators: pkg.creators, language: pkg.language, items, images, cover })
+}
+
+/// The picture the book calls its cover: by its property (EPUB 3), by the package's `<meta>` (EPUB 2; some give the
+/// href where the id belongs), else the first picture named for one.
+fn cover_item(pkg: &Package) -> Option<&Item> {
+    let pictures = || pkg.items.iter().filter(|i| i.media.starts_with("image/"));
+    let named = pkg.cover.as_deref();
+    pictures()
+        .find(|i| has_property(i, "cover-image"))
+        .or_else(|| pictures().find(|i| Some(i.id.as_str()) == named || Some(i.href.as_str()) == named))
+        .or_else(|| pictures().find(|i| i.id.to_lowercase().contains("cover") || i.href.to_lowercase().contains("cover")))
 }
 
 /// The titles a table of contents gives, by the zip path each points at; the first entry for a path wins.
@@ -118,11 +135,17 @@ fn read_toc(zip: &mut zip::ZipArchive<std::fs::File>, dir: &str, item: &Item, pa
 
 /// A zip entry as text, lossily decoded, a byte-order mark dropped; `None` when it is not there.
 fn entry(zip: &mut zip::ZipArchive<std::fs::File>, name: &str) -> Option<String> {
+    let bytes = bytes(zip, name)?;
+    let text = String::from_utf8_lossy(&bytes);
+    Some(text.strip_prefix('\u{feff}').unwrap_or(&text).to_string())
+}
+
+/// A zip entry's bytes; `None` when it is not there.
+fn bytes(zip: &mut zip::ZipArchive<std::fs::File>, name: &str) -> Option<Vec<u8>> {
     let mut file = zip.by_name(name).ok()?;
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes).ok()?;
-    let text = String::from_utf8_lossy(&bytes);
-    Some(text.strip_prefix('\u{feff}').unwrap_or(&text).to_string())
+    Some(bytes)
 }
 
 fn is_xhtml(item: &Item) -> bool {
@@ -282,6 +305,7 @@ fn package(xml: &str) -> Package {
                     }
                     "item" => manifest_item(&mut pkg, &e),
                     "itemref" => pkg.spine.extend(attr(&e, "idref")),
+                    "meta" => cover_meta(&mut pkg, &e),
                     _ => {}
                 }
             }
@@ -289,6 +313,7 @@ fn package(xml: &str) -> Package {
                 "spine" => pkg.toc = attr(&e, "toc"),
                 "item" => manifest_item(&mut pkg, &e),
                 "itemref" => pkg.spine.extend(attr(&e, "idref")),
+                "meta" => cover_meta(&mut pkg, &e),
                 _ => {}
             },
             Ok(Event::End(e)) => {
@@ -315,6 +340,12 @@ fn package(xml: &str) -> Package {
                 }
             }
         }
+    }
+}
+
+fn cover_meta(pkg: &mut Package, e: &BytesStart) {
+    if attr(e, "name").as_deref() == Some("cover") {
+        pkg.cover = attr(e, "content");
     }
 }
 
@@ -576,6 +607,19 @@ pub mod tests {
             let json = serde_json::to_string_pretty(&book).unwrap();
             std::fs::write(dir.join("three-chapters.json"), format!("{}\n", json)).unwrap();
         }
+    }
+
+    #[test]
+    fn finds_the_cover_by_property_by_meta_or_by_name() {
+        let opf = |meta: &str, items: &str| package(&format!("<package><metadata>{meta}</metadata><manifest>{items}</manifest><spine/></package>"));
+        let a = r#"<item id="a" href="a.jpg" media-type="image/jpeg"/>"#;
+        let href = |p: Package| cover_item(&p).map(|i| i.href.clone());
+        assert_eq!(href(opf("", &format!(r#"{a}<item id="b" href="b.jpg" media-type="image/jpeg" properties="cover-image"/>"#))).as_deref(), Some("b.jpg"));
+        assert_eq!(href(opf(r#"<meta name="cover" content="c"/>"#, &format!(r#"{a}<item id="c" href="c.jpg" media-type="image/jpeg"/>"#))).as_deref(), Some("c.jpg"));
+        assert_eq!(href(opf(r#"<meta name="cover" content="d.jpg"></meta>"#, &format!(r#"{a}<item id="x" href="d.jpg" media-type="image/jpeg"/>"#))).as_deref(), Some("d.jpg"));
+        // a page called the cover is no picture
+        assert_eq!(href(opf("", &format!(r#"<item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>{a}<item id="i" href="images/Cover.png" media-type="image/png"/>"#))).as_deref(), Some("images/Cover.png"));
+        assert_eq!(href(opf("", a)), None);
     }
 
     #[test]

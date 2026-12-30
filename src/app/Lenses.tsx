@@ -10,7 +10,8 @@ import { isMenuKey, nestOf } from './treeModel.js';
 import { DeckBrowser } from './DeckBrowser.js';
 import { NumbersView } from './NumbersLens.js';
 import { Intake } from './Intake.js';
-import { GLYPH, INTAKE, SESSION, WRITTEN_GLYPH, cardsPath, findNode, kindOf, notesPath, queueScope, titleOf, type NodeKind } from './names.js';
+import { Shelf } from './Shelf.js';
+import { GLYPH, INTAKE, SESSION, SHELF, WRITTEN_GLYPH, cardsPath, findNode, kindOf, notesPath, queueScope, titleOf, type NodeKind } from './names.js';
 import { countWords, countsUnder } from './chromeText.js';
 import type { OpenOpts } from './panes.js';
 import { Pdf } from './Pdf.js';
@@ -41,6 +42,7 @@ export function Lens({ id, active, onOpen }: LensProps) {
   const phone = useApp((s) => s.phone);
   if (id === INTAKE) return <Intake active={active} onOpen={onOpen} />;
   if (id === SESSION) return <Session active={active} onOpen={onOpen} />;
+  if (id === SHELF) return <Shelf active={active} />;
   const scope = queueScope(id);
   if (scope) return <Queue scope={scope} active={active} />;
   // a document's cards one at a time, both boxes live (`CardPane.tsx`)

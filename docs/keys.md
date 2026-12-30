@@ -171,6 +171,10 @@ in the queue     j k move (the row is brought into view), ⏎ enter (narrowed
                  (all, recall, read, write; ⇧F back): the day narrowed to one
                  thing to do, ⏎ walking only that; a row names its file by its
                  path (`show titles in queue` in the settings brings the title back)
+on the shelf     ← → ↑ ↓ the books, ⏎ or a double click opens one, / finds; a
+                 book dragged to a plank or a tag goes there (esc lets it go),
+                 a right click has the same; on a device a tap opens, a hold
+                 has the menu
 in a session     [ ] prev / next; space reveal, 1-4 grade (a card graded,
                  come back to: graded again in its grade's place); a card
                  graded into its steps (again; a new card good: due in

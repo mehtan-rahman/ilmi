@@ -6,6 +6,20 @@ was verified, what was not, and the prompt to resume with.
 
 ---
 
+## 2026-12-30 — the shelf (milestone 98); the reader planned (99–101)
+
+The user: "I'm thinking about adding a bookshelf / book reader … Basically kindle / books app replacement", built in and
+part of the day. A mockup first (shelf, then a reader with turn or scroll, and Arabic), then PLAN 98–101, and 98 built:
+a `shelf` tab over documents that carry a `shelf` line, four planks, own tags, spines drawn from the real covers. The
+`reading` plank is the reading loop, so there is no second state. `reading.json` now merges a field at a time.
+
+**Checks.** The whole suite and the Rust tests; `ILMI_SMOKE=shelf` over 47 made EPUBs with real covers and two PDFs, its shots looked at in
+light, dark and e-ink and in a phone's shape. It found three bugs the tests had not: an empty shelf stayed blank, the
+first book had no folder to land in, a blank first page made a white cover. Not run on a device or a simulator.
+
+**Next.** 99: an EPUB is a document of its own. Read PLAN 98's notes and 99–101 first; until 99 an EPUB added is split
+into chapters.
+
 ## 2026-11-23 — practice: reps for an exam, nothing scheduled (milestone 92)
 
 The user: "Can you add an exam / cram review mode where i cna just get my reps in withs ome cards for the practrice?"

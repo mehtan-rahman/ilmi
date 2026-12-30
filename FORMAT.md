@@ -63,7 +63,8 @@ notes/
         eigenvalues.md
   .ilmi/                     app-private state, never required
     order.json               the order chosen for a directory's children
-    reading.json             the reading state of the PDFs on their own
+    reading.json             the reading state of the PDFs on their own, and their place on the shelf
+    covers/<sha256>.jpg      the covers of the books on the shelf
     scheduler.json           the scheduler the collection's cards are studied by, when not the built in, and FSRS-7's fitted weights
     ink/<sha256>/<page>.pkdrawing   what is written on a PDF's pages
     ink/<id>/<sheet>.pkdrawing      what is written on a written notebook's sheets
@@ -98,6 +99,7 @@ notes/
   ```
   {
     "books/alone.pdf": { "read": "due=2026-06-02 ivl=2 reps=1 pos=2 y=0.250", "pri": 30 },
+    "books/range.pdf": { "author": "David Epstein", "shelf": "on=unread since=2026-12-30 pages=339" },
     "books/my-notes.pdf": { "notes": "none" }
   }
   ```
@@ -105,7 +107,8 @@ notes/
   keyed by the file's vault-relative path, the keys sorted, `read` the
   attributes exactly as the front matter would write them, `pri` an int
   0–100, `notes` the string `none` (§3: the PDF wants no notes; since
-  2026-11-22); any may be absent, a key with none is not written, and the
+  2026-11-22), `author` and `shelf` as the front matter has them (§3, since
+  milestone 98); any may be absent, a key with none is not written, and the
   file goes when nothing is left to hold. Without the file no PDF on its own
   is enrolled. A rename or a move of the file takes its entry with it; a
   PDF that gains an `.md` of its name becomes that document's pages (the
@@ -114,6 +117,14 @@ notes/
   `pdf` field (§3, *Pages*): that note is one of the PDF's notes (any
   number may name it), and need not be named after it. Before milestone 70 such a file was ignored like any
   other; a vault from then opens with its unpaired PDFs as documents.
+  Synced through a storage it merges a field of a PDF at a time (since
+  milestone 98; before, the last to write the file had it whole).
+- **The covers of the books on the shelf** (§3, `shelf`; milestone 98) are
+  JPEGs no taller than 640 px in `.ilmi/covers/`, named by the SHA-256 of
+  their own bytes: a PDF's first page with something on it, an EPUB's own
+  cover, or a picture chosen by hand. One is never changed, and one no
+  document names any more is left. Without the folder a book is drawn in
+  cloth.
 - **What is written on a book's pages** is in `.ilmi/ink/<sha256>/<page>.pkdrawing`:
   a folder named by the SHA-256 of the PDF's bytes (lower case), and in it a
   PencilKit `PKDrawing` a page, named by the page's number in the PDF, from 1.
@@ -464,6 +475,7 @@ dropped, with a diagnostic.
 | `published`    | day or instant              |           | when it was published                                              |
 | `tabs`         | `true` `false`              | `false`   | the document's children are tabs in a rail beside its page         |
 | `notes`        | `none`                      |           | the pages have no notes and want none: the app offers no `create notes` on them (a PDF on its own: in `reading.json`, §1) |
+| `shelf`        | attributes (below)          |           | the document is a book on the shelf (milestone 98)                 |
 | `new-per-day`  | int 0–9999                  | `20`      | new cards introduced a day (options, below)                        |
 | `reviews-per-day` | int 1–9999               | none      | reviews a day, at most                                             |
 | `retention`    | number 0.7–0.99             | `0.9`     | the recall FSRS schedules for (its request retention)              |
@@ -490,6 +502,25 @@ dropped, with a diagnostic.
 | `pageless`     | `true`                      |           | a notebook is one long sheet, as long as what is written on it     |
 | `paper-color`  | `#rrggbb`                   | the theme's | the colour of a notebook's paper                                 |
 | `paper-line`   | `#rrggbb`                   | the theme's | the colour of a notebook's rules, grid lines and dots            |
+
+**The shelf** (milestone 98). `shelf: on=reading since=2026-12-30
+tags=novels pages=796` puts the document on a plank:
+
+| attribute | value | meaning |
+| --------- | ----- | ------- |
+| `on`      | `reading` `unread` `finished` `reference` | the plank; without one it knows a line is kept as written and means nothing |
+| `since`   | day   | when it was put there: the day it was finished, for one that is |
+| `tags`    | tags, `,` between (as a card's, §5) | the person's own, over the shelf |
+| `pages`   | int 1–99999 | how long it is: a PDF's pages, a page to 280 words for a text |
+| `cover` `spine` | 64 hex digits | its cover, and a photo of its spine, in `.ilmi/covers/` (§1) |
+| `cloth` `ink` | `#rrggbb` | the spine's colour and its lettering's, chosen by hand; else the cover's own |
+| `type`    | `serif` `didone` `sans` `mono` | the face of the spine's title, chosen by hand |
+
+The app keeps the plank and the `read` line together: put on `reading` a
+document is enrolled, taken off it the line goes, and dismissed at its last
+page it is `finished`. A document whose children are its chapters has them
+enrolled instead, the first of them. Every document can carry the line; none
+needs it.
 
 **Type.** A `note` is the person's own writing: editable, cards anywhere in
 it, no schedule unless asked. A `source` is what someone else wrote, read

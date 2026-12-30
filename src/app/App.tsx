@@ -23,6 +23,7 @@ import { nextLook } from './items.js';
 import { closeTabs, openInitialVault, openNode, refreshQueue, rememberTab, reopenClosed, setInspector, setSidebar, toggleInspector, toggleSidebar } from './vault.js';
 import { bookShown, inspectorShown, sidebarShown } from './layout.js';
 import { shapeOf } from './platform.js';
+import { ShelfRow } from './Shelf.js';
 import { installLongPress } from './touch.js';
 import { watchInk, watchLayout } from './ink.js';
 import './app.css';
@@ -30,6 +31,7 @@ import './chrome.css';
 import './phone.css';
 import './motion.css';
 import './remote.css';
+import './shelf.css';
 import { quiet, startMotion } from './motion.js';
 import { installEdge, openedFromTree, sheetTo } from './edge.js';
 import { installRowSwipe } from './rowSwipe.js';
@@ -360,11 +362,13 @@ export function App() {
                 <h6>workspace</h6>
                 <Tree activeId={active} onOpen={onTreeOpen} />
                 <SavedQueries activeId={active} />
+                <ShelfRow />
               </div>
             ) : (<>
               <h6>workspace</h6>
               <Tree activeId={active} onOpen={onTreeOpen} />
               <SavedQueries activeId={active} />
+              <ShelfRow />
             </>)}
             {phone && (
               <div className="side-foot">

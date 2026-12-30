@@ -292,7 +292,10 @@ renames it, and deletes it; it renames and deletes nothing it did not make.
 `ILMI_SMOKE=readme` over a copy of the sample walks the screens the README
 shows and marks each with a `shot:` line; the README's images were captured
 that way, by window id, and scaled to 1600 px wide. Each smoke mode logs `ok:` and `failed:` lines and `shot: <name>` marks
-where a screen is worth capturing; the app log is at
+where a screen is worth capturing; `ILMI_SMOKE=shelf` adds the books `ILMI_BOOKS` lists (a line each,
+`<path>|<plank>|<day>|<tags>|<pages>`, all but the path may be empty), a PDF
+among them, and walks the shelf over them, then in a phone's shape laid out in
+the Mac's window. The app log is at
 `~/Library/Logs/dev.ilmi.app/ilmi.log`. A second launch of the app hands off
 to the running one (single instance), so stop the previous run before
 starting another.

@@ -256,6 +256,22 @@ describe('the router', () => {
   });
   const pointAt = (sel: string) => { document.elementFromPoint = () => document.querySelector(sel); };
 
+  it('the shelf takes the files as books: lit while they are over it, added when dropped (milestone 98)', () => {
+    const shelf = document.body.appendChild(document.createElement('div'));
+    const said: unknown[] = [];
+    dropRoutes.shelf = { wrap: () => shelf, on: (o) => { said.push(o); }, drop: async (p) => { said.push(p); } };
+    const was = document.elementFromPoint;
+    document.elementFromPoint = () => shelf;
+    useApp.setState({ vault: '/v' });
+    const at = { x: 1, y: 1 };
+    routeDrop({ type: 'over', position: at } as never);
+    expect(routeDrop({ type: 'drop', paths: ['/dl/a.epub'], position: at } as never)).toBeUndefined();
+    expect(said).toEqual([true, false, ['/dl/a.epub']]);
+    delete dropRoutes.shelf;
+    document.elementFromPoint = was;
+    shelf.remove();
+  });
+
   it('hands everything to the welcome while no vault is open', () => {
     dropRoutes.welcome = (e) => seen.push(`welcome ${e.type}`);
     dropRoutes.intake = { wrap: () => document.querySelector('.intake-wrap'), on: (e) => seen.push(`intake ${e.type}`) };

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { NodeType, PaperKind, WrittenMeta, ReadSchedule, Reading, Review, SectionSchedule, WriteSchedule } from '../format/index.js';
+import type { NodeType, PaperKind, ShelfLine, WrittenMeta, ReadSchedule, Reading, Review, SectionSchedule, WriteSchedule } from '../format/index.js';
 import type { QueueItem } from '../schedule/index.js';
 import { NO_SIEVE, type Focus, type Sieve } from './items.js';
 import type { Order, TreeNode } from '../vault/index.js';
@@ -168,6 +168,9 @@ export interface DocInfo {
   tabs?: true;
   /** `notes: none` (a PDF on its own: in `reading.json`): its pages want no notes, so its bar offers no `create notes` nor `+` (2026-11-22). */
   noNotes?: true;
+  /** It is a book on the shelf, and where (milestone 98); who wrote it. */
+  shelf?: ShelfLine;
+  author?: string;
   /** The `pages` field: which pages of its PDF it is (a chapter of a book that landed as a notebook). */
   pages?: { first: number; last: number };
   /** A written notebook (milestone 82): its id, paper and sheets. Its `pdf` is its own path: it opens as its pages. */
@@ -427,6 +430,10 @@ export interface AppState {
   queueSieve: Sieve;
   /** Each book's zoom, by its id, where it is not fit (1): this device's, kept with the collection's view state. */
   bookZooms: Record<string, number>;
+  /** The shelf as it is looked at (`Shelf.tsx`): the book picked, the tag it is narrowed to, what is looked for. Not remembered. */
+  shelfView: { sel: string | null; tag: string | null; find: string };
+  /** On a phone: the picked book's details are up, over the shelf. */
+  shelfSheet: boolean;
   /** Sync by git (`sync.ts`): where the open vault stands with its remote. */
   sync: SyncState;
   /** The open vault's remote and token, kept with the tweaks (`sync.ts`); empty when none. */
@@ -507,6 +514,8 @@ export const useApp = create<AppState>((set, get) => ({
   panes: emptyPanes(),
   closedTabs: [],
   paletteOpen: false,
+  shelfView: { sel: null, tag: null, find: '' },
+  shelfSheet: false,
   sectionMove: null,
   noteAttach: null,
   tweaksOpen: false,

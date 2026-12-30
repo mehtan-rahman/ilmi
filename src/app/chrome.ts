@@ -7,7 +7,7 @@ import { cardFields, faceText, findIn, fold, type Block, type CardForm } from '.
 import { hayOf, nameOf, searchQuery, type TextHit, type TreeNode } from '../vault/index.js';
 import { hasMath, plainMath } from './chromeText.js';
 import { FORM_LABEL } from './items.js';
-import { GLYPH, QUEUE_TITLE, slugName, SCOPES, queueId, type QueueScope, type TabKind } from './names.js';
+import { GLYPH, QUEUE_TITLE, slugName, SCOPES, SHELF, queueId, type QueueScope, type TabKind } from './names.js';
 import type { DocInfo, El } from './store.js';
 import { notebookTrail } from './tabs.js';
 
@@ -64,6 +64,8 @@ export function hintsFor(c: HintContext): Hint[] {
       return c.scope === 'today'
         ? [['⏎', 'enter queue'], ['j k', 'move'], ['o', 'open one'], ['f', 'focus'], PALETTE]
         : [['⏎', 'open'], ['j k', 'move'], PALETTE];
+    case 'shelf':
+      return [['⏎', 'open'], ['← → ↑ ↓', 'move'], ['/', 'find'], PALETTE];
     case 'session':
       // the same three everywhere: a book's ⏎ is done for today, everything else's next
       if (c.el === 'read' && c.pages) return [['⏎', c.note ? 'next' : 'done for today'], ['p', 'later'], ['d', 'dismiss'], ...book(c), ...back(c), NOTES, NAV];
@@ -193,7 +195,7 @@ export function fuzzy(query: string, text: string): number | null {
   return found === null ? null : found - query.length * 0.2;
 }
 
-export type EntryTag = 'query' | 'folder' | 'note' | 'source' | 'extract' | 'deck' | 'draft' | 'card' | 'text' | 'command' | 'vault' | 'place';
+export type EntryTag = 'query' | 'folder' | 'note' | 'source' | 'extract' | 'deck' | 'draft' | 'card' | 'text' | 'command' | 'vault' | 'place' | 'shelf';
 
 export interface Entry {
   key: string;
@@ -226,7 +228,7 @@ export interface VaultRef {
 
 export const ENTRY_GLYPH: Record<EntryTag, string> = {
   // the kinds' marks are the tree's (`GLYPH`), so the palette and the sidebar agree
-  query: '≡', folder: GLYPH.folder, note: GLYPH.note, source: GLYPH.source, extract: GLYPH.extract, deck: GLYPH.deck, draft: GLYPH.draft, card: '◆', text: '⌕', command: '›', vault: '⌂', place: '§',
+  query: '≡', folder: GLYPH.folder, note: GLYPH.note, source: GLYPH.source, extract: GLYPH.extract, deck: GLYPH.deck, draft: GLYPH.draft, card: '◆', text: '⌕', command: '›', vault: '⌂', place: '§', shelf: GLYPH.shelf,
 };
 
 /** A book's contents as the palette's rows (milestone 76): each entry a place, in the outline's order, the one that holds the place in view said so. `⏎` on one is the command `toc:<its index>`. */
@@ -247,6 +249,7 @@ export function searchContents(rows: Entry[], q: string): Entry[] {
 export function buildIndex(tree: TreeNode[], docs: Record<string, DocInfo>, commands: Command[], vaults: VaultRef[] = []): Entry[] {
   const out: Entry[] = [];
   for (const scope of SCOPES) out.push({ key: `q:${scope}`, title: QUEUE_TITLE[scope], sub: '', tag: 'query', target: { open: queueId(scope) } });
+  out.push({ key: 'q:shelf', title: 'shelf', sub: '', tag: 'shelf', target: { open: SHELF } });
   const title = (path: string) => docs[path]?.title ?? slugName(nameOf(path));
   const visit = (nodes: TreeNode[], parent: string) => {
     for (const n of nodes) {

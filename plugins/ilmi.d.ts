@@ -152,7 +152,7 @@ export interface SessionApi {
   on(event: 'read-on' | 'worked-on', fn: (ev: { element: QueueElement }) => void): Dispose;
 }
 
-export type LensKind = NodeType | 'folder' | 'queue' | 'session' | 'intake';
+export type LensKind = NodeType | 'folder' | 'queue' | 'session' | 'intake' | 'shelf';
 
 export interface Lens {
   /** A vault path, or an id starting with `:` for the queue, the session, and the intake. */

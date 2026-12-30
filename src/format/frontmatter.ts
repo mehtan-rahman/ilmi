@@ -3,12 +3,14 @@
 
 import {
   parseAttrs, formatAttrs, formatNumber, parseDay, parseWhen, parseBool, parseInt_, parseNumber, readAttrs, writeAttrs,
-  specWhen, specInt, specIntMin, specIntRange, specNumMin, specBool, type AttrSpec, type Warn,
+  specWhen, specInt, specIntMin, specIntRange, specNumMin, specBool, specEnum, type AttrSpec, type Warn,
 } from './attrs.js';
 import {
   FIELD_KEYS, MARGIN_LINES, PAPERS, PAPER_INSET_RANGE, PAPER_MARGIN_RANGE, PAPER_RULE_RANGE, PAPER_TOP_RANGE, isField, type CardForm, type Diagnostic, type Doc, type Field, type FieldKey, type FmEntry,
-  type Exam, type Frontmatter, type LeechAction, type MarginLine, type NodeType, type PageRange, type PaperKind, type ReadSchedule, type SectionSchedule, type WriteSchedule,
+  type Exam, type Frontmatter, type LeechAction, type MarginLine, type NodeType, type PageRange, type PaperKind, type Plank, type ReadSchedule, type SectionSchedule, type ShelfLine, type SpineType,
+  type WriteSchedule,
 } from './model.js';
+import { parseTags } from './parse.js';
 import { frac3, normalizeBoxes } from './boxes.js';
 
 const NODE_TYPES: readonly NodeType[] = ['note', 'source', 'deck', 'draft', 'extract'];
@@ -57,6 +59,20 @@ export const SECTION_SPECS: AttrSpec<SectionSchedule>[] = [
 ];
 export const WRITE_SPECS: AttrSpec<WriteSchedule>[] = [
   specWhen('due', 'due'), specInt('ivl', 'ivl'), specInt('reps', 'reps'), specNumMin('af', 'af', AF_MIN), specIntRange('pri', 'pri', PRI_MIN, PRI_MAX), specBool('done', 'done'),
+];
+
+/** The shelf's planks, in the order they stand (milestone 98). */
+export const PLANKS: readonly Plank[] = ['reading', 'unread', 'finished', 'reference'];
+export const SPINE_TYPES: readonly SpineType[] = ['serif', 'didone', 'sans', 'mono'];
+const matching = (re: RegExp) => (v: string): string | null => (re.test(v) ? v : null);
+const specText = (key: keyof ShelfLine & string, re: RegExp): AttrSpec<ShelfLine> => ({ key, prop: key, parse: matching(re), format: (x) => String(x) });
+export const SHELF_SPECS: AttrSpec<ShelfLine>[] = [
+  specEnum('on', 'on', PLANKS),
+  { key: 'since', prop: 'since', parse: parseDay, format: (x) => String(x) },
+  { key: 'tags', prop: 'tags', parse: (v) => { const t = parseTags(v); return t.length ? t : null; }, format: (x) => (x as string[]).join(',') },
+  specIntRange('pages', 'pages', 1, 99_999),
+  specText('cover', /^[0-9a-f]{64}$/), specText('spine', /^[0-9a-f]{64}$/), specText('cloth', /^#[0-9a-f]{6}$/), specText('ink', /^#[0-9a-f]{6}$/),
+  specEnum('type', 'type', SPINE_TYPES),
 ];
 
 /** `pri` as a number in range, or null. */
@@ -205,6 +221,10 @@ function parseValue(key: FieldKey, raw: string, warn: Warn): Field | null {
     case 'paper-turn': return stripComment(raw) === 'landscape' ? { key, value: 'landscape' } : null;
     case 'pageless': return stripComment(raw) === 'true' ? { key, value: true } : null;
     case 'notes': return stripComment(raw) === 'none' ? { key, value: 'none' } : null;
+    case 'shelf': {
+      const v = readTyped<Partial<ShelfLine>>(raw, SHELF_SPECS as AttrSpec<Partial<ShelfLine>>[], warn);
+      return v.on === undefined ? null : { key, value: v as ShelfLine };
+    }
     case 'paper-margin-line': {
       const v = stripComment(raw) as MarginLine;
       return MARGIN_LINES.includes(v) ? { key, value: v } : null;
@@ -386,6 +406,7 @@ export function formatField(f: Field): string {
     case 'paper-size': case 'paper-turn': case 'paper-margin-line': return `${f.key}: ${f.value}`;
     case 'pageless': return 'pageless: true';
     case 'notes': return 'notes: none';
+    case 'shelf': return attrLine('shelf', formatAttrs(writeAttrs(f.value, SHELF_SPECS)));
     case 'paper-color': case 'paper-line': case 'paper-margin-color': return `${f.key}: ${f.value.toLowerCase()}`;
   }
 }
@@ -422,6 +443,8 @@ export interface Meta {
   tabs?: boolean;
   /** `notes: none`: its pages have no notes and want none (the app offers no `create notes` on them). */
   noNotes?: true;
+  /** `shelf`: it is a book on the shelf, and where (milestone 98). */
+  shelf?: ShelfLine;
   /** Study options set on this document (§3, *options*); what applies after inheritance is `schedule/options.ts`. */
   newPerDay?: number;
   reviewsPerDay?: number;
@@ -503,6 +526,7 @@ export function meta(doc: Doc): Meta {
       case 'published': out.published = e.value; break;
       case 'tabs': out.tabs = e.value; break;
       case 'notes': out.noNotes = true; break;
+      case 'shelf': out.shelf = e.value; break;
       case 'new-per-day': out.newPerDay = e.value; break;
       case 'reviews-per-day': out.reviewsPerDay = e.value; break;
       case 'retention': out.retention = e.value; break;

@@ -58,7 +58,7 @@ describe('the palette', () => {
   const index = buildIndex(tree, docs, [{ id: 'split', title: 'split pane' }]);
 
   it('indexes queries, folders, documents by title, and commands; cards come through the search index', () => {
-    expect(index.map((e) => e.tag)).toEqual(['query', 'query', 'query', 'query', 'query', 'folder', 'source', 'extract', 'deck', 'command']);
+    expect(index.map((e) => e.tag)).toEqual(['query', 'query', 'query', 'query', 'query', 'shelf', 'folder', 'source', 'extract', 'deck', 'command']);
     expect(index.find((e) => e.key === 'p:german.md')).toMatchObject({ title: 'german · A1', sub: '', target: { open: 'german.md' } });
     expect(index.find((e) => e.tag === 'extract')).toMatchObject({ sub: 'wozniak 1990' });
     expect(index.find((e) => e.tag === 'command')).toMatchObject({ target: { command: 'split' } });

@@ -26,6 +26,7 @@ import { emitDocAction, emitGrade, runBlockHooks, schedulerSlot, usePlugins, use
 import { PRI_DEFAULT, READ_AF, WRITE_AF, blanks, cardFields, cardForm, type Block, type Card } from '../format/index.js';
 import type { CardSchedule, Doc } from '../format/index.js';
 import { GRADES, advanceRead, advanceSection, cadence, dayOf, grownAt, lineKey, advanceWrite, dirPri, neverTested, nextGap, owesLearning, metElsewhere, itemOwesLearning, pacedInterval, perPassOf, postponed, readTarget, regradeFrom, scheduleOf, whenToDate, type CardItem, type Grade, type QueueItem, type ReadItem, type SectionItem, type WriteItem } from '../schedule/index.js';
+import { finishedBy } from './bookshelf.js';
 import { EL_WORD, FORM_LABEL, doneLine, dueLabel, gapLabels, glyphOf, markOf, ownBlank, paceWords, sourceLabel, standing, trailParts, dueTone } from './items.js';
 import { writeDoc } from './sections.js';
 import { queueId } from './names.js';
@@ -550,6 +551,7 @@ export function actOnDoc(item: ReadItem | WriteItem | SectionItem, action: DocAc
   }
   const run = writeDoc(item.path, (doc) => {
     seen?.(structuredClone(doc));
+    if (action === 'done' && item.kind === 'read') finishedBy(doc, dayOf(now), pos);
     if (item.kind === 'read') advanceRead(doc, action, now, pos, activeExamAt(item.path, now), y);
     else if (item.kind === 'section') advanceSection(doc, item.block, item.heading, action, now);
     else advanceWrite(doc, action, now);

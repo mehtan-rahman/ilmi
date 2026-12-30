@@ -343,10 +343,11 @@ export async function importFiles(dir: string = activeDir(), pick: () => Promise
 
 // ── the drop router ──────────────────────────────────────────────
 
-/** The surfaces that take a drop themselves: the welcome (the whole window) and the intake (its panel). */
+/** The surfaces that take a drop themselves: the welcome (the whole window), the intake (its panel) and the shelf. */
 export const dropRoutes: {
   welcome?: (ev: DragDropEvent) => void;
   intake?: { wrap(): HTMLElement | null; on(ev: DragDropEvent, here: boolean): void };
+  shelf?: { wrap(): HTMLElement | null; on(over: boolean): void; drop(paths: string[]): Promise<unknown> };
 } = {};
 
 /** The element under a drag's position, which Tauri gives in physical pixels. */
@@ -372,6 +373,15 @@ export function routeDrop(ev: DragDropEvent): Promise<Landed[]> | void {
   const intake = dropRoutes.intake;
   const here = !!el && !!intake?.wrap()?.contains(el);
   intake?.on(ev, here);
+  // the shelf takes the files as books (milestone 98)
+  const shelf = dropRoutes.shelf;
+  const shelved = !!el && !!shelf?.wrap()?.contains(el);
+  shelf?.on(shelved && ev.type !== 'drop');
+  if (shelved) {
+    over(null);
+    if (ev.type === 'drop' && ev.paths.length) void shelf!.drop(ev.paths).catch(failed('import'));
+    return;
+  }
   if (ev.type === 'leave' || here) { over(null); return; }
   // images over an editable page go into the page, beside the note, not into the folder as documents
   const page = ev.type === 'drop' ? pageDropAt(el, ev.paths) : null;

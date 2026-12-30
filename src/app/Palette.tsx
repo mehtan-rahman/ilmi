@@ -383,7 +383,7 @@ export function Palette() {
               <span className="pg" data-t={it.tag}>{it.tag === 'place' ? (it.here ? '▸' : '') : <Glyph g={('open' in it.target && docs[it.target.open]?.written) || (it.key === 'at:new' && attaching?.kind === 'written') || it.key === 'x:new-written' ? WRITTEN_GLYPH : ENTRY_GLYPH[it.tag]} />}</span>
               {it.mark ? <Marked title={it.title} mark={it.mark} /> : <MathText className="pt" dir="auto" text={it.math ?? it.title} />}
               <MathText className="psub" dir="auto" text={it.sub} />
-              <span className="ptag">{it.page !== undefined ? `p. ${it.page}` : it.tag}</span>
+              <span className="ptag">{it.page !== undefined ? `p. ${it.page}` : it.tag === 'shelf' ? '' : it.tag}</span>
             </div>
           ))}
         </div>

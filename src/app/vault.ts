@@ -19,7 +19,7 @@ import { collectionFs, importCollection } from './collections.js';
 import { cleanViews, type DeckView } from './deck.js';
 import { budgetFor, cleanDayBy, cleanItems, cleanMinutes, dayTimeOf, type DayBy } from './dayTime.js';
 import { cleanFocus, cleanSieve, sameSieve, sessionItems, sieved, walkOf, type Focus, type Sieve } from './items.js';
-import { INTAKE, SESSION, cardsId, cardsPath, notesPath, queueId, queueScope } from './names.js';
+import { INTAKE, SESSION, SHELF, cardsId, cardsPath, notesPath, queueId, queueScope } from './names.js';
 import { bookShown, inspectorShown } from './layout.js';
 import { activeTab, closedBy, dropTabs, emptyPanes, openTab, restorePanes, retarget, savedPanes, tabNode, type OpenOpts, type Panes, openBeside } from './panes.js';
 import { loadHaptics } from './haptics.js';
@@ -172,6 +172,8 @@ function infoOf(path: string, doc: Doc, items: QueueItem[], now: Date, pdf: stri
   } else if (pdf !== null) out.pdf = pdf;
   if (m.tabs) out.tabs = true;
   if (m.noNotes) out.noNotes = true;
+  if (m.shelf) out.shelf = m.shelf;
+  if (m.author !== undefined) out.author = m.author;
   if (m.pages) out.pages = { ...m.pages };
   const sections = items.filter((i) => i.kind === 'section' && isDue(i, now)).length;
   if (sections) out.sections = sections;
@@ -819,7 +821,7 @@ async function openVaultNow(path: string): Promise<Vault> {
   };
   // the panes and their tabs come back as they were left, those still there (a session never); from a run before
   // they were kept, the last tab; nothing remembered opens the day, and on a phone the day is the face
-  const there = async (tab: string): Promise<boolean> => tab !== SESSION && (tab === '' || tab === INTAKE || !!queueScope(tab) || vault.documents().includes(cardsPath(tab) ?? notesPath(tab) ?? tab) || vault.pdfs().includes(tab) || !!(await vault.fs.stat(vault.abs(tab)))?.isDir);
+  const there = async (tab: string): Promise<boolean> => tab !== SESSION && (tab === '' || tab === INTAKE || tab === SHELF || !!queueScope(tab) || vault.documents().includes(cardsPath(tab) ?? notesPath(tab) ?? tab) || vault.pdfs().includes(tab) || !!(await vault.fs.stat(vault.abs(tab)))?.isDir);
   let panes = emptyPanes();
   const tab = state.tab;
   const kept = (state as { panes?: { panes?: { tabs?: unknown[] }[] } }).panes;
@@ -1173,8 +1175,8 @@ export function openInitialVault(): Promise<void> {
       if (path) {
         const vault = await openVault(await devCollection(path));
         if (mode) {
-          const { smoke, smokeReader, smokeCards, smokeIntake, smokeQueue, smokeLoop, smokeShots, smokeDeck, smokePri, smokeGrowth, smokeOverload, smokeFaces, smokeCardsText, smokeAnki, smokeMath, smokeEpub, smokeClip, smokeClipping, smokePlugins, smokeDictionary, smokeRender, smokeLive, smokeBlocks, smokeUse, smokeLand, smokeNest, smokeTabs, smokeDecks, smokeTour, smokeNotes, smokeEditing, smokeTree, smokeInsert, smokeTabs2, smokeListCards, smokeArabic, smokeRest, smokeBothWays, smokeNumbers, smokeOpen, smokeExam, smokeSame, smokeSections, smokeBook, smokeBooks, smokeTextSections, smokeZoom, smokeBelow, smokeLearn, smokeCadence, smokeReadme, smokeSync, smokeNudge, smokeStore, smokeCrdt, smokeStorage, smokeSearch, smokeFinish, smokeTouchMac, smokePhoneMac, smokeInkMac, smokePageInkMac, smokeCardView, smokeSweep, smokeSweepEdit, smokeSioyek, smokeCollections, smokeBlanks, smokeWritten, smokePair, smokeTreeSel, smokeRemote, smokePractice, smokeClaude , smokeMinutes, smokeSettings, smokeCardTime, smokeLook, smokeDevices} = await import('./smoke.js');
-          const run = { reader: smokeReader, cards: smokeCards, intake: smokeIntake, queue: smokeQueue, loop: smokeLoop, shots: smokeShots, deck: smokeDeck, pri: smokePri, growth: smokeGrowth, overload: smokeOverload, faces: smokeFaces, 'cards-text': smokeCardsText, anki: smokeAnki, math: smokeMath, epub: smokeEpub, clip: smokeClip, clipping: smokeClipping, plugins: smokePlugins, dictionary: smokeDictionary, render: smokeRender, live: smokeLive, blocks: smokeBlocks, use: smokeUse, land: smokeLand, nest: smokeNest, tabs: smokeTabs, decks: smokeDecks, tour: smokeTour, notes: smokeNotes, editing: smokeEditing, tree: smokeTree, insert: smokeInsert, tabs2: smokeTabs2, listcards: smokeListCards, arabic: smokeArabic, rest: smokeRest, bothways: smokeBothWays, numbers: smokeNumbers, open: smokeOpen, exam: smokeExam, same: smokeSame, sections: smokeSections, book: smokeBook, books: smokeBooks, textsections: smokeTextSections, zoom: smokeZoom, below: smokeBelow, learn: smokeLearn, cadence: smokeCadence, readme: smokeReadme, sync: smokeSync, nudge: smokeNudge, store: smokeStore, crdt: smokeCrdt, storage: smokeStorage, search: smokeSearch, finish: smokeFinish, touch: smokeTouchMac, phone: smokePhoneMac, ink: smokeInkMac, pageink: smokePageInkMac, cardview: smokeCardView, sweep: smokeSweep, sweepedit: smokeSweepEdit, sioyek: smokeSioyek, collections: smokeCollections, blanks: smokeBlanks, written: smokeWritten, pair: smokePair, treesel: smokeTreeSel, remote: smokeRemote, look: smokeLook, cardtime: smokeCardTime, settings: smokeSettings, minutes: smokeMinutes, practice: smokePractice, claude: smokeClaude, devices: smokeDevices }[mode] ?? smoke;
+          const { smoke, smokeReader, smokeCards, smokeIntake, smokeQueue, smokeLoop, smokeShots, smokeDeck, smokePri, smokeGrowth, smokeOverload, smokeFaces, smokeCardsText, smokeAnki, smokeMath, smokeEpub, smokeClip, smokeClipping, smokePlugins, smokeDictionary, smokeRender, smokeLive, smokeBlocks, smokeUse, smokeLand, smokeNest, smokeTabs, smokeDecks, smokeTour, smokeNotes, smokeEditing, smokeTree, smokeInsert, smokeTabs2, smokeListCards, smokeArabic, smokeRest, smokeBothWays, smokeNumbers, smokeOpen, smokeExam, smokeSame, smokeSections, smokeBook, smokeBooks, smokeTextSections, smokeZoom, smokeBelow, smokeLearn, smokeCadence, smokeReadme, smokeSync, smokeNudge, smokeStore, smokeCrdt, smokeStorage, smokeSearch, smokeFinish, smokeTouchMac, smokePhoneMac, smokeInkMac, smokePageInkMac, smokeCardView, smokeSweep, smokeSweepEdit, smokeSioyek, smokeCollections, smokeBlanks, smokeWritten, smokePair, smokeTreeSel, smokeRemote, smokePractice, smokeClaude , smokeMinutes, smokeSettings, smokeCardTime, smokeLook, smokeDevices, smokeShelf } = await import('./smoke.js');
+          const run = { reader: smokeReader, cards: smokeCards, intake: smokeIntake, queue: smokeQueue, loop: smokeLoop, shots: smokeShots, deck: smokeDeck, pri: smokePri, growth: smokeGrowth, overload: smokeOverload, faces: smokeFaces, 'cards-text': smokeCardsText, anki: smokeAnki, math: smokeMath, epub: smokeEpub, clip: smokeClip, clipping: smokeClipping, plugins: smokePlugins, dictionary: smokeDictionary, render: smokeRender, live: smokeLive, blocks: smokeBlocks, use: smokeUse, land: smokeLand, nest: smokeNest, tabs: smokeTabs, decks: smokeDecks, tour: smokeTour, notes: smokeNotes, editing: smokeEditing, tree: smokeTree, insert: smokeInsert, tabs2: smokeTabs2, listcards: smokeListCards, arabic: smokeArabic, rest: smokeRest, bothways: smokeBothWays, numbers: smokeNumbers, open: smokeOpen, exam: smokeExam, same: smokeSame, sections: smokeSections, book: smokeBook, books: smokeBooks, textsections: smokeTextSections, zoom: smokeZoom, below: smokeBelow, learn: smokeLearn, cadence: smokeCadence, readme: smokeReadme, sync: smokeSync, nudge: smokeNudge, store: smokeStore, crdt: smokeCrdt, storage: smokeStorage, search: smokeSearch, finish: smokeFinish, touch: smokeTouchMac, phone: smokePhoneMac, ink: smokeInkMac, pageink: smokePageInkMac, cardview: smokeCardView, sweep: smokeSweep, sweepedit: smokeSweepEdit, sioyek: smokeSioyek, collections: smokeCollections, blanks: smokeBlanks, written: smokeWritten, pair: smokePair, treesel: smokeTreeSel, remote: smokeRemote, look: smokeLook, cardtime: smokeCardTime, settings: smokeSettings, minutes: smokeMinutes, practice: smokePractice, claude: smokeClaude, devices: smokeDevices, shelf: smokeShelf }[mode] ?? smoke;
           // the smokes before 40 expect the inspector wherever they open it: the room rule is the tour's to check
           if (mode !== 'tour') useApp.setState({ inspForced: true });
           await run(vault);
@@ -1724,7 +1726,7 @@ export async function importAnkiNode(dir: string, decks: MappedDeck[]): Promise<
  * the directory its chapters are in, for the landing's undo) and the
  * chapters' paths.
  */
-export async function importBookNode(dir: string, book: { title: string; chapters: Chapter[] }): Promise<{ book: string; folder: string; paths: string[] }> {
+export async function importBookNode(dir: string, book: { title: string; chapters: Chapter[] }, unfold = true): Promise<{ book: string; folder: string; paths: string[] }> {
   const vault = need();
   const contents = book.chapters.map((c, i) => `${i + 1}. ${c.title.replace(/\s+/g, ' ').trim() || c.name}`).join('\n');
   const nb = await vault.importDoc(dir, { title: book.title, text: contents });
@@ -1732,8 +1734,7 @@ export async function importBookNode(dir: string, book: { title: string; chapter
   const folder = childDirOf(nb);
   const paths: string[] = [];
   for (const c of book.chapters) paths.push(await vault.importDoc(folder, { title: c.title, name: c.name, text: c.text }));
-  openDir(dir);
-  toggleOpen(nb, true);
+  if (unfold) { openDir(dir); toggleOpen(nb, true); }
   return { book: nb, folder, paths };
 }
 
@@ -1767,13 +1768,18 @@ export async function extractNode(parent: string, spec: ExtractSpec): Promise<st
  * same line without `pos` (FORMAT.md §3). A no-op when it already is.
  */
 export async function enrolReading(path: string): Promise<void> {
-  await need().update(path, (doc) => {
-    const m = meta(doc);
-    if (m.read) return;
-    const day = dayOf(appNow());
-    const ivl = cadence(readPri(m));
-    setField(doc, 'read', m.type === 'note' ? { due: day, ivl, reps: 0 } : { due: day, ivl, reps: 0, pos: 0 });
-  });
+  await need().update(path, enrolIn);
+}
+
+/** `enrolReading` on the document in hand, for a change that does more. */
+export function enrolIn(doc: Doc): void {
+  const m = meta(doc);
+  if (m.read) return;
+  const day = dayOf(appNow());
+  // a book that comes back in the queue is one being read, wherever on the shelf it stood
+  if (m.shelf && m.shelf.on !== 'reading') setField(doc, 'shelf', { ...m.shelf, on: 'reading', since: day });
+  const ivl = cadence(readPri(m));
+  setField(doc, 'read', m.type === 'note' ? { due: day, ivl, reps: 0 } : { due: day, ivl, reps: 0, pos: 0 });
 }
 
 /** Where a new sibling of `path` goes: a folder itself, else its directory. */

@@ -64,6 +64,31 @@ export interface ReadSchedule {
   extra?: Extra;
 }
 
+/** Where a book stands on the shelf (milestone 98). */
+export type Plank = 'reading' | 'unread' | 'finished' | 'reference';
+/** The faces a spine's title is set in, when chosen by hand. */
+export type SpineType = 'serif' | 'didone' | 'sans' | 'mono';
+
+/**
+ * The `shelf:` front-matter field: the document is a book on the shelf. Its
+ * plank, the day it went there (for `finished`, the day it was finished), the
+ * person's own tags, how long it is, and how it looks: its cover and a
+ * photograph of its spine by their SHA-256 (`.ilmi/covers/<sha256>.jpg`), and
+ * what of a drawn spine was put right by hand.
+ */
+export interface ShelfLine {
+  on: Plank;
+  since?: string;
+  tags?: string[];
+  pages?: number;
+  cover?: string;
+  spine?: string;
+  cloth?: string;
+  ink?: string;
+  type?: SpineType;
+  extra?: Extra;
+}
+
 /** The `write:` front-matter field. */
 export interface WriteSchedule {
   due?: string;
@@ -212,6 +237,8 @@ export type Field =
   /** Its sheets run on as one, with no gaps between them. */
   | { key: 'pageless'; value: true }
   | { key: 'notes'; value: 'none' }
+  /** A book on the shelf (milestone 98). */
+  | { key: 'shelf'; value: ShelfLine }
   /** The colour of its paper, `#rrggbb` in lowercase; without it the paper follows the theme (milestone 87). */
   | { key: 'paper-color'; value: string }
   /** The colour of its rules, its grid's lines and its dots, `#rrggbb` in lowercase. */
@@ -271,7 +298,7 @@ export interface Diagnostic {
 }
 
 export const FIELD_KEYS: readonly FieldKey[] = [
-  'type', 'title', 'frozen', 'imported', 'started', 'read', 'write', 'default-card', 'pri', 'pdf', 'notes', 'url', 'author', 'published', 'tabs',
+  'type', 'title', 'frozen', 'imported', 'started', 'read', 'write', 'default-card', 'pri', 'pdf', 'notes', 'shelf', 'url', 'author', 'published', 'tabs',
   'new-per-day', 'reviews-per-day', 'retention', 'leech', 'leech-action', 'same-day', 'pages', 'exam', 'finish',
   'written', 'paper', 'sheets', 'paper-rule', 'paper-margin', 'paper-margin-right', 'paper-left', 'paper-right', 'paper-margin-line', 'paper-margin-color', 'paper-top', 'paper-bottom', 'paper-size', 'paper-turn', 'pageless', 'paper-color', 'paper-line',
 ];

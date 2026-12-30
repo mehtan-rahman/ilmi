@@ -10286,3 +10286,60 @@ log counts it); spent, it waits at `done for today · n more due` with `keep goi
 without dates writes every answer, a new card's too: the deck is in the queue at once, the minutes keep it from being a
 wall. The plugin cache went from 64 to 256 MB a plugin (a scheduler plugin's state over the log).
 The queue-session model runs with no minutes: its rule is the session's counter, which a timed session does not show.
+
+### [x] 98. The shelf
+Asked by the user (2026-12-30): "I'm thinking about adding a bookshelf / book reader … Basically kindle / books app
+replacement. e-library type. Would want it integrated into rest of the app as well (e.g., incremental reading, extracts,
+etc)", and after the mockup (`design/demos/shelf.html`, not in the repository): "I think people should be able to make their own tags/categories",
+"Spines do look right. Just want them to be accurate". Built in, not a plugin; no mode of its own.
+**What it is.** A tab, `shelf`, with a row in the sidebar. A book on it is a document already in the collection (a PDF on
+its own, a notebook, a source, a note): nothing is copied or moved, and its folder is where it was, so a textbook can be in its
+course's folder and on the shelf. Articles and clippings are not put there by themselves. Four planks, `reading` (covers
+face out, how far in, when it is next), `not started`, `finished` (by year, newest first), `reference` (spines); an empty
+one says in a line what goes there. Over them the person's own tags as filters, a find, `add a book`.
+**The plank is the reading loop.** Put on `reading` a book is enrolled, due today; taken off it, it leaves the queue.
+Added to the shelf it is `not started` and nothing is scheduled. Dismissed from the queue at its last page it is
+`finished`, that day. So there is no second state to keep in step.
+**State.** One front-matter field, `shelf: on=finished since=2026-10-04 tags=novels pages=796 cover=<sha256>` (FORMAT.md
+§3), kept for a PDF on its own in its `reading.json` entry as `notes` is; `author` there too. `reading.json` merges a
+field at a time (`~r|<path>|<field>`), no more whole: the limit 70 left. Covers are small pictures in the collection
+(`.ilmi/covers/<sha256>.jpg`), so a phone that has not fetched a book still shows its spine.
+**Spines are the book's own.** The colours down the cover's left edge, in bands, the title in an ink of the cover's that
+reads on each; the thickness its pages. Wrong ones are put right by hand: the cloth, the ink, the face, a photo of the
+real spine, another cover.
+**Done when** a PDF and an EPUB are added from the shelf and by a drop on it, dragged between planks and tagged; the queue
+follows; two devices end alike; a phone opens a book by a tap and has the rest by a hold; checked in the window in every
+theme.
+**Done 2026-12-30.** `bookshelf.ts` (the lists, and what is done to a book), `spine.ts` (a spine from a cover, pure),
+`covers.ts` (kept and read), `Shelf.tsx`. Starting to read a book anywhere (`r`) puts it on `reading` too. A book split into chapters has its first
+chapter enrolled, and is not marked finished by itself (99 mends that). A PDF whose first three pages are blank has cloth:
+the sample's have blank fronts, which made a white cover. Adding a book does not unfold it in the tree: 49 books went from 13 s to
+4–5 s. An older build's whole-file write of `reading.json` is taken as fields said at that time, so 0.3.10 beside this
+one loses neither. Checked in the Mac's window in the three themes, and in a phone's shape laid out in that window; **not
+run on an iPad or an iPhone**, nor in a simulator.
+
+### [ ] 99. An EPUB is a document of its own
+An `.epub` in the collection is what a `.pdf` on its own is (70): kept whole and never written, in the tree, its state in
+`reading.json`, its marks by its SHA-256, notes attached by naming it. Imported, it lands so, not split into a note a
+chapter (a book split before stays as it is; `keep as one book` where its file is still at hand). The book is read on the
+Rust side a chapter at a time (`epub.rs`): text, images, its own styles left out but for what means something. A place in
+it is `{chapter, paragraph, letter}`, shown as a percent, never a page number that changes with the type.
+**Done when** the sample's EPUB lands, exports, syncs and comes back byte for byte, and its place survives a rename.
+
+### [ ] 100. The book reader
+Asked by the user of the mockup: "I would like option to scroll as well", "Remember to also support arabic as well", "Leave
+turn vs scroll as a setting". The mockup's reader: a page turned, or the book scrolled, by one setting for every book (`Aa`,
+turn unless changed); size, face, spacing, margins; contents; search that sets aside Arabic marks and the forms of alef;
+footnotes where they are; look up; bookmarks. A book in a right-to-left language turns the other way and has its own face
+and size. Verse keeps its two halves. **Kept from the mockup's measuring in WebKit:** an Arabic font face whose
+`unicode-range` leaves out the space makes a chapter five times slower to lay out; the end-of-chapter mark stays in the
+page rather than being put in to measure; only the chapters around the place are laid down when scrolling.
+**Done when** an English and an Arabic book are read through in both ways on the Mac, the iPad and the phone, a chapter
+opening in under 100 ms.
+
+### [ ] 101. A book read in the day's queue
+The reader is what a PDF's pages are to the rest of the app: `e` a passage that comes back, `m` a card, `h` a highlight,
+`[ ]` between passages, the notes in the pane beside, the session's next, later and dismiss under it. Passages and
+highlights are kept by place in the book's marks file, two devices merged entry by entry as a PDF's are.
+**Done when** a day's session goes through a card, a passage from an EPUB and a chapter of it, and each lands where a PDF's
+does.

@@ -7,7 +7,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { fetch } from '@tauri-apps/plugin-http';
 import { HTML_EXT, TEXT_EXT, cleanText, clipPage, readable, titleFromFileName, type AnkiPackage, type Clipped, type Epub } from '../import/index.js';
 import type { ImageGet } from '../vault/index.js';
-import { pdfText } from './pdfjs.js';
+import { loadPdf, pdfText } from './pdfjs.js';
 
 export const PDF_EXT = /\.pdf$/i;
 export const APKG_EXT = /\.apkg$/i;
@@ -44,6 +44,19 @@ export async function readDroppedPdf(path: string): Promise<FetchedPdf> {
   const name = fileName(path);
   if (!PDF_EXT.test(name)) throw new Error('not a pdf');
   return pdfOf(new Uint8Array(await invoke<ArrayBuffer>('read_dropped_bytes', { path })), name);
+}
+
+/** A PDF as the shelf takes it (milestone 98): its bytes, its name and who wrote it as it says itself, how long it is, its first page kept as its cover. Its text is not read. */
+export async function readPdfBook(path: string): Promise<{ bytes: Uint8Array; title: string; author: string; pages: number; cover: string | null }> {
+  const bytes = new Uint8Array(await invoke<ArrayBuffer>('read_dropped_bytes', { path }));
+  const task = loadPdf(bytes);
+  try {
+    const pdf = await task.promise;
+    const info = await pdf.getMetadata().then((m) => m.info as { Title?: unknown; Author?: unknown }, () => ({} as { Title?: unknown; Author?: unknown }));
+    const said = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
+    const { firstPage } = await import('./covers.js');
+    return { bytes, title: said(info.Title) || titleFromFileName(fileName(path).replace(PDF_EXT, '')), author: said(info.Author), pages: pdf.numPages, cover: await firstPage(pdf) };
+  } finally { await task.destroy(); }
 }
 
 /** A PDF's bytes as an intake reads them. */

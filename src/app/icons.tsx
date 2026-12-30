@@ -12,7 +12,7 @@ import type { ReactNode } from 'react';
 export type IconName =
   | 'folder' | 'note' | 'book' | 'extract' | 'deck' | 'draft' | 'add' | 'query' | 'card' | 'search'
   | 'chevron' | 'split' | 'panel' | 'panel-left' | 'close' | 'more' | 'vault' | 'arrow' | 'back'
-  | 'tabs' | 'tree' | 'fold' | 'unfold' | 'menu' | 'settings' | 'trash' | 'copy' | 'download' | 'pages' | 'sort' | 'caret' | 'pause' | 'written';
+  | 'tabs' | 'tree' | 'fold' | 'unfold' | 'menu' | 'settings' | 'trash' | 'copy' | 'download' | 'pages' | 'sort' | 'caret' | 'pause' | 'written' | 'shelf';
 
 /** The writing tools' icons (`InkBar.tsx`, milestone 82). */
 export type InkIconName = 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'undo' | 'redo' | 'finger' | 'tuck' | 'grid' | 'share' | 'shapes';
@@ -50,6 +50,8 @@ const P: Record<IconName | InkIconName, ReactNode> = {
   pages: <><rect x="3" y="2.5" width="10" height="11" rx="1" /><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h5" /></>,
   pause: <path d="M6 4v8M10 4v8" />,
   sort: <path d="M5 3v10M2.8 5.2L5 3l2.2 2.2M11 13V3M8.8 10.8L11 13l2.2-2.2" />,
+  // the shelf (milestone 98): two books upright and one leaning, on a plank
+  shelf: <path d="M2.5 13.5h11M3.5 13.5v-9h2.4v9M5.9 13.5v-11h2.4v11M9.5 4.7l2.1-.6 2.4 9" />,
   // a written notebook (milestone 82): a sheet with a line of handwriting on it
   written: <><rect x="3" y="2.5" width="10" height="11" rx="1" /><path d="M5.2 9.8c.8-2.9 1.7-2.9 2 0 .2 1.6.9 1.6 1.5 0 .4-1.1 1.1-1.4 2.1-1" /></>,
 
@@ -82,7 +84,7 @@ const OF: Record<string, IconName> = {
   '/': 'folder', '¶': 'note', '“': 'book', '§': 'extract', '=': 'deck', '~': 'draft', '＋': 'add', '+': 'add', '≡': 'query',
   '◆': 'card', '⌕': 'search', '›': 'chevron', '⌂': 'vault', '✎': 'draft', '→': 'arrow', '◂': 'back', '⊞': 'tabs', '⋮': 'tree',
   '⌫': 'trash', '⧉': 'copy', '↧': 'download', '▤': 'pages', '↕': 'sort', '‖': 'pause', '⊟': 'split', '×': 'close', '«': 'fold', '»': 'unfold',
-  '▸': 'chevron', '▾': 'caret', '✒': 'written',
+  '▸': 'chevron', '▾': 'caret', '✒': 'written', '▥': 'shelf',
 };
 
 /** A kind's mark drawn as its icon, the mark kept (hidden) in the text. */

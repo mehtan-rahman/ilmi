@@ -114,6 +114,7 @@ import { cardId } from '../schedule/queue.js';
 import { compose, type StateRow } from '../vault/lift.js';
 import { BOOK_PAGE, hiddenId, isBookPage, isInk, lineRow, newId, type InkStroke, type Content, type DocContent, type Lift, type Place, type Recorder, type Reg, type ReviewRow, type Row, type RowKind, type StoreFs, type StoreOp, type ViewWrite } from '../vault/store.js';
 import { marksDiff, marksHashOf, marksMap, marksMerged, marksPath, marksText } from '../vault/marks.js';
+import { READING_FILE, heldBefore98, readingDiff, readingFields, readingOfFields } from '../vault/reading.js';
 import { clock, msOf, msPart, type Clock } from './clock.js';
 import { blocks, diff3, type Kept } from './merge.js';
 import type { Storage } from './storage.js';
@@ -217,6 +218,13 @@ const marksOfRow = (id: string, name: string): string | null => {
   const hash = marksHashOf(name);
   return hash !== null && id === hiddenId(marksPath(hash)) ? hash : null;
 };
+
+/**
+ * The state of the PDFs on their own (milestone 98): a register a field (`~r|<path>|<field>`, its value as JSON or
+ * nothing), and `~r|`, the stamp of the file's last write by a build that has them. A build before them writes the file
+ * whole and says no fields: when its write is the later one, what it holds is taken as fields said then.
+ */
+const READING = '~r|';
 
 /** About how much of the outbox goes into one file of the storage. */
 const FILE_BYTES = 1_000_000;
@@ -581,6 +589,7 @@ export function engine(fs: StoreFs, opts: EngineOptions): Engine {
       const was = before && before.blob === null && before.kind !== 'folder' ? await store.text(id) : null;
       if (was !== text) {
         reg('t', text);
+        if (id === hiddenId(READING_FILE)) recordReading(p, readingFields(was) ?? new Map(), readingFields(text), c);
         if (id === hiddenId(PLUGINS_FILE)) recordPlugins(p, pluginList(was) ?? [], pluginList(text));
         const marked = marksOfRow(id, at.name);
         if (marked !== null) recordMarks(p, marked, marksMap(was) ?? {}, marksMap(text));
@@ -669,6 +678,15 @@ export function engine(fs: StoreFs, opts: EngineOptions): Engine {
     }
   };
 
+  /** Each field of a PDF on its own that changed, a register of its own: a book read here and one put on the shelf there both stand. `c` is the stamp of the file's own write. */
+  const recordReading = (p: Pending, was: ReadonlyMap<string, string>, now: ReadonlyMap<string, string> | null, c: string): void => {
+    if (!now) return;
+    for (const [field, v] of [...readingDiff(was, now), ['', c] as [string, string]]) {
+      p.regs.push({ key: `${READING}${field}`, stamp: c, value: v });
+      p.ops.push({ t: 'g', k: `${READING}${field}`, v, c });
+    }
+  };
+
   /** Each entry of a PDF's marks set or taken away, a register of its own: a bookmark made here and a highlight made there both stand. */
   const recordMarks = (p: Pending, hash: string, was: Record<string, unknown>, now: Record<string, unknown> | null): void => {
     if (!now) return;
@@ -701,6 +719,9 @@ export function engine(fs: StoreFs, opts: EngineOptions): Engine {
       if (!device || !rows.length) return [];
       const p = begin();
       const have = new Map((await store.regs(rows.flatMap((r) => [`${r.id}|e`, `${r.id}|d`]))).map((r) => [r.key, r]));
+      // the file goes with its last field: they are gone each, or the next field set would bring them back
+      const reading = hiddenId(READING_FILE);
+      if (rows.some((r) => r.id === reading)) recordReading(p, readingFields(await store.text(reading)) ?? new Map(), new Map(), clk.tick());
       for (const r of rows) {
         const e = JSON.parse(have.get(`${r.id}|e`)?.value ?? '{}') as Record<string, number>;
         const d = JSON.parse(have.get(`${r.id}|d`)?.value ?? '{}') as Record<string, number>;
@@ -1327,6 +1348,39 @@ export function engine(fs: StoreFs, opts: EngineOptions): Engine {
         // the same plugins leave the file as it is, in the order it has
         if ([...on].sort().join() !== [...base].sort().join()) {
           const merged = `${JSON.stringify([...on].sort(), null, 2)}\n`;
+          if (put) put.content = { front: null, text: merged };
+          else view.puts.push({ at: row!, content: { front: null, text: merged } });
+        }
+      }
+    }
+    // the PDFs on their own: the file as the later write left it, then each field as its own register says
+    const readingId = hiddenId(READING_FILE);
+    if ([...dirty.keys()].some((k) => k.startsWith(READING) || k === `${readingId}|t`)) {
+      const put = view.puts.find((x) => x.at.id === readingId);
+      const row = door.row(readingId);
+      const text = put?.content ? put.content.text ?? null : row ? await store.text(readingId) : null;
+      const fields = put || row ? readingFields(text) : null;
+      if (fields) {
+        const regs = new Map((await store.regsUnder([READING])).map((r) => [r.key, r]));
+        for (const r of dirty.values()) if (r.key.startsWith(READING)) regs.set(r.key, r);
+        const whole = dirty.get(`${readingId}|t`) ?? (await store.regs([`${readingId}|t`]))[0];
+        if (whole && regs.get(READING)?.value !== whole.stamp) {
+          // the later write is an older build's: what it holds of what it knows was said then, by every device that merges it alike
+          for (const r of [...regs.values()]) {
+            const field = r.key.slice(READING.length);
+            const v = fields.get(field) ?? null;
+            if (!field || r.stamp >= whole.stamp || !heldBefore98(field) || r.value === v) continue;
+            const said = { ...r, stamp: whole.stamp, value: v };
+            regs.set(r.key, said);
+            dirty.set(r.key, said);
+          }
+        }
+        for (const [k, r] of regs) {
+          if (k === READING) continue;
+          if (r.value === null) fields.delete(k.slice(READING.length)); else fields.set(k.slice(READING.length), r.value);
+        }
+        const merged = readingOfFields(fields);
+        if (merged !== text) {
           if (put) put.content = { front: null, text: merged };
           else view.puts.push({ at: row!, content: { front: null, text: merged } });
         }

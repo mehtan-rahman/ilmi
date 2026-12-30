@@ -27,7 +27,7 @@ import { join as joinPath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatReview, meta, parse, serialize, setField, type Card, type Doc, type Review } from '../../format/index.js';
-import { MARKS_DIR, Vault, exportFolder, importFolder, join, marksMap, marksPath, marksText, searchRows, storeFs, type StoreFs } from '../../vault/index.js';
+import { MARKS_DIR, Vault, exportFolder, importFolder, join, marksMap, marksPath, marksText, readingText, searchRows, storeFs, type StoreFs } from '../../vault/index.js';
 import { memPagePicture, memPicture, memSplit, memStore, type MemStore } from '../../vault/mem-store.js';
 import { nodeFs } from '../../vault/node-fs.js';
 import { rising, type InkStroke } from '../../vault/store.js';
@@ -608,6 +608,89 @@ describe('53\'s merge cases, for rows and text', () => {
       await settle(storage, [a, b]);
       expect(await b.read(PLUGINS)).toBe('not json\n');
     });
+  });
+
+  describe('the state of the PDFs on their own, field by field (milestone 98)', () => {
+    const P = '.ilmi/reading.json';
+    type States = Record<string, Record<string, string | number>>;
+    const states = async (c: Copy) => JSON.parse(await c.read(P)) as States;
+    const set = async (c: Copy, ms: number, fn: (s: States) => void) => { c.at.ms += ms; const s = await states(c); fn(s); await c.write(P, readingText(s)); };
+    const two = async () => {
+      const r = await pair(CORPUS);
+      await r.a.write(P, readingText({ 'a.pdf': { read: 'due=2026-11-05 ivl=2 pos=1' }, 'b|b.pdf': { read: 'due=2026-11-05 ivl=2 pos=1' } }));
+      await settle(r.storage, [r.a, r.b]);
+      return r;
+    };
+
+    it('a book read on one device, another read and the first put on the shelf on the other: all of it stands', async () => {
+      const { a, b, storage } = await two();
+      await set(a, 1000, (s) => { s['a.pdf']!.read = 'due=2026-11-07 ivl=2 pos=9'; });
+      await set(b, 2000, (s) => { s['b|b.pdf']!.read = 'due=2026-11-07 ivl=2 pos=5'; s['a.pdf']!.shelf = 'on=reading'; });
+      await settle(storage, [a, b]);
+      expect(await states(a)).toEqual({ 'a.pdf': { read: 'due=2026-11-07 ivl=2 pos=9', shelf: 'on=reading' }, 'b|b.pdf': { read: 'due=2026-11-07 ivl=2 pos=5' } });
+      expect(await b.read(P)).toBe(await a.read(P));
+    });
+
+    it('a book\'s cover comes with it, and one cover made on both is one file', async () => {
+      const { a, b, storage } = await two();
+      const cover = `.ilmi/covers/${'ab'.repeat(32)}.jpg`;
+      const bytes = new Uint8Array([255, 216, 255, 224, 0, 1]);
+      for (const c of [a, b]) { await c.fs.mkdir(join(ROOT, '.ilmi/covers')); await c.fs.writeBytes(join(ROOT, cover), bytes); }
+      const other = `.ilmi/covers/${'cd'.repeat(32)}.jpg`;
+      await a.fs.writeBytes(join(ROOT, other), new Uint8Array([255, 216, 9]));
+      await set(a, 1000, (s) => { s['a.pdf']!.shelf = `on=unread cover=${'cd'.repeat(32)}`; });
+      await settle(storage, [a, b]);
+      expect((await states(b))['a.pdf']!.shelf).toContain('cover=cd');
+      expect([...await b.fs.readBytes(join(ROOT, other))]).toEqual([255, 216, 9]);
+      for (const c of [a, b]) {
+        expect([...await c.fs.readBytes(join(ROOT, cover))]).toEqual([...bytes]);
+        expect((await c.fs.readDir(join(ROOT, '.ilmi/covers'))).map((e) => e.name).sort()).toEqual([`${'ab'.repeat(32)}.jpg`, `${'cd'.repeat(32)}.jpg`]);
+      }
+    });
+
+    it('a field taken away here and another set there; the last one gone and one set apart', async () => {
+      const { a, b, storage } = await two();
+      await set(a, 1000, (s) => { delete s['a.pdf']; });
+      await set(b, 2000, (s) => { s['b|b.pdf']!.pri = 20; });
+      await settle(storage, [a, b]);
+      expect(await states(b)).toEqual({ 'b|b.pdf': { read: 'due=2026-11-05 ivl=2 pos=1', pri: 20 } });
+      // the file itself goes with its last field: what it held does not come back with the next
+      a.at.ms += 5000;
+      await a.fs.remove(join(ROOT, P));
+      await set(b, 6000, (s) => { s['c.pdf'] = { shelf: 'on=unread' }; });
+      await settle(storage, [a, b]);
+      expect(await states(a)).toEqual({ 'c.pdf': { shelf: 'on=unread' } });
+      expect(await b.read(P)).toBe(await a.read(P));
+    });
+
+    it('a build from before writes the file whole: what it read stands, on every device, and the shelf it does not know stays', async () => {
+      const { a, b, storage } = await two();
+      const c = await copy('c');
+      await c.eng.connect(storage);
+      await settle(storage, [a, b, c]);
+      await set(a, 1000, (s) => { s['a.pdf']!.read = 'due=2026-11-06 ivl=2 pos=4'; s['a.pdf']!.shelf = 'on=reading'; });
+      await settle(storage, [a, b, c]);
+      // b is 0.3.10: its write is one register, and drops the line it does not keep
+      storageNow = storage;
+      b.at.ms += 9000;
+      await old(b, readingText({ 'a.pdf': { read: 'due=2026-11-08 ivl=2 pos=12' }, 'b|b.pdf': { read: 'due=2026-11-05 ivl=2 pos=1' } }));
+      await settle(storage, [a, c]);
+      for (const d of [a, c]) expect((await states(d))['a.pdf']).toEqual({ read: 'due=2026-11-08 ivl=2 pos=12', shelf: 'on=reading' });
+      // and the next write of a build that has the fields does not bring the older place back
+      await set(c, 20_000, (s) => { s['b|b.pdf']!.pri = 10; });
+      await settle(storage, [a, c]);
+      for (const d of [a, c]) expect(await states(d)).toEqual({ 'a.pdf': { read: 'due=2026-11-08 ivl=2 pos=12', shelf: 'on=reading' }, 'b|b.pdf': { read: 'due=2026-11-05 ivl=2 pos=1', pri: 10 } });
+      expect(await a.read(P)).toBe(await c.read(P));
+    });
+
+    /** The file written as a build before the fields writes it: the same change, without its `~r|` registers in what it sends. */
+    async function old(c: Copy, text: string): Promise<void> {
+      await c.write(P, text);
+      const out = c.store.tables.outbox;
+      for (const [seq, data] of out) { const b = JSON.parse(data) as { ops: { k?: string }[] }; out.set(seq, JSON.stringify({ ...b, ops: b.ops.filter((x) => !x.k?.startsWith('~r|')) })); }
+      await c.eng.sync(storageNow!);
+    }
+    let storageNow: MemStorage | null = null;
   });
 
   describe('what is left on a book\'s pages (milestone 77)', () => {

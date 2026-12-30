@@ -23,6 +23,8 @@ export interface Epub {
   items: EpubItem[];
   /** Manifest hrefs of the images; not extracted. */
   images: string[];
+  /** The cover picture's bytes in base64, when the book has one. */
+  cover?: string | null;
 }
 
 export interface EpubItem {

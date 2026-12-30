@@ -10,6 +10,7 @@ import { cadence } from '../schedule/growth.js';
 import { join, relative, sameStamp, type Fs, type Stamp } from './fs.js';
 import { ORDER_FILE, childrenAt, cleanOrder, entryOf, followMove, forget, ordered, placeEntry, pruneOrder, restoreOrder, type Order } from './order.js';
 import { baseOf, childDirOf, cleanName, dirOf, fileName, isDoc, joinRel, nameOf, normRel, pdfOf, rekey, relFrom, within } from './paths.js';
+import { READING_FILE, cleanReading, pdfFront, pdfStateOf, readingText, type PdfState } from './reading.js';
 import { newId, type InkStroke } from './store.js';
 import { documents, isDocPath, isHidden, isPdfPath, pdfs, walk, type DocNode, type TreeNode } from './walk.js';
 
@@ -232,62 +233,6 @@ export interface PdfChapterSpec {
 
 const STATE_DIR = '.ilmi';
 const STATE_FILE = `${STATE_DIR}/state.json`;
-/**
- * The reading state of the PDFs that stand on their own (FORMAT.md §1,
- * milestone 70): `{ "<path>.pdf": { "read": "<the read line's attributes>",
- * "pri": <int> } }`, keys sorted. A PDF with a note named after it keeps
- * its state in that note's front matter, as before.
- */
-export const READING_FILE = `${STATE_DIR}/reading.json`;
-
-/** What `reading.json` keeps for one PDF: its `read` line, its priority, and that it wants no notes, each as the front matter would write it. */
-export interface PdfState {
-  read?: string;
-  pri?: number;
-  /** `notes: none` (2026-11-22). */
-  notes?: 'none';
-}
-
-const emptyState = (st: PdfState): boolean => st.read === undefined && st.pri === undefined && st.notes === undefined;
-
-/** The front matter a PDF on its own reads as: a source whose pages are itself, with its reading state. */
-export function pdfFront(path: string, st: PdfState | undefined): string {
-  const lines = ['---', 'type: source', `pdf: ${baseOf(path)}`];
-  if (st?.read !== undefined) lines.push(`read: ${st.read}`);
-  if (st?.pri !== undefined) lines.push(`pri: ${st.pri}`);
-  if (st?.notes !== undefined) lines.push(`notes: ${st.notes}`);
-  lines.push('---', '');
-  return lines.join('\n');
-}
-
-/** The reading state a document's text holds for a PDF on its own: its `read`, `pri` and `notes` lines, nothing else; null when it holds none. */
-export function pdfStateOf(text: string): PdfState | null {
-  const front = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(text)?.[1] ?? '';
-  const out: PdfState = {};
-  for (const line of front.split('\n')) {
-    const m = /^(read|pri|notes): (.*)$/.exec(line);
-    if (!m) continue;
-    if (m[1] === 'read') out.read = m[2]!.trim();
-    else if (m[1] === 'notes') { if (m[2]!.trim() === 'none') out.notes = 'none'; }
-    else { const n = Number(m[2]); if (Number.isInteger(n)) out.pri = n; }
-  }
-  return emptyState(out) ? null : out;
-}
-
-function cleanReading(raw: unknown): Record<string, PdfState> {
-  const out: Record<string, PdfState> = {};
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (!isPdfPath(k) || !v || typeof v !== 'object') continue;
-    const st: PdfState = {};
-    const { read, pri, notes } = v as { read?: unknown; pri?: unknown; notes?: unknown };
-    if (typeof read === 'string' && read.trim()) st.read = read.trim();
-    if (typeof pri === 'number' && Number.isInteger(pri) && pri >= 0 && pri <= 100) st.pri = pri;
-    if (notes === 'none') st.notes = 'none';
-    if (!emptyState(st)) out[k] = st;
-  }
-  return out;
-}
 /** Pairs of cards said not to be the same fact (milestone 45): `{ "not": ["a|b", …] }`, each pair's two keys in order. */
 export const SAME_FILE = `${STATE_DIR}/same.json`;
 const TMP_SUFFIX = '.ilmi-tmp';
@@ -506,7 +451,7 @@ export class Vault {
 
   /**
    * A write to a PDF on its own: nothing is written into the file, ever;
-   * its `read` and `pri` lines go to `reading.json`, and the rest of what
+   * the lines `reading.json` keeps go there, and the rest of what
    * was written is dropped. Reported as a change to the document it reads
    * as, so its row and its queue items follow.
    */
@@ -659,16 +604,13 @@ export class Vault {
 
   /** `reading.json` written as held, keys sorted; with nothing to hold, the file goes. */
   private async writeReading(): Promise<void> {
-    const keys = Object.keys(this.reading).sort();
     const abs = this.abs(READING_FILE);
-    if (!keys.length) {
+    if (!Object.keys(this.reading).length) {
       if (await this.fs.stat(abs)) await this.fs.remove(abs);
       return;
     }
-    const out: Record<string, PdfState> = {};
-    for (const k of keys) out[k] = this.reading[k]!;
     await this.fs.mkdir(this.abs(STATE_DIR));
-    await this.atomicWrite(abs, `${JSON.stringify(out, null, 2)}\n`);
+    await this.atomicWrite(abs, readingText(this.reading));
   }
 
   /** The reading state of a PDF on its own moved with it (a rename, a move): its entry follows. */
@@ -702,7 +644,7 @@ export class Vault {
    * and no `.md` beside it, enrolled in reading from today on the cadence
    * of the default priority, as an imported source is. Resolves to its path.
    */
-  addPdf(dir: string, spec: { title: string; bytes: Uint8Array; today?: string }): Promise<string> {
+  addPdf(dir: string, spec: { title: string; bytes: Uint8Array; today?: string; state?: PdfState }): Promise<string> {
     return this.serial(async () => {
       if (!spec.bytes.length) throw new Error('nothing to import');
       const title = spec.title.trim() || NEW_NAMES.source;
@@ -710,7 +652,7 @@ export class Vault {
       const name = await this.freeName(dir, fileName(title));
       const path = `${joinRel(dir, name)}.pdf`;
       await this.atomicWriteBytes(this.abs(path), spec.bytes);
-      this.reading[path] = { read: `due=${spec.today ?? localDay(new Date())} ivl=${firstGap(undefined)} reps=0 pos=0` };
+      this.reading[path] = spec.state ?? { read: `due=${spec.today ?? localDay(new Date())} ivl=${firstGap(undefined)} reps=0 pos=0` };
       await this.writeReading();
       await this.rewalk();
       return path;

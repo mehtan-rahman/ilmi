@@ -140,6 +140,35 @@ chapters as tabs. Each tab is a whole document in its own file, so the
 queue, the palette, and a session reach it by its path and open the notebook
 on it.
 
+## The shelf
+
+`shelf`, under the saved queries, is a tab with your books on four planks:
+the ones you are `reading`, covers out, with how far in you are and when each
+is next; `not started`; `finished`, by year; and `reference`. `add a book`
+takes EPUBs and PDFs, several at once, and so does a drop on the shelf; they
+are filed in the folder most of the shelf is in (`books` for the first).
+Anything already in the collection that someone else wrote goes on it from its menu in the
+tree (`put on the shelf`): it stays in its folder, so a textbook can be in its
+course and on the shelf both.
+
+The plank is the reading loop. Put on `reading`, a book is in the day's queue
+from today; taken off it, it is not; dismissed in the queue at its last page,
+it is finished. Adding a book schedules nothing. Every move has `undo`.
+
+Drag a book to a plank or to a tag, or right-click it (hold it, on a device).
+The inspector has the book picked: its author, where it stands, and its tags,
+which are yours to make up and are the filters over the shelf.
+
+A spine is drawn from the book's own cover: the colours down its edge, an ink
+of its own, as thick as the book is long. Where that is wrong, `change the
+spine or cover` sets the cloth, the lettering and its face, or takes a photo
+of the real one. A PDF's cover is its first page with something on it; a book
+with none is in cloth.
+
+An EPUB is split into a document a chapter, as from the intake (below); the
+book as one, with a reader of its own, is what comes next (`PLAN.md`, 99 and
+100).
+
 ## Bringing things in
 
 Anything lands through the *intake* (⌘⇧O, `+` beside the collection's name, or

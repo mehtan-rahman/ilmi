@@ -8,8 +8,8 @@ import type { Panes } from './panes.js';
 import type { DocInfo } from './store.js';
 
 export type NodeKind = 'folder' | NodeType;
-/** What a tab can show: a node, the intake, a saved query, or the session. */
-export type TabKind = NodeKind | 'intake' | 'queue' | 'session' | 'cards';
+/** What a tab can show: a node, the intake, a saved query, the shelf, or the session. */
+export type TabKind = NodeKind | 'shelf' | 'intake' | 'queue' | 'session' | 'cards';
 
 /** Every scope a saved query can have. */
 export type QueueScope = 'today' | 'upcoming' | 'reading' | 'writing' | 'cards';
@@ -21,6 +21,8 @@ export const SCOPES: readonly QueueScope[] = ['today', 'upcoming', 'reading', 'w
 export const INTAKE = ':intake';
 /** The session tab's id: one session at a time. */
 export const SESSION = ':session';
+/** The shelf's tab id (milestone 98). */
+export const SHELF = ':shelf';
 const QUEUE = ':queue/';
 /**
  * The body of a document with pages, shown as the notes on them (milestone
@@ -160,6 +162,7 @@ export const GLYPH: Record<TabKind, string> = {
   queue: '≡',
   session: '◆',
   cards: '◆',
+  shelf: '▥',
 };
 
 /** A written notebook's mark (milestone 82). By kind it is a note; the mark says its pages are paper. */
@@ -177,6 +180,7 @@ export function kindOf(path: string, docs: Record<string, DocInfo>): NodeKind {
 export function tabKindOf(id: string, docs: Record<string, DocInfo>): TabKind {
   if (id === INTAKE) return 'intake';
   if (id === SESSION) return 'session';
+  if (id === SHELF) return 'shelf';
   if (queueScope(id)) return 'queue';
   if (cardsPath(id) !== null) return 'cards';
   // the notes on a document's pages are the person's own
@@ -189,6 +193,7 @@ export function titleOf(path: string, docs: Record<string, DocInfo>, vaultRoot: 
   if (path === '') return baseOf(vaultRoot ?? '') || 'collection';
   if (path === INTAKE) return 'intake';
   if (path === SESSION) return 'session';
+  if (path === SHELF) return 'shelf';
   const scope = queueScope(path);
   if (scope) return QUEUE_TITLE[scope];
   const notes = notesPath(path);

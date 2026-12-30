@@ -17,7 +17,8 @@ import { cardName, formLabel } from './chrome.js';
 import { breakdown, countsUnder, dueItems, plainMath } from './chromeText.js';
 import { MathText } from './MathText.js';
 import { FORM_LABEL, dueLabel, dueWhen, examDay, examName, examWhen, fmtDays, leftLines, standsWords, dueTone, shortDay } from './items.js';
-import { INTAKE, QUEUE_TITLE, SESSION, cardsPath, findNode, noteOf, notesOf, notesPath, queueScope, titleOf } from './names.js';
+import { ShelfBook } from './Shelf.js';
+import { INTAKE, QUEUE_TITLE, SESSION, SHELF, cardsPath, findNode, noteOf, notesOf, notesPath, queueScope, titleOf } from './names.js';
 import { activeTab } from './panes.js';
 import { useApp, type CaretHeading, type DocInfo } from './store.js';
 import { useDoc } from './useDoc.js';
@@ -972,6 +973,7 @@ export function Inspector() {
   let body: ReactNode;
   if (id === undefined) body = null;
   else if (id === INTAKE) body = <Block title="intake"><KV rows={[['into', titleOf(intakeDir, docs, root)]]} /></Block>;
+  else if (id === SHELF) body = <ShelfBook />;
   else if (queueScope(id)) {
     // the sidebar has each query's count; here, what is due now in this one, by course
     const scope = queueScope(id)!;

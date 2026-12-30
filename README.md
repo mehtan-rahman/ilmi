@@ -18,6 +18,8 @@ it belongs to:
   comes back on its own schedule, until you dismiss it, and one you select
   in a text becomes a *section* of your notes that does the same. A source with reading left returns every day, every other day,
   or every third day by its priority, so a textbook gets finished.
+  Books stand on a *shelf*, on spines drawn from their own covers: what you put
+  on its `reading` plank is in the day's queue.
 - **Cards.** Any line can be a card: `front :: back`, a cloze
   `{{c1::answer}}`, a question with a derivation under it, a blank inside a
   formula. Cards are reviewed with FSRS, the grade written as one comment

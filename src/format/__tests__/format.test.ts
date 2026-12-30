@@ -577,14 +577,14 @@ describe('blocks', () => {
 
 describe('`notes: none` (2026-11-22)', () => {
   it('says the pages want no notes; set and cleared like any field, a value it does not know kept as written', () => {
-    const text = '---\ntype: source\nnotes: none\nshelf: top\n---\n';
+    const text = '---\ntype: source\nnotes: none\nroom: top\n---\n';
     const { doc, diagnostics } = parse(text);
     expect(diagnostics).toEqual([]);
     expect(meta(doc).noNotes).toBe(true);
     expect(serialize(doc)).toBe(text);
     setField(doc, 'notes', null);
     expect(meta(doc).noNotes).toBeUndefined();
-    expect(serialize(doc)).toBe('---\ntype: source\nshelf: top\n---\n');
+    expect(serialize(doc)).toBe('---\ntype: source\nroom: top\n---\n');
     setField(doc, 'notes', 'none');
     expect(serialize(doc)).toContain('\nnotes: none\n');
     // another value: warned, kept as written, and not read as none
@@ -592,5 +592,28 @@ describe('`notes: none` (2026-11-22)', () => {
     expect(odd.diagnostics.map((d) => d.message)).toEqual(['bad value for "notes"']);
     expect(meta(odd.doc).noNotes).toBeUndefined();
     expect(serialize(odd.doc)).toBe('---\nnotes: some\n---\n');
+  });
+});
+
+describe('`shelf` (milestone 98)', () => {
+  const HASH = 'ab'.repeat(32);
+  const LINE = `shelf: on=finished since=2026-12-14 tags=novels,عربي pages=432 cover=${HASH} cloth=#20365c ink=#f3ead6 type=serif`;
+  it('says where a book stands, its tags and its look, and is written back as it was', () => {
+    const text = `---\ntype: source\n${LINE}\n---\n`;
+    const { doc, diagnostics } = parse(text);
+    expect(diagnostics).toEqual([]);
+    expect(meta(doc).shelf).toEqual({ on: 'finished', since: '2026-12-14', tags: ['novels', 'عربي'], pages: 432, cover: HASH, cloth: '#20365c', ink: '#f3ead6', type: 'serif' });
+    expect(serialize(doc)).toBe(text);
+    setField(doc, 'shelf', { on: 'reading' });
+    expect(serialize(doc)).toBe('---\ntype: source\nshelf: on=reading\n---\n');
+    setField(doc, 'shelf', null);
+    expect(serialize(doc)).toBe('---\ntype: source\n---\n');
+  });
+  it('with no plank it knows is kept as written, and is on no plank', () => {
+    const text = '---\nshelf: on=attic tags=x\n---\n';
+    const { doc, diagnostics } = parse(text);
+    expect(diagnostics.length).toBeGreaterThan(0);
+    expect(meta(doc).shelf).toBeUndefined();
+    expect(serialize(doc)).toBe(text);
   });
 });

@@ -24531,3 +24531,126 @@ export async function smokeDevices(_vault: Vault): Promise<void> {
     log(`failed: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
+
+
+// `ILMI_SMOKE=shelf` over a copy of `samples/double-major`, with
+// `ILMI_BOOKS` the paths of books to add, a line each (`<path>|<plank>|<day>|<tags>|<pages>`,
+// all but the path may be empty): the shelf empty, the books added as the
+// button adds them, a PDF among them, the planks and the
+// queue agreeing, a book read to its end, and how it looks in each theme.
+export async function smokeShelf(vault: Vault): Promise<void> {
+  const log = (s: string) => void info(`smoke shelf: ${s}`);
+  const q = <T extends Element = HTMLElement>(sel: string) => document.querySelector<T>(sel);
+  const qa = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)];
+  const shot = async (name: string) => { await sleep(500); log(`shot: ${name}`); await sleep(useApp.getState().mobile ? 4000 : 1300); };
+  const poll = async (probe: () => unknown, what: string, ms = 10000) => {
+    const t0 = Date.now();
+    while (!probe()) { if (Date.now() - t0 > ms) throw new Error(`${what} (waited ${ms} ms)`); await sleep(50); }
+  };
+  let n = 0;
+  const check = (ok: boolean, what: string) => { if (!ok) throw new Error(what); n++; };
+  try {
+    const { SHELF } = await import('./names.js');
+    const B = await import('./bookshelf.js');
+    const { meta, setField } = await import('../format/index.js');
+    const state = () => useApp.getState();
+    const fm = async (p: string) => meta((await vault.read(p, true)).doc);
+    state().setTheme('light');
+    await poll(() => state().files.length === 66, 'the sample', 15000);
+    setInspector({ open: true });
+    openNode(SHELF);
+    await poll(() => q('.shelf[data-seen="1"]'), 'the shelf');
+    check(qa('.shelf .bare').length === 4, 'four empty planks say what goes there');
+    await shot('shelf-empty');
+
+    const rows = ((await invoke<string | null>('dev_env', { name: 'ILMI_BOOKS' })) ?? '').split('\n').filter(Boolean).map((l) => l.split('|'));
+    const t0 = performance.now();
+    const added = await B.addBooks(rows.map((r) => r[0]!));
+    log(`${added.length} of ${rows.length} books added in ${Math.round(performance.now() - t0)} ms`);
+    check(added.length === rows.length, 'every book added');
+    check((await Promise.all(added.map(fm))).every((m) => m.shelf?.on === 'unread' && !m.read), 'a book added is not started, and nothing is due');
+    const bare = (await Promise.all(added.map(async (p) => [p, (await fm(p)).shelf?.cover] as const))).filter(([, c]) => !c).map(([p]) => p);
+    log(`without a cover: ${bare.join(', ') || 'none'}`);
+    // where the list says each stands, as if put there on that day
+    for (const [k, p] of added.entries()) {
+      const [, on, day, tags, pages] = rows[k]!;
+      await vault.update(p, (doc) => setField(doc, 'shelf', { ...meta(doc).shelf!, ...(on ? { on: on as 'unread' } : {}), ...(day ? { since: day } : {}), ...(tags ? { tags: tags.split(',') } : {}), ...(pages ? { pages: Number(pages) } : {}) }));
+    }
+    const lib = added.find((p) => p.endsWith('.pdf'));
+    check(!!lib && !!(await fm(lib)).shelf?.cover && !!(await fm(lib)).shelf?.pages, 'a PDF among them, with its cover and its length');
+    const flyleaf = added.find((p) => p.includes('lindqvist'));
+    if (flyleaf) check(!(await fm(flyleaf)).shelf?.cover, 'one that opens on blank pages has cloth, not a white cover');
+    await poll(() => qa('.shelf .bk').length === added.length, 'every book on it');
+    await poll(() => qa('.shelf .bk img').length > 0 || rows.length === 0, 'a cover drawn');
+    await shot('shelf');
+    const wide = qa('.shelf .sp').filter((el) => { const t = el.querySelector<HTMLElement>('.sp-t'); return !!t && (t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1); });
+    log(`spines whose title does not fit: ${wide.map((x) => x.textContent).join(' / ') || 'none'}`);
+    check(wide.length === 0, 'every title fits its spine');
+
+    // the plank is the queue
+    const book = added.find((p) => state().docs[p]?.shelf?.on === 'unread') ?? added[0]!;
+    await B.putOn(lib as string, 'reading');
+    await poll(() => state().queue.some((i) => i.path === lib), 'on reading it is in the queue');
+    n++;
+    useApp.setState({ shelfView: { sel: lib as string, tag: null, find: '' } });
+    await poll(() => q('.shelf-book .sb-t'), 'the inspector');
+    await shot('shelf-reading');
+    await B.putOn(lib as string, 'unread');
+    await poll(() => !state().queue.some((i) => i.path === lib), 'off it, it is not');
+    n++;
+    await (await import('./land.js')).undoNotice();
+    await poll(() => state().queue.some((i) => i.path === lib), 'undone, it is again');
+    n++;
+    // read to its last page and dismissed: finished
+    const pages = state().docs[lib as string]!.shelf!.pages!;
+    const { actOnDoc } = await import('./Session.js');
+    const item = state().queue.find((i) => i.path === lib && i.kind === 'read')!;
+    await actOnDoc(item as Parameters<typeof actOnDoc>[0], 'done', pages);
+    await poll(() => state().docs[lib as string]?.shelf?.on === 'finished', 'finished at its last page');
+    check(!(await fm(lib as string)).read, 'and out of the queue');
+    log(`reading.json: ${(await vault.fs.readText(vault.abs('.ilmi/reading.json'))).replace(/\s+/g, ' ')}`);
+
+    // the look, by hand
+    useApp.setState({ shelfView: { sel: book, tag: null, find: '' } });
+    await poll(() => q('.shelf-book [data-act="look"]'), 'the look');
+    q<HTMLButtonElement>('.shelf-book [data-act="look"]')!.click();
+    await poll(() => q('.shelf-book .hues'), 'the colours');
+    await shot('shelf-look');
+    const tag = q<HTMLButtonElement>('.shelf .kinds [data-tag]');
+    if (tag) { tag.click(); await poll(() => qa('.shelf .bk').length < added.length, 'a tag narrows it'); useApp.setState({ shelfView: { sel: book, tag: null, find: '' } }); }
+    for (const t of ['dark', 'eink'] as const) { state().setTheme(t); await shot(`shelf-${t}`); }
+    state().setTheme('light');
+    q('.pane-body')!.scrollTop = 900;
+    await shot('shelf-foot');
+    // a device's shapes, laid out in this window: the page as large as the glass, `mobile` as the platform says it
+    const glass = async (w: number, h: number) => {
+      Object.defineProperty(window, 'innerWidth', { value: w, configurable: true });
+      Object.defineProperty(window, 'innerHeight', { value: h, configurable: true });
+      Object.assign(document.body.style, { width: `${w}px`, height: `${h}px`, transform: 'translateZ(0)', overflow: 'hidden' });
+      document.documentElement.dataset.mobile = '1';
+      useApp.setState({ mobile: true });
+      window.dispatchEvent(new Event('resize'));
+      await sleep(500);
+    };
+    const phoneShot = async (name: string) => { await sleep(400); log(`shot: ${name}`); await sleep(1300); };
+    await glass(390, 760);
+    await poll(() => state().phone, 'a phone\'s shape');
+    openNode(SHELF);
+    await poll(() => q('.shelf .bk'), 'the shelf on a phone');
+    q('.shelf')!.closest('.pane-body')!.scrollTop = 0;
+    await phoneShot('shelf-phone');
+    const pane = q('.shelf')!.closest<HTMLElement>('.pane-body')!;
+    check(pane.scrollWidth <= pane.clientWidth + 1, 'nothing runs past the glass');
+    const bk = q('.shelf [data-plank="unread"] .bk')!;
+    const r = bk.getBoundingClientRect();
+    bk.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 20 }));
+    await poll(() => q('.pop-menu [data-act="details"]'), 'the menu of a hold');
+    await phoneShot('shelf-phone-menu');
+    q('.pop-menu [data-act="details"]')!.click();
+    await poll(() => q('.shelf-sheet .sb-t'), 'the details over the shelf');
+    await phoneShot('shelf-phone-details');
+    log(`done, ${n} checks`);
+  } catch (e) {
+    log(`failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}

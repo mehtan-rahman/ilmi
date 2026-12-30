@@ -22,7 +22,9 @@ import { dayOf } from '../schedule/index.js';
 import { addTextLens } from './epubLens.js';
 import { entryAt, lettersBefore, lettersIn, minutesLeft, openEpub, partAtLetter, partOf, placeIn, placeOfLink, readOn, type Found, type Hits, type OpenEpub, type Paragraph, type ReadPoint } from './epub.js';
 import { EpubPages, drawAll, type Look, type Picked } from './epubPages.js';
-import { setHighlight } from './highlights.js';
+import { lookupUrl } from '../pdf/index.js';
+import { INK_NAMES, setHighlight } from './highlights.js';
+import { popMenu, type PopItem } from './popMenu.js';
 import { Icon } from './icons.js';
 import { failed, notify } from './land.js';
 import { notesOf, titleOf } from './names.js';
@@ -96,13 +98,15 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
   const read = useRef<ReadPoint & { at: Place }>({ letters: 0, jump: null, at: info?.place?.at ?? FIRST });
   const ended = useRef(info?.place?.pct === 100);
   const unsaved = useRef(false);
+  // the collection the book is in: closed with a page just turned, the place is not written into the one opened after it
+  const home = useRef(currentVault());
   const timer = useRef(0);
   const save = async (): Promise<void> => {
     clearTimeout(timer.current);
     if (!unsaved.current || !book) return;
     unsaved.current = false;
     const place = { at: { ...read.current.at }, pct: ended.current ? 100 : Math.min(99, Math.floor((read.current.letters / Math.max(1, lettersIn(book.outline))) * 100)) };
-    await currentVault()?.update(id, (d) => setField(d, 'place', place));
+    await home.current?.update(id, (d) => setField(d, 'place', place));
   };
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -223,7 +227,7 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
     // the contents close on the chapter gone to; a search stays for the next hit, where there is room for it
     setDrawer((d) => (phone || d === 'contents' ? null : d));
     setLit(hit);
-    void pages.current?.go(p).then(() => { if (book) read.current = { ...read.current, jump: lettersAt(p) }; }).catch(console.error);
+    void pages.current?.go(p).then(() => { if (!book) return; read.current = { ...read.current, jump: lettersAt(p) }; movedRef.current(false); }).catch(console.error);
   };
   const back = () => { close(); setLit(null); read.current = { ...read.current, jump: null }; void pages.current?.go(read.current.at).catch(console.error); };
   /** The place in view is the place read to: the day's reading ends here. */
@@ -286,6 +290,17 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
   };
   const highlight = (p: Picked | null) => {
     if (!p || !book) return;
+    // on words already highlighted it lets them go, as on a PDF
+    const under = Object.entries(marks).find(([, m]) => {
+      const r = m.kind === 'highlight' ? parseRange(m.range) : null;
+      return !!r && comparePlaces(r.from, p.range.from) <= 0 && comparePlaces(r.to, p.range.to) >= 0;
+    });
+    if (under) {
+      letGo();
+      void setMark(book.hash, under[0], null).catch(failed('take the highlight away'));
+      notify('highlight removed', null, () => setMark(book.hash, under[0], under[1]));
+      return;
+    }
     const key = keyOf('highlight');
     letGo();
     void setMark(book.hash, key, { kind: 'highlight', range: formatRange(p.range), text: p.text, ink: 1, at: appNow().getTime() }).catch(failed('highlight'));
@@ -449,6 +464,26 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
       if (share < 0.3 || share > 0.7) void pg.turn(((share < 0.5 ? -1 : 1) * pg.ahead) as 1 | -1);
     }, 0);
   };
+  /** A right-click, as on a PDF's page: a highlight's own rows, or those of the words chosen, and looking them up. */
+  const onMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const p = chosen();
+    const under = p ? null : markAt(e.clientX, e.clientY);
+    const m = under ? marks[under.key] : undefined;
+    const text = p?.text ?? (m && m.kind !== 'bookmark' ? m.text : '');
+    if (!text || !book) return;
+    const ink = (n: number) => void setMark(book.hash, under!.key, { ...m, ink: n } as TextMark).catch(failed('highlight'));
+    const rows: PopItem[] = [
+      ...(p ? [{ label: 'passage', act: 'passage', run: () => keepPassage(p) }, { label: 'card', act: 'card', run: () => { letGo(); makeCard(p.text, p.last); } }, { label: 'highlight', act: 'highlight', run: () => highlight(p) }] : []),
+      ...(m?.kind === 'highlight' ? INK_NAMES.map((name, i): PopItem => ({ label: `${i + 1} ${name}${m.ink === i + 1 ? ' ✓' : ''}`, act: `ink-${i + 1}`, run: () => ink(i + 1) })) : []),
+    ];
+    if (!mobile) setCue(null);
+    popMenu({ left: e.clientX, top: e.clientY, bottom: e.clientY }, [
+      ...rows, ...(rows.length ? [{ label: '-' }] : []),
+      { label: 'search the web', act: 'web', run: () => openWeb(lookupUrl('web', text)) },
+      { label: 'search scholar', act: 'scholar', run: () => openWeb(lookupUrl('scholar', text)) },
+    ], 'book-menu');
+  };
   const onWheel = (e: React.WheelEvent) => {
     const w = wheel.current;
     if (type.move === 'scroll' || e.ctrlKey || !pages.current) return;
@@ -515,7 +550,7 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
       </div>
       <div className="eb-pages">
         {fail !== null && <div className="empty center" role="alert">{fail}</div>}
-        <div className="eb-room" ref={room} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onWheel={onWheel} onClick={onPress}>
+        <div className="eb-room" ref={room} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onWheel={onWheel} onClick={onPress} onContextMenu={mobile ? undefined : onMenu}>
           <div className="eb-in-room"><div className="eb-clip" ref={clip}><div className="eb-flow" ref={flow} lang={book?.outline.language || undefined} dir={script} /></div></div>
           {type.move === 'turn' && !mobile && view && <>
             <button type="button" className="eb-side l" aria-label={rtl ? 'next page' : 'previous page'} tabIndex={-1} onClick={() => void pages.current?.turn(rtl ? 1 : -1)}><Icon name="chevron" /></button>
@@ -537,6 +572,7 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
           <button type="button" className="cue-act" {...press(() => keepPassage(cue))}>passage {words('e')}</button>
           <button type="button" className="cue-act" {...press(() => { letGo(); makeCard(cue.text, cue.last); })}>card {words('m')}</button>
           <button type="button" className="cue-act plug" {...press(() => highlight(cue))}>highlight {words('h')}</button>
+          {mobile && <button type="button" className="cue-act plug" {...press(() => { letGo(); openWeb(lookupUrl('web', cue.text)); })}>look up</button>}
           {plug && <CueActions sel={plug} onRun={() => setCue(null)} />}
         </Float>
       )}

@@ -1723,6 +1723,25 @@ export async function smokeEpub(vault: Vault): Promise<void> {
     await pick(4);
     key('h');
     await poll(() => Object.values(textMarksOf(hash)).some((m) => m.kind === 'highlight'), 'a highlight');
+    await pick(3);
+    key('h');
+    await poll(() => !Object.values(textMarksOf(hash)).some((m) => m.kind === 'highlight'), 'the highlight let go');
+    await pick(4);
+    key('h');
+    await poll(() => Object.values(textMarksOf(hash)).some((m) => m.kind === 'highlight'), 'and made again');
+    // its inks, each as its name says
+    const inkOf = () => Object.values(textMarksOf(hash)).flatMap((m) => (m.kind === 'highlight' ? [m.ink] : []))[0];
+    getSelection()!.removeAllRanges();
+    for (const ink of [2, 3, 4, 1]) {
+      const r = [...CSS.highlights.entries()].filter(([k]) => /^book-ink-/.test(k)).flatMap(([, h]) => [...h] as Range[])[0]!.getClientRects()[0]!;
+      q('.eb-room')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + r.height / 2 }));
+      await poll(() => q(`[data-act="ink-${ink}"]`), 'the menu over a highlight');
+      if (ink === 2) await shot('menu');
+      q(`[data-act="ink-${ink}"]`)!.click();
+      await poll(() => inkOf() === ink, `ink ${ink}`);
+      await poll(() => !q('.book-menu'), 'the menu gone');
+      if (ink > 1) await shot(`ink-${ink}`);
+    }
     key('b');
     await poll(() => q('.eb-ribbon'), 'the bookmark');
     await shot('marked');

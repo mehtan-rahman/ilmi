@@ -181,8 +181,8 @@ few pages where you went. The search does not mind capitals, the marks on
 Arabic letters, or which alef was typed. A footnote opens where its number is.
 
 What you do to a PDF you do here: select words, then `e` keeps them to come
-back, `m` makes a card (into the book's notes), `h` highlights. `[` and `]` go
-between the passages, ⌘\ has the notes beside. In a session a passage opens
+back, `m` makes a card (into the book's notes), `h` highlights; a right click has these and
+looks the words up. `[` and `]` go between the passages, ⌘\ has the notes beside. In a session a passage opens
 the book at its words, and the book itself where you stopped; `done for today`
 leaves it at the page you are on. The inspector lists what you have kept.
 

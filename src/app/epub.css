@@ -85,9 +85,13 @@
 
 /* what is marked, drawn over the words */
 ::highlight(book-ink-1) { background-color: color-mix(in oklab, var(--accent) 30%, transparent); }
-::highlight(book-ink-2) { background-color: color-mix(in oklab, var(--el-write) 30%, transparent); }
-::highlight(book-ink-3) { background-color: color-mix(in oklab, var(--el-read) 30%, transparent); }
-::highlight(book-ink-4) { background-color: color-mix(in oklab, var(--late) 30%, transparent); }
+/* the other three as a PDF's are (`.hl` in pdf.css): a tint, and its rule */
+::highlight(book-ink-2) { background-color: oklch(0.8 0.1 250 / .22); text-decoration: underline solid 2px oklch(0.5 0.14 250); text-underline-offset: .26em; }
+::highlight(book-ink-3) { background-color: oklch(0.82 0.12 150 / .22); text-decoration: underline dashed 2px oklch(0.5 0.13 150); text-underline-offset: .26em; }
+::highlight(book-ink-4) { background-color: oklch(0.8 0.12 25 / .22); text-decoration: underline dotted 2px oklch(0.52 0.17 25); text-underline-offset: .26em; }
+[data-theme="dark"] ::highlight(book-ink-2) { background-color: oklch(0.45 0.1 250 / .3); text-decoration-color: oklch(0.75 0.12 250); }
+[data-theme="dark"] ::highlight(book-ink-3) { background-color: oklch(0.45 0.1 150 / .3); text-decoration-color: oklch(0.75 0.12 150); }
+[data-theme="dark"] ::highlight(book-ink-4) { background-color: oklch(0.45 0.1 25 / .3); text-decoration-color: oklch(0.75 0.14 25); }
 ::highlight(book-passage) { text-decoration: underline 1.5px var(--accent); text-underline-offset: .26em; text-decoration-skip-ink: none; }
 ::highlight(book-hit) { background-color: color-mix(in oklab, var(--el-read) 32%, transparent); }
 

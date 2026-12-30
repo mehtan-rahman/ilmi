@@ -117,7 +117,7 @@ import { InkBar, InkToggle } from './InkBar.js';
 import { redo as inkRedo, undo as inkUndo, useInkTools } from './inkTools.js';
 import { CueActions } from '../plugins/CueActions.js';
 import { onPluginAction, publishSelection, toPluginSelection, type PluginSelection } from '../plugins/index.js';
-import { setHighlight } from './highlights.js';
+import { INK_NAMES, setHighlight } from './highlights.js';
 import { notesOf, notesTabsOf, pdfForNotes, titleOf } from './names.js';
 import { besideAt } from './panes.js';
 import {
@@ -228,8 +228,6 @@ const PRESS_SLOP = 3;
 const RULER_MARGIN = 0.06;
 /** How far under the place in view a heading may lie and still name a bookmark made there, as a fraction of the page. */
 const NAME_UNDER = 0.03;
-/** What each ink of a highlight is, as its menu says it. */
-const INK_NAMES = ['band', 'rule', 'dashed rule', 'dotted rule'];
 /** The ink a new highlight is made in: the one last chosen. */
 let lastInk = 1;
 

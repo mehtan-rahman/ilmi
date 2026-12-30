@@ -13,3 +13,6 @@ export function setHighlight(owner: string, kind: string, list: Range[]): void {
   if (all.length) CSS.highlights.set(kind, new Highlight(...all));
   else CSS.highlights.delete(kind);
 }
+
+/** What each ink of a highlight is, as its menu says it. */
+export const INK_NAMES = ['band', 'rule', 'dashed rule', 'dotted rule'];

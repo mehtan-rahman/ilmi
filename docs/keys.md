@@ -142,7 +142,8 @@ in an epub       ← → a page (the way the book reads), space ⇧space on and
                  on a selection: e a passage that comes back, m a card, h a
                  highlight (again on one clears it); b a bookmark at the
                  page, again takes it away; [ ] the passage before and the
-                 next;
+                 next; right-click on a selection: passage, card, highlight,
+                 search the web, search scholar; on a highlight: its ink;
                  t the contents, / search the book, ⌫ back to where you had
                  read to; r start reading, ⌘\ the notes
 in the palette   over a book: contents ·, passages ·, bookmarks ·,

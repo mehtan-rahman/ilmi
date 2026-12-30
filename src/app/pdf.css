@@ -544,6 +544,8 @@ html[data-mobile="1"] .book .pdf-pages { will-change: transform; transform-origi
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   animation: ink-menu-in 110ms ease-out;
 }
+/* what lies on a book's native pages while they move under a finger: shown again where it is when they rest */
+.pdf-view[data-stirring="1"] :is(.ink-menu, .pend, .sel-cue) { visibility: hidden; }
 .ink-menu[data-place="below"] { transform: translate(-50%, 0); }
 @keyframes ink-menu-in { from { opacity: 0; } to { opacity: 1; } }
 .ink-menu .im-b {

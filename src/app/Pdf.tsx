@@ -129,7 +129,7 @@ import { selectFrom, selectedText } from './pageSelect.js';
 import { TextLayer, pageBits, type PDFDocumentProxy, type PDFPageProxy } from './pdfjs.js';
 import { acquirePdf, itemsOf } from './bookPdf.js';
 import { pdfFail, type PdfFail } from './pdfFail.js';
-import { addSurface, afterScene, covered, fillSheet, restSheet, forgetSheet, hasCanvas, holdScenes, inContent, onFingers, onLayout, onSurface, pagePaper, pinchSheets, portOf, sceneSoon, settleSheets, type Box as InkBox, type PenEvent, type SheetSpec, type Surface } from './ink.js';
+import { addSurface, afterScene, covered, fillSheet, restSheet, hasCanvas, holdScenes, inContent, onFingers, onLayout, onSurface, pagePaper, pinchSheets, portOf, sceneSoon, settleSheets, type Box as InkBox, type PenEvent, type SheetSpec, type Surface } from './ink.js';
 import { PageInkSvg } from './PageInkSvg.js';
 import { onLiveSheet } from './pageInk.js';
 import { dropSurface, hexOf, holesOver, paperArgs, sendSurface, surfaceGo, surfacePicture, surfaceZoom, type SurfaceMark } from './surface.js';
@@ -954,10 +954,15 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
     const pageOfSheet = (sheet: string): number | null => (sheet.startsWith(`p.${hash}.`) ? Number(sheet.slice(hash.length + 3)) : null);
     /** The sheets the surface has asked for, each with the count its strokes were last given at. */
     const given = new Map<number, number>();
-    const fill = (n: number) => {
+    let gone = false;
+    const fill = (n: number, anew = false, tries = 0) => {
       given.set(n, inkedRef.current[n] ?? 0);
       const sheet = sheetOf(n);
-      void fillSheet(sheet, pagePaper(fs, hash, n), () => fs.pageInkFile(hash, n, 'drawing'), true).catch((e: unknown) => { given.delete(n); console.error(e); });
+      void fillSheet(sheet, pagePaper(fs, hash, n), () => fs.pageInkFile(hash, n, 'drawing'), true, anew).catch((e: unknown) => {
+        console.error(e);
+        // (a page whose ink did not come is asked for again, a few times)
+        if (!gone && tries < 4) setTimeout(() => { if (!gone) fill(n, anew, tries + 1); }, 500 * (tries + 1));
+      });
     };
     wantedRef.current = { given, fill };
     // what is written on its sheets is kept through the same door as a canvas's: it has no host of the page's
@@ -976,17 +981,16 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
           const n = pageOfSheet(sheet);
           if (n === null) continue;
           // the surface holds nothing of it yet: it is given what the store holds, whatever was given before
-          forgetSheet(sheet);
-          fill(n);
+          fill(n, true);
         }
         return;
       }
       surfaceHears.current(e);
     };
     // (a book's surface has one ear, the page's own: it hands this what it asks for its sheets)
-    if (pdfSurf) { pdfWant.current = want; return () => { off(); pdfWant.current = null; wantedRef.current = null; }; }
+    if (pdfSurf) { pdfWant.current = want; return () => { gone = true; off(); pdfWant.current = null; wantedRef.current = null; }; }
     const offEars = onSurface(surfaceId, want);
-    return () => { off(); offEars(); wantedRef.current = null; };
+    return () => { gone = true; off(); offEars(); wantedRef.current = null; };
   }, [native, pdfSurf, hash, surfaceId]);
   /** What a book's native surface asks for its sheets (`want`), heard by the page's one ear for it. */
   const pdfWant = useRef<((e: import('./ink.js').SurfaceEvent) => void) | null>(null);
@@ -3912,9 +3916,18 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
   // what it says: where the pages are (the page in view, the place kept, the read point), and the zoom it came to
   useEffect(() => {
     if (!pdfSurf) return;
+    let stirred: ReturnType<typeof setTimeout> | undefined;
     return onSurface(pdfSurfId, (e) => {
-      const m = e as unknown as { what: string; page: number; y: number; x?: number; zoom: number; settled: boolean; asked?: boolean; foot: number; footY: number };
+      const m = e as unknown as { what: string; page: number; y: number; x?: number; zoom: number; settled: boolean; asked?: boolean; foot: number; footY: number; pend?: number[] };
       if (m.what === 'want') { pdfWant.current?.(e); return; }
+      // what lies on the pages (the lasso's menu, a box's bar, a selection's words) is not shown while they move, and
+      // is shown again where the surface says it is now, once that has been drawn
+      if (m.what === 'moving') { clearTimeout(stirred); if (viewRef.current) viewRef.current.dataset.stirring = '1'; return; }
+      if (m.what === 'pdfplace' && m.settled) {
+        clearTimeout(stirred);
+        stirred = setTimeout(() => { if (viewRef.current) delete viewRef.current.dataset.stirring; }, 50);
+        if (m.pend) setPdfPend({ x: m.pend[0]!, y: m.pend[1]!, w: m.pend[2]!, h: m.pend[3]! });
+      }
       if (m.what !== 'pdfplace') { pdfHear.current(e as unknown as Record<string, unknown>); return; }
       setCurrent(m.page);
       place.current = { page: m.page, y: m.y };
@@ -3925,12 +3938,12 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
       if (v) { v.dataset.atPage = String(m.foot); v.dataset.atY = m.footY.toFixed(3); v.dataset.topPage = String(m.page); v.dataset.topY = m.y.toFixed(4); }
       afterScroll.current();
       if (m.settled && !m.asked) {
-        // the reader's own zoom (two fingers, two taps): kept, held as a pinch is held (to a hundredth, fit within 3%),
-        // and the surface put exactly there where that is not where it stopped
+        // the reader's own zoom (two fingers, two taps): kept, held as a pinch is held (to a hundredth, fit within 3%).
+        // The pages stay where the fingers left them; only all but fit is put to fit
         const z = zoomHeld(m.zoom);
         pdfZoomAt.current = z;
         if (Math.abs(z - zoomRef.current) > 0.005) setBookZoom(id, z);
-        if (Math.abs(z - m.zoom) > 0.0005) void pdfDo({ id: pdfSurfId, op: 'zoom', zoom: z, animated: true });
+        if (z === 1 && Math.abs(z - m.zoom) > 0.0005) void pdfDo({ id: pdfSurfId, op: 'zoom', zoom: z, animated: true });
       } else if (!m.settled) {
         // (the bar's word follows the fingers)
         const t = inBarRef.current('.pt-pct')?.firstChild;
@@ -4217,6 +4230,8 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
             <div className="note-surface pdf-surface" ref={setPdfSurfEl} data-surface={pdfSurfId} data-pending={pending.length || undefined}>
               {pdfPend && pending.length > 0 && pdfSurfEl && (() => {
                 const sr = pdfSurfEl.getBoundingClientRect();
+                // (a box scrolled out of view takes its bar with it)
+                if (pdfPend.y + pdfPend.h < sr.top || pdfPend.y > sr.bottom) return null;
                 const left = Math.max(6, Math.min(pdfPend.x - sr.left, sr.width - 250));
                 const below = pdfPend.y + pdfPend.h + 6 - sr.top;
                 const top = below > sr.height - 52 ? Math.max(6, pdfPend.y - sr.top - 52) : below;

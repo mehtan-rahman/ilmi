@@ -227,3 +227,28 @@ wrong architecture, very un-simple." It is replaced by one copy:
 4. **Text:** selection, copy, the edit menu's actions, links and the trail.
 5. **The checks:** `zoomfeel`'s measures moved native (`CADisplayLink`: frames late, frames coarser than they settle,
    time to sharp), the device's zoom log likewise, then the setting removed on iOS.
+
+## The ink after 2026-12-30: no PencilKit canvas
+
+What the sections above say of a canvas over the pages (`placeCanvas`, `canvasTo`, `pkMost`, `zoomEnded`, unseen ink)
+is history. A PencilKit canvas took the Pencil unseen and handed over a stroke of its own some time after the lift, for
+which ilmi's was then put in. What happened in between went wrong: a scroll moved the stroke, one never handed over
+stayed on the glass and put the ones after it out of step.
+
+- **One recogniser, one stroke.** `PenWatch` hears the Pencil; `LiveInk` draws the stroke in its sheet's own points, in
+  a layer among the pages, so it scrolls and zooms with them; at the lift that same stroke is the sheet's, in the same
+  turn, with a step to undo. It is still a `PKStroke`, so what is stored and synced is unchanged. (A typed note's areas
+  and the web reader's canvases keep PencilKit's.)
+- **A stroke leaves the glass by version.** Every change to a sheet has a number no other has. The layer waits for the
+  tiles of the number that has it (`inkShown`), and goes in the transaction they come in.
+- **The Pencil stops the pages.** Coming down it ends a palm's scroll or pinch, a coast, or a zoom on its way.
+- **The store's word is merged, never refused** (`fill`, `merge`): what was written here and not yet kept stays. The
+  page counts as given only what the surface holds (`bases` in `ink.ts`): a stroke of the store's it lacks is one it is
+  given next, not one it erased.
+- **What was not kept outlives its sheet.** A book left within the 2.5 s before a keep leaves its strokes with the
+  plugin (`left`); the page is told (`quiet`) and takes them, or the sheet made again takes them up.
+- **Undo is by difference.** A step takes away what it brought and puts back what it took: strokes that came from
+  another device meanwhile stay, and the history is not wiped by them.
+- **Dark pages are turned as the web reader turns them** (`invert(0.92) hue-rotate(180deg)`, in one vImage pass), so
+  red ink is red on both, and does not change colour at the lift.
+- **What rides on the pages** (the lasso's menu, a box's bar) goes while they move and is put where they are after.

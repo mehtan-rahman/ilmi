@@ -58,6 +58,39 @@ first book had no folder to land in, a blank first page made a white cover. Not 
 **Next.** 99: an EPUB is a document of its own. Read PLAN 98's notes and 99–101 first; until 99 an EPUB added is split
 into chapters.
 
+## 2026-12-30 — annotating a PDF on the iPad: ink that is never lost, one stroke, no PencilKit canvas
+
+The user: "PDF annotation still feels quite a bit buggy on ipad? Can you go through it and really fix all teh bugs and
+poish it up? don't be scared of big architecture chagnes if they improve the user experience".
+
+**Ink was being lost**, in three ways: written within 2.5 s of leaving the book (its sheet went before it was asked
+for); written on a page before its older ink had come (the second keep took the older for erased, and deleted it); and
+when the store refused a keep (never tried again). Now what is not kept outlives its sheet, the store's strokes are
+merged in and never refused, a keep that fails is tried again, and keeps and fills of a sheet take turns.
+
+**One stroke.** The surfaces have no PencilKit canvas any more: the stroke drawn under the Pencil is the stroke kept,
+the moment it lifts, in a layer that scrolls and zooms with the page (`docs/native-reader-plan.md`, the last section).
+Gone with the canvas: strokes moved by a scroll right after the lift, strokes left on the glass, a highlighter shown
+twice while writing fast.
+
+**Also.** The Pencil stops pages that coast. A palm beside the Pencil no longer throws the stroke away or undoes the
+last one. Undo survives strokes from another device. In the dark theme ink and figures keep their colours (red was
+cyan). A picture drawn before a change is never left on the page. The lasso's line is as thin at 400% as at fit, and
+its menu and a box's bar go while the pages move and come back where they belong. A pinch is not followed by a second
+small zoom. A long book keeps only the pages near the view, and a closed book's drawing threads end.
+
+**Checks.** The whole suite (2784 passed, 180 files); `ink-keep.test.ts` is new, four of its five failing on the code
+before. `annotate` on an iPad Air 13 simulator, the first build of the new engine: ink kept on leaving, on a page
+before its ink came, and at the next keep; whole at fit after being written at 400%; erased is gone at every size; red
+in the dark is 255,143,143, as the web reader's. Against the code before, those of losing ink and of the dark failed.
+**Not checked:** `annotate-undo` failed on that build (the history was gone after another device's stroke). A likely
+cause is mended (`asKept`) and not run. Nothing of the `touch` group has run, nor `surfaceink` and `surfacemarks`, nor
+a written notebook, which has the same engine. The Mac's simulators stopped launching anything. Built, not run, after
+that: `asKept`, a palm beside the Pencil, the menu coming back after a coast stopped by a tap. No real Pencil.
+
+**Next.** On the branch `ipad-ink`: run `annotate`, `annotate,touch` under the rig, `surfaceink`, `surfacemarks` and a
+notebook's checks, look at the shots, then main.
+
 ## 2026-11-23 — practice: reps for an exam, nothing scheduled (milestone 92)
 
 The user: "Can you add an exam / cram review mode where i cna just get my reps in withs ome cards for the practrice?"

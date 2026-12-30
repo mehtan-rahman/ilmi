@@ -284,7 +284,9 @@ async function keepOn(paper: Paper, data: string, id?: string): Promise<{ stroke
   const base = id ? bases.get(id) ?? new Set<string>() : undefined;
   const all = base ? mergeStrokes(await paper.read(), base, now) : now;
   const { added, removed } = await paper.write(all);
-  if (id) bases.set(id, new Set(all.map((s) => s.stroke)));
+  // (what the canvas holds, and no more: a stroke of the store's it was never given is not one it erased at the next
+  // keep; it lacks it, so the next `fillSheet` gives it)
+  if (id) bases.set(id, new Set(now.map((s) => s.stroke)));
   lastKept = { page: paper.name, strokes: all.length, rows: all.reduce((n, s) => n + Math.floor((s.data.length * 3) / 4), 0), drawing: Math.floor((data.length * 3) / 4), added, removed };
   // strokes are no document's write: the sync is told of them here
   if (added || removed) void import('./crdt.js').then((m) => m.crdtWrote(), () => {});
@@ -312,9 +314,19 @@ export async function keepPage(hash: string, page: number, drawing: string): Pro
  * the canvas stays on the screen with it (a page's, milestone 85: what is
  * written is drawn from its strokes at rest as it is while written, sharp at
  * any size; a picture of it is what a device with no canvas shows). Resolves
- * to whether the canvas holds it now.
+ * to whether the canvas holds it now. `anew`: the canvas or surface was made
+ * again and holds nothing the page knows of, whatever it was given before.
  */
-export async function fillSheet(sheet: string, paper: Paper, drawing: () => Promise<Uint8Array>, show = false): Promise<boolean> {
+export function fillSheet(sheet: string, paper: Paper, drawing: () => Promise<Uint8Array>, show = false, anew = false): Promise<boolean> {
+  papers.set(sheet, paper);
+  // (after whatever keep is going on: a sheet given what the store held before that keep would lose what it kept)
+  return inTurn(sheet, () => {
+    if (anew) bases.delete(sheet);
+    return fillNow(sheet, paper, drawing, show);
+  });
+}
+
+async function fillNow(sheet: string, paper: Paper, drawing: () => Promise<Uint8Array>, show: boolean): Promise<boolean> {
   const strokes = await paper.read();
   const was = bases.get(sheet);
   if (was && was.size === strokes.length && strokes.every((s) => was.has(s.stroke))) return true;
@@ -329,28 +341,47 @@ export async function fillSheet(sheet: string, paper: Paper, drawing: () => Prom
 /** The canvas goes until the Pencil's next touch: the page is showing its picture. */
 export const restSheet = (sheet: string): Promise<void> => invoke<void>('ink_rest', { sheet }).catch(console.error);
 
-/** One keep at a time on a sheet. */
+/** One keep or fill at a time on a sheet. */
 const chains = new Map<string, Promise<unknown>>();
+function inTurn<T>(sheet: string, f: () => Promise<T>): Promise<T> {
+  const next = (chains.get(sheet) ?? Promise.resolve()).then(f, f);
+  const quiet = next.catch(() => {}).then(() => { if (chains.get(sheet) === quiet) chains.delete(sheet); });
+  chains.set(sheet, quiet);
+  return next;
+}
+/** Where each sheet's strokes were last read from: what is written in the last seconds before a book is left is kept there, its surface gone. */
+const papers = new Map<string, Paper>();
+/** What a canvas gave and the store did not take: it is not the canvas's to give again, so it waits here. */
+const unkept = new Map<string, { drawing: string; seq: number; tries: number }>();
 
 async function keepSheet(sheet: string): Promise<void> {
-  for (const s of surfaces) {
-    const paper = s.paper(sheet);
-    if (!paper) continue;
-    const got = await invoke<{ strokes: number; drawing: string | null; seq?: number }>('ink_take', { sheet });
-    if (!got.drawing) return;
-    const { strokes } = await keepOn(paper, got.drawing, sheet);
+  let on: Surface | null = null;
+  let paper: Paper | null = null;
+  for (const s of surfaces) { paper = s.paper(sheet); if (paper) { on = s; break; } }
+  paper ??= papers.get(sheet) ?? null;
+  if (!paper) return;
+  const got = await invoke<{ strokes: number; drawing: string | null; seq?: number }>('ink_take', { sheet });
+  const was = unkept.get(sheet);
+  const drawing = got.drawing ?? was?.drawing;
+  if (!drawing) return;
+  const seq = got.seq ?? was?.seq ?? 0;
+  try {
+    const { strokes } = await keepOn(paper, drawing, sheet);
+    unkept.delete(sheet);
     // (a sheet the page draws: what it was told up to there is the store's now)
-    inkKept(sheet, got.seq ?? 0);
-    await s.kept(sheet, strokes, got.drawing);
-    return;
+    inkKept(sheet, seq);
+    await on?.kept(sheet, strokes, drawing);
+  } catch (e) {
+    const tries = (was?.tries ?? 0) + 1;
+    unkept.set(sheet, { drawing, seq, tries });
+    if (tries < 6) setTimeout(() => void keep(sheet), 1000 * tries);
+    throw e;
   }
 }
 
 /** The sheet's writing kept, after whatever keep is going on. */
 export function keep(sheet: string): Promise<void> {
-  const next = (chains.get(sheet) ?? Promise.resolve()).then(() => keepSheet(sheet)).catch(console.error);
-  chains.set(sheet, next);
-  return next;
+  return inTurn(sheet, () => keepSheet(sheet)).catch(console.error);
 }
 
 /** Whether a keep is going on: for the checks. */
@@ -395,9 +426,6 @@ async function sendScene(): Promise<void> {
   for (const f of afters.splice(0)) f();
 }
 
-/** A sheet whose canvas or surface holds nothing the page knows of: the next `fillSheet` gives it what the store holds. */
-export const forgetSheet = (sheet: string): void => { bases.delete(sheet); };
-
 /** `f` once the scene being made has reached the canvases: a sheet in it is there to be told something. */
 export const afterScene = (f: () => void): void => { afters.push(f); sceneSoon(); };
 
@@ -428,7 +456,7 @@ function heard(e: Heard): void {
   }
 }
 
-/** From here on `s` is written on where the Pencil lands. Returns the undoing: what was written on it is kept first. */
+/** From here on `s` is written on where the Pencil lands. Returns the undoing: what was written on it and not yet kept is kept all the same (`papers`). */
 export function addSurface(s: Surface): () => void {
   if (!hasCanvas()) return () => {};
   (window as unknown as { __ink?: (e: PenEvent | ToolEvent | LassoEvent | FingerEvent) => void }).__ink = heard;
@@ -475,7 +503,7 @@ export function watchLayout(): () => void {
   const onResize = (): void => { said = ''; sceneSoon(); setTimeout(sceneSoon, 350); };
   const onHide = (): void => {
     if (document.visibilityState !== 'hidden') return;
-    for (const id of bases.keys()) void keep(id);
+    for (const id of new Set([...bases.keys(), ...papers.keys(), ...unkept.keys()])) void keep(id);
   };
   window.addEventListener('resize', onResize);
   document.addEventListener('visibilitychange', onHide);

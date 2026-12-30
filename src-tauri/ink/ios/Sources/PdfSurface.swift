@@ -16,6 +16,7 @@
 // Each frame (a display link) is weighed while measuring (`mark`): of points over the pages in view, how many levels
 // coarser than the zoom asks for each shows; and every few frames how sharp the middle of the view looks.
 
+import Accelerate
 import os
 import PencilKit
 import Tauri
@@ -30,6 +31,8 @@ struct PdfHole: Decodable {
   let w: Double
   let h: Double
   let r: Double?
+  /// It lies on the pages (the lasso's menu, a box's bar): cut out only while they are still.
+  let rides: Bool?
 }
 
 struct PdfPlace: Decodable {
@@ -163,6 +166,14 @@ final class PagePainter {
   private let cond = NSCondition()
   private var queue: [String: Job] = [:]
   private var running = Set<String>()
+  private var over = false
+  /// The painters of a book no surface shows any more: their threads end, their documents close.
+  static func letGo(_ path: String) {
+    for p in [byPath.removeValue(forKey: path), inkByPath.removeValue(forKey: path)] {
+      guard let p = p else { continue }
+      p.cond.lock(); p.over = true; p.queue = [:]; p.cond.broadcast(); p.cond.unlock()
+    }
+  }
   private(set) var drawn = 0
   private(set) var drawMs: Double = 0
 
@@ -201,7 +212,8 @@ final class PagePainter {
     let doc = CGPDFDocument(URL(fileURLWithPath: path) as CFURL)
     while true {
       cond.lock()
-      while queue.isEmpty { cond.wait() }
+      while queue.isEmpty && !over { cond.wait() }
+      if over { cond.unlock(); return }
       let job = queue.values.min { $0.priority < $1.priority }!
       queue[job.key] = nil
       running.insert(job.key)
@@ -263,18 +275,24 @@ final class PagePainter {
       ctx.restoreGState()
     }
     if dark {
-      // the web reader's turn (`invert(0.92)`): turned, then from 0.08 to 0.92
-      ctx.setBlendMode(.difference)
-      ctx.setFillColor(gray: 1, alpha: 1)
-      ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
-      ctx.setBlendMode(.normal)
-      ctx.setFillColor(gray: 0, alpha: 0.16)
-      ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
-      ctx.setBlendMode(.plusLighter)
-      ctx.setFillColor(gray: 0.08, alpha: 1)
-      ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+      turn(ctx, w, h)
     }
     return ctx.makeImage()
+  }
+
+  /// The page turned for the dark theme as the web reader turns it (`invert(0.92) hue-rotate(180deg)`, `pdf.css`), and
+  /// as the stroke being written on it is (`LiveInk.turn`): dark paper, light print, and a colour still that colour.
+  private static func turn(_ ctx: CGContext, _ w: Int, _ h: Int) {
+    guard let data = ctx.data else { return }
+    var buf = vImage_Buffer(data: data, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: ctx.bytesPerRow)
+    let by: CGFloat = 4096
+    // (vImage's matrix goes a row a channel read, a column a channel made)
+    var m = [Int16](repeating: 0, count: 16)
+    for made in 0..<3 { for read in 0..<3 { m[read * 4 + made] = Int16((-0.84 * LiveInk.hue[made][read] * by).rounded()) } }
+    m[15] = Int16(by)
+    let up = Int32(0.92 * 255 * by + by / 2)
+    let bias: [Int32] = [up, up, up, 0]
+    vImageMatrixMultiply_ARGB8888(&buf, &buf, m, Int32(by), nil, bias, vImage_Flags(kvImageNoFlags))
   }
 }
 
@@ -588,6 +606,9 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
   private var lastPlace: CFTimeInterval = 0
   /// A zoom the page asked for is going on: when it ends the page is not told it as the reader's own.
   private var asked = false
+  private var laying = false
+  /// A zoom asked for is on its way.
+  private var zooming = false
   /// (the checks) Where it was told to open, and the sizes it was laid out at, in order.
   private var openedAt = ""
   private var laidOut: [String] = []
@@ -632,7 +653,13 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
     let w = NoteSurface(id: id, plugin: plugin, over: view, scroll: scroll, content: content)
     ink = w
     view.ink = w
-    w.onInk = { [weak self] n, r in self?.inkChanged(n, r) }
+    w.onInk = { [weak self] n, v, r in self?.inkChanged(n, v, r) }
+    w.onHalt = { [weak self] was in
+      guard let self = self else { return }
+      // (a zoom the page asked for, on its way: it is there now)
+      if self.zooming { self.zooming = false; self.scroll.layer.removeAllAnimations(); self.content.layer.removeAllAnimations() }
+      if was { self.refresh(); self.say(settled: true) }
+    }
     plugin.adopt(w)
   }
   /// What is written on the pages.
@@ -650,6 +677,11 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
     link = nil
     view.removeFromSuperview()
     painter.keep { !$0.hasPrefix("\(self.id)|") }
+    // (a tab gone back to soon finds its painters: they go when the book has been away a while)
+    let path = self.path
+    DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
+      if !PdfSurface.all.values.contains(where: { $0.path == path }) { PagePainter.letGo(path) }
+    }
   }
 
   // MARK: told
@@ -663,7 +695,8 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
     let nowDark = a.dark ?? false
     if nowDark != dark {
       dark = nowDark
-      for v in views.values { for k in Array(v.levels.keys) { v.drop(level: k) }; v.picture.contents = nil; v.pictureLevel = -2 }
+      // (each page keeps what it showed until its picture in the new theme is there: never a bare page)
+      for v in views.values { for k in Array(v.levels.keys) { v.drop(level: k) }; v.pictureLevel = -2; v.backgroundColor = PdfSurface.bare(dark) }
       layInk()
     }
     top = CGFloat(a.top ?? 12)
@@ -703,9 +736,34 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
     refresh()
   }
 
+  /// A page's paper before anything of it is drawn.
+  private static func bare(_ dark: Bool) -> UIColor { dark ? UIColor(white: 0.08, alpha: 1) : .white }
+
+  private var holeSpecs: [PdfHole] = []
+  /// The pages move under a finger (or have only just stopped): what the page laid on them is not shown, and no hole is cut for it.
+  private var stirring = false
+  private func stir() {
+    if stirring || laying || !moving { return }
+    stirring = true
+    plugin?.emit(["kind": "surface", "id": id, "what": "moving"])
+    holesFrom(holeSpecs)
+  }
+  /// They rest: the page is told where what lay on them is now, and the holes are cut again once it has moved there.
+  private func rest() {
+    ink?.rested()
+    guard stirring else { return }
+    stirring = false
+    if text?.selection != nil { text?.tell() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+      guard let self = self, !self.stirring else { return }
+      self.holesFrom(self.holeSpecs)
+    }
+  }
+
   private func holesFrom(_ hs: [PdfHole]) {
+    holeSpecs = hs
     guard let web = plugin?.webView else { return }
-    let rects = Holes.union(hs.map { web.scrollView.convert(CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h), to: view) })
+    let rects = Holes.union(hs.filter { !(stirring && $0.rides == true) }.map { web.scrollView.convert(CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h), to: view) })
     view.holes = rects
     if rects.isEmpty { view.layer.mask = nil; return }
     let path = UIBezierPath(rect: view.bounds.insetBy(dx: -4000, dy: -4000))
@@ -720,6 +778,9 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
   private func layout() {
     laidOut.append("\(Int(view.bounds.width))x\(Int(view.bounds.height))")
     let z = scroll.zoomScale
+    // (laid out at the fitted size, then at the zoom it had: neither is somewhere the reader went)
+    laying = true
+    defer { laying = false }
     scroll.zoomScale = 1
     let w = view.bounds.width - 2 * side
     var y = top
@@ -761,6 +822,8 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
   /// each touched, in its points (none: all of it).
   private var inkGen: [Int: Int] = [:]
   private var inkChanges: [Int: [(gen: Int, rect: CGRect?)]] = [:]
+  /// The newest change of a page no longer in that list: of a picture older than it nothing is known.
+  private var inkFloor: [Int: Int] = [:]
   /// What has changed of a page and is not yet drawn again, and the pages being drawn again now.
   private var inkPending: [Int: CGRect?] = [:]
   private var inkBusy = Set<Int>()
@@ -790,20 +853,22 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
   /// before that change is not the page as it is.
   private func inkChanged(_ n: Int, since gen: Int, in r: CGRect?) -> Bool {
     guard let cs = inkChanges[n] else { return false }
+    if gen < inkFloor[n] ?? 0 { return true }
     return cs.contains { $0.gen > gen && (r == nil || $0.rect == nil || $0.rect!.insetBy(dx: -2, dy: -2).intersects(r!)) }
   }
 
   /// A page's ink changed (`rect` its points; none: all of it): what is kept of it goes, and what is on the glass
   /// under the change is drawn again.
-  func inkChanged(_ n: Int, _ rect: CGRect?) {
+  func inkChanged(_ n: Int, _ ver: Int, _ rect: CGRect?) {
     let g = (inkGen[n] ?? 0) + 1
     inkGen[n] = g
     var cs = inkChanges[n] ?? []
     cs.append((g, rect))
-    if cs.count > 64 { cs.removeFirst(cs.count - 64) }
+    while cs.count > 64 { inkFloor[n] = cs.removeFirst().gen }
     inkChanges[n] = cs
     PageMemory.shared.drop(page: n, of: path)
-    if let was = inkPending[n] { inkPending[n] = (was == nil || rect == nil) ? nil : was!.union(rect!) } else { inkPending[n] = rect }
+    // (`.some(nil)`: all of it; nothing set at all is nothing to draw)
+    if let was = inkPending[n] { inkPending[n] = .some(was.flatMap { w in rect.map { w.union($0) } }) } else { inkPending[n] = .some(rect) }
     inkDraw(n)
   }
 
@@ -814,13 +879,15 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
   /// changed there since. What changes while the first part is drawn goes into the next batch.
   private func inkDraw(_ n: Int) {
     guard !inkBusy.contains(n), let pending = inkPending[n] else { return }
-    inkPending[n] = nil
-    guard let pv = views[n] else { ink?.inkShown(); return }
+    inkPending.removeValue(forKey: n)
+    let ver = ink?.version(of: n) ?? Int.max
+    guard let pv = views[n] else { ink?.inkShown(n, ver); return }
     let (geoms, gen) = inkFor(n)
     let dark = self.dark
     let size = sizes[n - 1]
     let toView = pv.bounds.width / max(1, size.width)
-    typealias Job = (key: String, draw: (CGPDFDocument) -> CGImage?, show: (CGImage) -> Void)
+    // (`rect`: what of the page it shows, its points; none: all)
+    typealias Job = (key: String, cache: String, rect: CGRect?, draw: (CGPDFDocument) -> CGImage?, show: (CGImage) -> Void)
     // what of the change is in view (the page view's points)
     let vis = seen.offsetBy(dx: -pv.frame.minX, dy: -pv.frame.minY).intersection(pv.bounds)
     let changed = (pending.map { CGRect(x: $0.minX * toView, y: $0.minY * toView, width: $0.width * toView, height: $0.height * toView).insetBy(dx: -2, dy: -2) } ?? pv.bounds).intersection(vis)
@@ -840,8 +907,7 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
       let pxW = (pv.bounds.width * screen * (k < 0 ? 0.5 : 1)).rounded()
       let rect = CGRect(x: 0, y: 0, width: pxW, height: (pxW * size.height / size.width).rounded())
       let cacheKey = "\(path)|pic|\(n)|\(k)|\(dark ? 1 : 0)|\(Int(pv.bounds.width))"
-      let job: Job = ("\(id)|ink|\(n)|pic\(k)|g\(gen)", { doc in PagePainter.draw(doc, page: n, pxW: pxW, rect: rect, dark: dark, ink: geoms) }, { [weak pv] img in
-        PageMemory.shared.put(cacheKey, img)
+      let job: Job = ("\(id)|ink|\(n)|pic\(k)|g\(gen)", cacheKey, nil, { doc in PagePainter.draw(doc, page: n, pxW: pxW, rect: rect, dark: dark, ink: geoms) }, { [weak pv] img in
         if let pv = pv, pv.pictureLevel == k { pv.picture.contents = img }
       })
       if covered { later.append(job) } else { first.append(job) }
@@ -855,27 +921,34 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
         if let r = pending, !r.insetBy(dx: -2, dy: -2).intersects(inPts) { continue }
         let b = CGRect(x: t.frame.minX * scale, y: t.frame.minY * scale, width: t.frame.width * scale, height: t.frame.height * scale)
         let cacheKey = "\(path)|t|\(n)|\(k)|\(at)|\(dark ? 1 : 0)|\(Int(pxW))"
-        let job: Job = ("\(id)|ink|\(n)|\(k)|\(at)|g\(gen)", { doc in PagePainter.draw(doc, page: n, pxW: pxW, rect: b, dark: dark, ink: geoms) }, { [weak t] img in
-          PageMemory.shared.put(cacheKey, img)
+        let job: Job = ("\(id)|ink|\(n)|\(k)|\(at)|g\(gen)", cacheKey, inPts, { doc in PagePainter.draw(doc, page: n, pxW: pxW, rect: b, dark: dark, ink: geoms) }, { [weak t] img in
           t?.contents = img
         })
         if front.contains(k) && t.frame.intersects(changed) { first.append(job) } else { later.append(job) }
       }
     }
     inkLog.append("p\(n) g\(gen) \(pending.map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "all") \(geoms.count) strokes, \(first.count) first, \(later.count) after")
+    // a picture drawn is kept for the next time only while it is the page as it is; and one the ink has changed under
+    // since is not shown after a newer one (that change's own batch has a job for every tile it touches)
+    let fresh = { [weak self] (j: Job) -> Bool in
+      guard let self = self else { return false }
+      return self.dark == dark && !self.inkChanged(n, since: gen, in: j.rect)
+    }
     // the rest, after, each on its own (unless the ink has changed there since)
     for j in later {
       inkJobs.insert(j.key)
       painter.ask(j.key, priority: 20, draw: j.draw) { [weak self] img in
         guard let self = self else { return }
         self.inkJobs.remove(j.key)
-        guard let img = img, !self.inkChanged(n, since: gen, in: pending) else { return }
+        guard let img = img, fresh(j) else { return }
+        PageMemory.shared.put(j.cache, img)
         CATransaction.begin(); CATransaction.setDisableActions(true)
         j.show(img)
         CATransaction.commit()
       }
     }
-    if first.isEmpty { ink?.inkShown(); return }
+    // (nothing of the page is drawn yet: the stroke stays on the glass until its first picture comes, `show`)
+    if first.isEmpty { if pv.pictureLevel >= -1 || probes.isEmpty { ink?.inkShown(n, ver) }; return }
     inkBusy.insert(n)
     var got: [Int: CGImage] = [:]
     var left = first.count
@@ -892,12 +965,16 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
         // what shows the change, at once, in one transaction, and the stroke just written off the glass with it
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for (i, j) in first.enumerated() { if let img = got[i] { j.show(img) } }
+        for (i, j) in first.enumerated() {
+          guard let img = got[i], self.dark == dark else { continue }
+          if fresh(j) { PageMemory.shared.put(j.cache, img) }
+          j.show(img)
+        }
+        self.ink?.inkShown(n, ver)
         CATransaction.commit()
         self.inkShows.append(CACurrentMediaTime())
         self.inkReady.append(ready.at)
         if self.inkShows.count > 200 { self.inkShows.removeFirst(self.inkShows.count - 200); self.inkReady.removeFirst(self.inkReady.count - 200) }
-        self.ink?.inkShown()
         self.inkBusy.remove(n)
         self.inkDraw(n)
       }
@@ -939,17 +1016,18 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
 
   func zoom(to z: CGFloat, animated: Bool) {
     let zz = max(scroll.minimumZoomScale, min(scroll.maximumZoomScale, z))
-    if abs(zz - scroll.zoomScale) < 0.0005 { return }
+    // (not under the Pencil: the page would slide from under what is being written)
+    if abs(zz - scroll.zoomScale) < 0.0005 || ink?.isDown == true { return }
     // about the middle of the view: the same point of the pages there after as before, as far as the pages reach
     let c = CGPoint(x: (scroll.contentOffset.x + scroll.bounds.width / 2 - content.frame.minX) / scroll.zoomScale, y: (scroll.contentOffset.y + scroll.bounds.height / 2) / scroll.zoomScale)
     let cw = content.bounds.width * zz, ch = content.bounds.height * zz
     let to = CGPoint(x: max(0, min(c.x * zz - scroll.bounds.width / 2, cw - scroll.bounds.width)), y: max(0, min(c.y * zz - scroll.bounds.height / 2, ch - scroll.bounds.height)))
     let done = { [weak self] (finished: Bool) in
       guard let self = self else { return }
+      self.zooming = false
       self.refresh()
       // (the ink told the zoom too: a zoom asked for ends here, not in `scrollViewDidEndZooming`)
-      self.ink?.pin()
-      self.ink?.zoomEnded()
+      self.ink?.zoomed(rest: true)
       // (told as the page's own asking: the page has the zoom already; one cut short by the next says nothing)
       guard finished else { return }
       self.asked = true
@@ -958,6 +1036,7 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
     }
     if animated {
       asked = true
+      zooming = true
       UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut, .allowUserInteraction, .beginFromCurrentState], animations: {
         self.scroll.zoomScale = zz
         self.scroll.contentOffset = to
@@ -971,6 +1050,7 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
 
   /// The page is told where the pages are: as they settle, and a few times a second while they move.
   private func say(settled: Bool) {
+    if laying { return }
     let now = CACurrentMediaTime()
     if !settled && now - lastPlace < 0.12 { return }
     lastPlace = now
@@ -983,7 +1063,14 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
     for (i, f) in frames.enumerated() where f.minY <= foot { fn = i + first }
     m["foot"] = fn
     m["footY"] = Double(max(0, min(1, (foot - frames[fn - first].minY) / max(1, frames[fn - first].height))))
+    // (a box drawn and not yet made into anything: where it lies now, its bar goes with it)
+    if settled, let web = plugin?.webView, let b = marksByPage.values.flatMap({ $0 }).filter({ $0.k == "pend" }).max(by: { $0.key ?? "" < $1.key ?? "" }), b.page >= first, b.page - first < frames.count {
+      let f = frames[b.page - first]
+      let g = content.convert(CGRect(x: f.minX + f.width * CGFloat(b.x), y: f.minY + f.height * CGFloat(b.y), width: f.width * CGFloat(b.w), height: f.height * CGFloat(b.h)), to: web.scrollView)
+      m["pend"] = [Double(g.minX), Double(g.minY), Double(g.width), Double(g.height)]
+    }
     plugin?.emit(m)
+    if settled { rest() }
   }
 
   // MARK: the scroll view
@@ -994,11 +1081,12 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
     let dx = max(0, (s.bounds.width - s.contentSize.width) / 2)
     content.frame.origin.x = dx
     refresh()
+    stir()
     say(settled: false)
-    ink?.pin()
+    ink?.zoomed(rest: false)
   }
-  func scrollViewDidScroll(_ s: UIScrollView) { refresh(); say(settled: false); ink?.pin(); ink?.tend() }
-  func scrollViewDidEndZooming(_ s: UIScrollView, with view: UIView?, atScale scale: CGFloat) { refresh(); say(settled: true); asked = false; ink?.pin(); ink?.zoomEnded() }
+  func scrollViewDidScroll(_ s: UIScrollView) { refresh(); stir(); say(settled: false); ink?.tend() }
+  func scrollViewDidEndZooming(_ s: UIScrollView, with view: UIView?, atScale scale: CGFloat) { refresh(); say(settled: true); asked = false; ink?.zoomed(rest: true) }
   func scrollViewWillBeginZooming(_ s: UIScrollView, with view: UIView?) { if s.pinchGestureRecognizer?.state == .began || s.pinchGestureRecognizer?.state == .changed { asked = false } }
   func scrollViewDidEndDecelerating(_ s: UIScrollView) { refresh(); say(settled: true) }
   func scrollViewDidEndDragging(_ s: UIScrollView, willDecelerate d: Bool) { if !d { refresh(); say(settled: true) } }
@@ -1022,6 +1110,18 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
     return CGRect(x: (scroll.contentOffset.x - content.frame.minX) / z, y: scroll.contentOffset.y / z, width: scroll.bounds.width / z, height: scroll.bounds.height / z)
   }
 
+  /// A picture came that the page has changed under since: asked for again, as it is now.
+  private var again = false
+  private func refreshSoon() {
+    if again { return }
+    again = true
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else { return }
+      self.again = false
+      if self.ink != nil { self.refresh() }
+    }
+  }
+
   /// The pages near the view are there, each with its pictures and the tiles of the level asked for; the rest go.
   func refresh() {
     guard !frames.isEmpty else { return }
@@ -1038,6 +1138,7 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
       if f.intersects(near) {
         let pv = views[n] ?? {
           let made = PdfPageView(number: n, frame: f)
+          made.backgroundColor = PdfSurface.bare(dark)
           content.addSubview(made)
           views[n] = made
           madeSome = true
@@ -1110,14 +1211,15 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
     let page = sizes[n - 1]
     let rect = CGRect(x: 0, y: 0, width: pxW, height: (pxW * page.height / page.width).rounded())
     // (the disk keeps a page's pictures with no ink on them only)
-    let disk = geoms.isEmpty ? PageMemory.disk(path, "pic-\(n)--1-\(dark ? 1 : 0)-\(Int(pxW))") : nil
+    let disk = geoms.isEmpty ? PageMemory.disk(path, "pic-\(n)--1-\(dark ? 2 : 0)-\(Int(pxW))") : nil
     painter.ask(key, priority: priority, draw: { doc in
       if let u = disk, let img = PageMemory.read(u) { return img }
       let img = PagePainter.draw(doc, page: n, pxW: pxW, rect: rect, dark: dark, ink: geoms)
       if let img = img, let u = disk { PageMemory.write(img, u) }
       return img
     }, done: { [weak self] img in
-      guard let img = img, let self = self, !self.inkChanged(n, since: gen, in: nil) else { return }
+      guard let img = img, let self = self else { return }
+      guard self.dark == dark, !self.inkChanged(n, since: gen, in: nil) else { self.refreshSoon(); return }
       PageMemory.shared.put(cacheKey, img)
       if let pv = self.views[n], pv.pictureLevel < -1 { self.show(pv, img, -1) }
     })
@@ -1135,14 +1237,15 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
     let pxW = (pv.bounds.width * screen * (k < 0 ? 0.5 : 1)).rounded()
     let page = sizes[n - 1]
     let rect = CGRect(x: 0, y: 0, width: pxW, height: (pxW * page.height / page.width).rounded())
-    let disk = geoms.isEmpty ? PageMemory.disk(path, "pic-\(n)-\(k)-\(dark ? 1 : 0)-\(Int(pxW))") : nil
+    let disk = geoms.isEmpty ? PageMemory.disk(path, "pic-\(n)-\(k)-\(dark ? 2 : 0)-\(Int(pxW))") : nil
     painter.ask(key, priority: priority, draw: { doc in
       if let u = disk, let img = PageMemory.read(u) { return img }
       let img = PagePainter.draw(doc, page: n, pxW: pxW, rect: rect, dark: dark, ink: geoms)
       if let img = img, let u = disk { PageMemory.write(img, u) }
       return img
     }, done: { [weak self, weak pv] img in
-      guard let img = img, let self = self, !self.inkChanged(n, since: gen, in: nil) else { return }
+      guard let img = img, let self = self else { return }
+      guard self.dark == dark, !self.inkChanged(n, since: gen, in: nil) else { self.refreshSoon(); return }
       PageMemory.shared.put(cacheKey, img)
       guard let pv = pv, self.views[n] === pv else { return }
       self.show(pv, img, k)
@@ -1151,8 +1254,11 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
   private func show(_ pv: PdfPageView, _ img: CGImage, _ k: Int) {
     guard k > pv.pictureLevel else { return }
     CATransaction.begin(); CATransaction.setDisableActions(true)
+    let bare = pv.pictureLevel < -1
     pv.picture.contents = img
     pv.pictureLevel = k
+    // (the page's first picture: what was written on it before there was any is in it)
+    if bare, pv.tileLayers.values.allSatisfy({ $0.isEmpty }) { ink?.inkShown(pv.number, ink?.version(of: pv.number) ?? Int.max) }
     CATransaction.commit()
   }
 
@@ -1198,7 +1304,8 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
       painter.ask(key, priority: base + Double(far / 10), draw: { doc in
         PagePainter.draw(doc, page: n, pxW: pxW, rect: b, dark: dark, ink: geoms)
       }, done: { [weak self, weak pv, weak layer] img in
-        guard let img = img, let self = self, !self.inkChanged(n, since: gen, in: inPts) else { return }
+        guard let img = img, let self = self else { return }
+        guard self.dark == dark, !self.inkChanged(n, since: gen, in: inPts) else { self.refreshSoon(); return }
         PageMemory.shared.put(cacheKey, img)
         guard let pv = pv, let layer = layer, self.views[n] === pv, pv.levels[k] === layer else { return }
         self.put(pv, layer, img, b, scale, k, at)
@@ -1246,7 +1353,14 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
     return (worst, all > 0 ? Double(some) / Double(all) : 0)
   }
 
+  /// Frames the pages have been still while they were taken to be moving: UIKit does not always say that they stopped
+  /// (a finger laid on pages that coast), and what lies on them must come back.
+  private var stillFor = 0
   @objc private func tick(_ l: CADisplayLink) {
+    if stirring {
+      stillFor = moving ? 0 : stillFor + 1
+      if stillFor > 6 { stillFor = 0; refresh(); say(settled: true) }
+    }
     guard marking else { return }
     frameNo += 1
     let (worst, share) = coarse()

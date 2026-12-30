@@ -18,6 +18,18 @@ import CoreImage
 import PencilKit
 import UIKit
 
+/// Where a stroke is being written: the view its touches are placed in, and how its points lie on the glass.
+struct LivePlace {
+  let view: UIView
+  /// The view's points to a point of the drawing.
+  let unit: CGFloat
+  /// The screen's points to a point of the drawing.
+  let glass: CGFloat
+  /// The screen's pixels to a point of the drawing.
+  let px: CGFloat
+  let dark: Bool
+}
+
 final class LiveInk {
   /// The one switch: false, and PencilKit's canvas draws the stroke being written itself, as before 2026-11-21.
   static let ours = true
@@ -67,7 +79,7 @@ final class LiveInk {
   /// (`invert(0.92) hue-rotate(180deg)`, `pdf.css`): the stroke being written on it is turned the same way, and not as
   /// PencilKit shows a colour on a dark canvas (`stroke.m`'s `colorOf`), which is what a notebook's sheets show.
   /// The page's turn as one matrix on sRGB: invert(0.92) is 0.92 − 0.84c, hue-rotate(180deg) is `hue` (rows sum to 1).
-  private static let hue: [[CGFloat]] = [[-0.574, 1.430, 0.144], [0.426, 0.430, 0.144], [0.426, 1.430, -0.856]]
+  static let hue: [[CGFloat]] = [[-0.574, 1.430, 0.144], [0.426, 0.430, 0.144], [0.426, 1.430, -0.856]]
   static func turn(_ c: CGColor) -> CGColor {
     guard let s = c.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil)?.components, s.count >= 3 else { return c }
     let v = hue.map { row in min(1, max(0, 0.92 - 0.84 * (row[0] * s[0] + row[1] * s[1] + row[2] * s[2]))) }
@@ -107,8 +119,28 @@ final class LiveInk {
   private(set) var lags: [Double] = []
   /// A dev run's: of the stroke last begun, how far UIKit's rounded place of a touch was from its precise one, at most (points on the glass).
   private(set) var rounding: Double = 0
+  /// The screen's pixels to a point of the drawing where the last stroke was written.
+  private(set) var lastPx: CGFloat = 1
   /// A dev run's: why the last stroke PencilKit handed over had none drawn for it here.
   private(set) var missed = ""
+
+  /// On a surface (`Surface.swift`) there is no canvas: where the stroke is, what puts its layer in place, and who is
+  /// given it when the Pencil lifts.
+  private var place: (() -> LivePlace?)?
+  private var hang: ((CALayer) -> Void)?
+  private var wrote: ((PKStroke) -> Void)?
+  init(place: @escaping () -> LivePlace?, hang: @escaping (CALayer) -> Void, wrote: @escaping (PKStroke) -> Void) {
+    self.place = place
+    self.hang = hang
+    self.wrote = wrote
+  }
+  /// Where it is written now: a surface's sheet, or the canvas.
+  private var here: LivePlace? {
+    if let p = place { return p() }
+    guard let c = canvas else { return nil }
+    let z = max(c.zoomScale, 0.0001)
+    return LivePlace(view: c, unit: z, glass: onGlass(c), px: (c.window?.screen.scale ?? UIScreen.main.scale) * z, dark: c.overrideUserInterfaceStyle == .dark)
+  }
 
   init(canvas: PKCanvasView) {
     self.canvas = canvas
@@ -150,22 +182,23 @@ final class LiveInk {
     let l = CALayer()
     l.actions = layer.actions
     current = l
-    layer.addSublayer(l)
+    if let h = hang { h(l) } else { layer.addSublayer(l) }
   }
 
   /// The touches of one event: those the system coalesced since the last, and those it predicts.
   func add(_ t: UITouch, _ event: UIEvent?, ended last: Bool) {
-    guard writing, let c = canvas else { return }
+    guard writing, let c = here else { return }
+    lastPx = c.px
     let all = event?.coalescedTouches(for: t) ?? [t]
     for u in all.isEmpty ? [t] : all {
       touches.append(touch(u, in: c))
-      if InkLog.on { raw.append(InkLog.touch(u, in: c, predicted: false, event: t.timestamp)) }
+      if InkLog.on { raw.append(InkLog.touch(u, in: c.view, predicted: false, event: t.timestamp)) }
     }
     let predicted = last ? [] : (event?.predictedTouches(for: t) ?? [])
-    if InkLog.on { for u in predicted { raw.append(InkLog.touch(u, in: c, predicted: true, event: t.timestamp)) } }
+    if InkLog.on { for u in predicted { raw.append(InkLog.touch(u, in: c.view, predicted: true, event: t.timestamp)) } }
     // the stroke as it stands, evened along itself; the predicted touches lead it for this frame only
-    points = made(touches, in: c)
-    let ahead = predicted.isEmpty ? points : made(touches + predicted.map { touch($0, in: c) }, in: c, from: points)
+    points = made(touches)
+    let ahead = predicted.isEmpty ? points : made(touches + predicted.map { touch($0, in: c) }, from: points)
     if !shadow { draw(ahead, at: t.timestamp) }
     if last { finish() }
   }
@@ -174,18 +207,21 @@ final class LiveInk {
   private func finish() {
     guard writing else { return }
     writing = false
-    if let c = canvas { points = made(touches, in: c) }
+    points = made(touches)
     rawStroke = stroke(touches.map { plain($0) })
     if !shadow { draw(points, at: nil) }
-    if let l = current { shown.append(l) }
+    if place == nil, let l = current { shown.append(l) }
     current = nil
     if let k = stroke(points) {
-      ended.append(k)
-      if InkLog.on, let c = canvas { InkLog.shared.stroke(k, touches: raw, canvas: c, rounding: rounding, asPage: asPage) }
+      if let give = wrote { give(k) } else { ended.append(k) }
+      if InkLog.on, let c = here { InkLog.shared.stroke(k, touches: raw, zoom: c.unit, scale: c.px / max(c.unit, 0.0001), rounding: rounding, surface: asPage ? "pdf" : place != nil ? "notebook" : "area") }
     }
     points = []
     raw = []
   }
+
+  /// The place it is written goes from under the Pencil: the stroke ends as far as it has come.
+  func end() { finish() }
 
   /// What began is no stroke after all (a second finger joined, the tool changed under it): gone from the glass.
   func cancel() {
@@ -248,14 +284,13 @@ final class LiveInk {
     return max(c.zoomScale, 0.0001) / max(per, 0.0001)
   }
 
-  private func touch(_ u: UITouch, in c: PKCanvasView) -> Touch {
-    let z = max(c.zoomScale, 0.0001)
-    let at = LiveInk.roughForDev ? u.location(in: c) : u.preciseLocation(in: c)
-    let rough = u.location(in: c)
+  private func touch(_ u: UITouch, in c: LivePlace) -> Touch {
+    let at = LiveInk.roughForDev ? u.location(in: c.view) : u.preciseLocation(in: c.view)
+    let rough = u.location(in: c.view)
     rounding = max(rounding, Double(hypot(rough.x - at.x, rough.y - at.y)))
     if began == 0 { began = u.timestamp }
-    let p = CGPoint(x: at.x / z, y: at.y / z)
-    let k = onGlass(c)
+    let p = CGPoint(x: at.x / c.unit, y: at.y / c.unit)
+    let k = c.glass
     let along = touches.last.map { $0.along + hypot(p.x - $0.at.x, p.y - $0.at.y) * k } ?? 0
     let pencil = u.type == .pencil
     let follows: Bool = {
@@ -263,7 +298,7 @@ final class LiveInk {
       if #available(iOS 17.0, *) { f = f || ink.inkType == .fountainPen }
       return f && pencil && u.maximumPossibleForce > 0
     }()
-    return Touch(at: p, along: along, t: u.timestamp, force: follows ? u.force : 1, pencil: pencil, azimuth: pencil ? u.azimuthAngle(in: c) : .pi / 2, altitude: pencil ? u.altitudeAngle : .pi / 2)
+    return Touch(at: p, along: along, t: u.timestamp, force: follows ? u.force : 1, pencil: pencil, azimuth: pencil ? u.azimuthAngle(in: c.view) : .pi / 2, altitude: pencil ? u.altitudeAngle : .pi / 2)
   }
 
   /// How far along itself a stroke is evened, in the screen's points (a Gaussian's sigma), and its force over time
@@ -306,7 +341,7 @@ final class LiveInk {
 
   /// The stroke of these touches, evened along itself; `from`: points already made of the same touches, of which
   /// those settled are kept as they are.
-  private func made(_ ts: [Touch], in c: PKCanvasView, from: [PKStrokePoint]? = nil) -> [PKStrokePoint] {
+  private func made(_ ts: [Touch], from: [PKStrokePoint]? = nil) -> [PKStrokePoint] {
     guard !ts.isEmpty else { return [] }
     let sigma = LiveInk.roughForDev ? 0 : LiveInk.along
     let span = LiveInk.roughForDev ? 0 : LiveInk.forceSpan
@@ -375,11 +410,12 @@ final class LiveInk {
   /// The stroke as it is now, on the glass: an outline as a shape (a pen, the even line, a highlighter), PencilKit's
   /// picture of it for a fountain pen and a pencil. `at`: the touch's time, for a dev run's measure of the wait.
   private func draw(_ pts: [PKStrokePoint], at touched: TimeInterval?) {
-    guard let c = canvas, let l = current, let k = stroke(pts) else { return }
+    guard let c = here, let l = current, let k = stroke(pts) else { return }
     CATransaction.begin()
     CATransaction.setDisableActions(true)
-    layer.frame = CGRect(origin: .zero, size: c.contentSize)
-    let drawn = Self.paint(k, in: l, canvas: c, asPage: asPage)
+    // (on a surface the layer is in the sheet's own points; in a canvas, in the canvas's)
+    if let v = canvas { layer.frame = CGRect(origin: .zero, size: v.contentSize) }
+    let drawn = Self.paint(k, in: l, z: canvas == nil ? 1 : c.unit, px: c.px, dark: c.dark, asPage: asPage)
     CATransaction.commit()
     guard drawn else { return }
     // (what the glass shows: as wide as this, at the time of the touch it shows)
@@ -398,11 +434,14 @@ final class LiveInk {
   /// when there is nothing of it to draw. In a transaction of the caller's.
   @discardableResult
   static func paint(_ k: PKStroke, in l: CALayer, canvas c: PKCanvasView, asPage: Bool) -> Bool {
-    let dark = c.overrideUserInterfaceStyle == .dark
+    paint(k, in: l, z: c.zoomScale, px: (c.window?.screen.scale ?? UIScreen.main.scale) * c.zoomScale, dark: c.overrideUserInterfaceStyle == .dark, asPage: asPage)
+  }
+  /// `z`: the layer's points to a point of the drawing; `px`: the screen's pixels to one.
+  @discardableResult
+  static func paint(_ k: PKStroke, in l: CALayer, z: CGFloat, px: CGFloat, dark: Bool, asPage: Bool) -> Bool {
     guard let g = Geom(k, dark: dark && !asPage) else { return false }
     let turned = asPage && dark
-    let z = c.zoomScale
-    let screen = c.window?.screen.scale ?? UIScreen.main.scale
+    let screen = px / max(z, 0.0001)
     if let o = g.outline() {
       let s = (l.sublayers?.first as? CAShapeLayer) ?? {
         let n = CAShapeLayer()
@@ -410,12 +449,11 @@ final class LiveInk {
         n.fillRule = .nonZero
         n.lineJoin = .round
         n.lineCap = .round
-        n.contentsScale = screen
         l.addSublayer(n)
         return n
       }()
       var by = CGAffineTransform(scaleX: z, y: z)
-      s.frame = CGRect(origin: .zero, size: c.contentSize)
+      s.contentsScale = screen
       s.path = o.path.copy(using: &by)
       let colour = turned ? Self.turn(o.colour) : o.colour
       s.fillColor = colour
@@ -441,7 +479,7 @@ final class LiveInk {
       // a picture, as many pixels as the screen shows it with
       let box = g.box.insetBy(dx: -2, dy: -2).integral
       let fmt = UIGraphicsImageRendererFormat()
-      fmt.scale = screen * z
+      fmt.scale = px
       fmt.opaque = false
       let img = UIGraphicsImageRenderer(size: box.size, format: fmt).image { r in
         let cg = r.cgContext
@@ -625,10 +663,8 @@ final class InkLog {
   static let fields = ["t", "px", "py", "lx", "ly", "f", "alt", "az", "pred", "ev", "ty"]
   private let stamp = ISO8601DateFormatter()
 
-  func stroke(_ k: PKStroke, touches raw: [[Double]], canvas c: PKCanvasView, rounding: Double, asPage: Bool) {
-    let zoom = Double(c.zoomScale)
-    let scale = Double(c.window?.screen.scale ?? UIScreen.main.scale)
-    let surface = asPage ? "pdf" : (c.superview is UIScrollView ? "notebook" : "area")
+  func stroke(_ k: PKStroke, touches raw: [[Double]], zoom at: CGFloat, scale sc: CGFloat, rounding: Double, surface: String) {
+    let zoom = Double(at), scale = Double(sc)
     let now = Date()
     queue.async { [weak self] in
       guard let self = self, let url = self.url else { return }

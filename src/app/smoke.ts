@@ -22825,6 +22825,233 @@ export async function smokePdfInk(path: string | null): Promise<void> {
       log('done');
       return;
     }
+    if (part.split(',').includes('annotate')) {
+      // ── what annotating a book on the native surface must hold to (`"part": "annotate"`; with the rig its touches too,
+      // `"part": "annotate,touch"`). Every check is said (`annotate: pass|FAIL`), and the run goes on, so one run says
+      // all of them; it ends `failed` when any did not hold. What each holds to is in docs/development.md ──
+      const bad: string[] = [];
+      const say = (ok: boolean, what: string) => { log(`annotate: ${ok ? 'pass' : 'FAIL'}: ${what}`); if (!ok) bad.push(what); };
+      const { storeOf, settled: keptAll } = await import('./ink.js');
+      const store = storeOf()!;
+      const has = async (n: number) => (await store.fs.pageInk(hash, n)).length;
+      const until = async (f: () => Promise<boolean>, ms: number) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await f().catch(() => false)) return true; await sleep(60); } return false; };
+      try { localStorage.setItem('ilmi.pdf.native', '1'); } catch { /* none */ }
+      window.dispatchEvent(new Event('ilmi-pdf-native'));
+      let sid = '';
+      const S = (a: Record<string, unknown>) => invoke<Record<string, unknown>>('ink_pdf_do', { ask: { id: sid, ...a } });
+      const up = async () => {
+        const b = await poll(() => { const x = qa<HTMLElement>('.book').find((k) => k.dataset.path === PAGEINK_BOOK); return x && x.getClientRects().length && q('.pdf-surface', x) ? x : null; }, 'the chapter as a native surface', 60000);
+        sid = q<HTMLElement>('.pdf-surface', b)!.dataset.surface!;
+        await poll(async () => Number((await S({ op: 'state' }).catch(() => ({ views: 0 }))).views) > 0, 'its pages shown', 30000);
+      };
+      const sh = (n: number) => `p.${hash}.${n}`;
+      const leafOf = async (n: number) => (await state()).sheets.find((x) => x.id === sh(n)) ?? null;
+      const P = PAGEINK_PAGE + 1;
+      const at = async (n: number, y = 0) => { await S({ op: 'go', page: n, y }); return until(async () => !!(await leafOf(n)), 8000); };
+      const col = async (n: number, x: number, y: number, y2: number) => ((await S({ op: 'columns', page: n, lines: [[x, y, y2]] })).columns as number[][][])[0] ?? [];
+      /** The most coloured pixel down a line. */
+      const vivid = (c: number[][]) => c.reduce((a, b) => (Math.max(...b) - Math.min(...b) > Math.max(...a) - Math.min(...a) ? b : a), [0, 0, 0]);
+      const chroma = (c: number[][]) => { const v = vivid(c); return Math.max(...v) - Math.min(...v); };
+      const quietNow = () => keptAll();
+      await up();
+
+      // (`annotate-keep`, `annotate-tiles`, `annotate-undo` or `touch` beside it: that group alone)
+      const only = part.split(',').filter((x) => x.startsWith('annotate-') || x === 'touch');
+      const group = (name: string) => !only.length || only.includes(name);
+      const N = PAGEINK_PAGE + 2;
+      if (group('annotate-keep')) {
+      // 1: written, and the book left at once
+      await at(P);
+      const n1 = await has(P);
+      await write(sh(P), line([100, 100], [300, 100]));
+      openNode(queueId('today'));
+      await until(async () => (await has(P)) === n1 + 1, 5000);
+      say((await has(P)) === n1 + 1, `ink written just before the book is left is kept (${await has(P)} of ${n1 + 1})`);
+      openNode(PAGEINK_BOOK);
+      await up();
+      await at(P);
+      await until(async () => (await leafOf(P))?.strokes === (await has(P)), 8000);
+
+      // 2: written on a page before the store's ink has reached it, twice
+      await at(N);
+      for (let i = 0; i < 3; i++) await write(sh(N), line([80, 100 + i * 30], [280, 100 + i * 30]));
+      await until(async () => (await has(N)) >= 3, 8000);
+      const n2 = await has(N);
+      openNode(queueId('today'));
+      await sleep(900);
+      openNode(PAGEINK_BOOK);
+      await up();
+      await write(sh(N), line([80, 300], [280, 300]));
+      await until(async () => (await has(N)) === n2 + 1, 8000);
+      await at(N);
+      say(await until(async () => (await leafOf(N))?.strokes === n2 + 1, 6000), `a page written on before its ink came shows both (${(await leafOf(N))?.strokes} of ${n2 + 1})`);
+      await write(sh(N), line([80, 330], [280, 330]));
+      await sleep(3600); await quietNow();
+      say((await has(N)) === n2 + 2, `and nothing the store held is lost at the next keep (${await has(N)} of ${n2 + 2})`);
+
+      }
+      if (group('annotate-tiles')) {
+      // 3: a stroke, then another at once: every size of the page shows both
+      const Q = PAGEINK_PAGE + 3;
+      await at(Q);
+      await S({ op: 'zoom', zoom: 4, animated: false });
+      await S({ op: 'go', page: Q, y: 0.05, x: 0.3 });
+      await sleep(2500);
+      const Wq = W, Hq = H;
+      void write(sh(Q), line([0.3 * Wq, 0.06 * Hq], [0.3 * Wq, 0.9 * Hq], 40));
+      await sleep(8);
+      await write(sh(Q), line([0.29 * Wq, 0.07 * Hq], [0.33 * Wq, 0.07 * Hq]));
+      await sleep(2500);
+      const across = async () => {
+        const out: number[] = [];
+        // (the long stroke stands upright: read down a line leaned over it is one point, so a short window at its place)
+        for (const y of [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]) out.push(chroma(await col(Q, 0.3, y, y + 0.01)));
+        return out;
+      };
+      await S({ op: 'zoom', zoom: 1, animated: false });
+      await S({ op: 'go', page: Q, y: 0 });
+      await sleep(60);
+      const quickly = await across();
+      await sleep(1500);
+      const seen3 = await across();
+      say(seen3.every((v) => v > 60), `zoomed out, a stroke with another right after it is whole (its colour down it ${seen3.join(' ')}; at once ${quickly.join(' ')})`);
+
+      // 4: many changes in a row (an eraser's), and what was erased is nowhere
+      const E = PAGEINK_PAGE + 4;
+      await at(E);
+      await write(sh(E), line([0.2 * W, 0.8 * H], [0.8 * W, 0.8 * H]));
+      await S({ op: 'zoom', zoom: 4, animated: false });
+      await S({ op: 'go', page: E, y: 0.7, x: 0.4 });
+      await sleep(2000);
+      void invoke('dev_ink_wipe', { sheet: sh(E) });
+      const many: Promise<void>[] = [];
+      for (let i = 0; i < 80; i++) many.push(write(sh(E), [[0.1 * W + i, 0.1 * H], [0.1 * W + i, 0.1 * H + 4]]));
+      await Promise.all(many);
+      await sleep(1500);
+      await S({ op: 'zoom', zoom: 1, animated: false });
+      await S({ op: 'go', page: E, y: 0.4 });
+      await sleep(1500);
+      const ghost = Math.max(chroma(await col(E, 0.35, 0.79, 0.81)), chroma(await col(E, 0.6, 0.79, 0.81)));
+      say(ghost < 40, `an erased stroke is gone at every size after eighty more changes (its colour ${ghost})`);
+
+      // 5: the dark theme's ink is the ink's colour turned as the web reader turns it (red: 255, 143, 143)
+      useApp.getState().setTheme('dark');
+      const D = PAGEINK_PAGE + 5;
+      await at(D);
+      await write(sh(D), line([0.2 * W, 0.3 * H], [0.8 * W, 0.3 * H]));
+      await sleep(1800);
+      const red = vivid(await col(D, 0.4, 0.29, 0.31));
+      say(red[0]! > 200 && red[1]! < 190 && red[2]! < 190, `red ink in the dark theme is red (${red.join(',')})`);
+      await shot('annotate-dark', 4000);
+      // (and nothing of the page is left in the light theme: its paper is dark all the way down what is in view)
+      const paperDown = await col(D, 0.02, 0.02, 0.7);
+      say(paperDown.length > 100 && paperDown.every((c) => Math.max(...c) < 60), `the whole page is dark (${paperDown.filter((c) => Math.max(...c) >= 60).length} of ${paperDown.length} px down its margin are not)`);
+      useApp.getState().setTheme('light');
+      await sleep(500);
+
+      }
+      if (group('annotate-undo')) {
+      // 6: the undo of what was written is there after the store's word came
+      const U = PAGEINK_PAGE + 1;
+      await at(U);
+      const u0 = (await leafOf(U))!.strokes;
+      await write(sh(U), line([100, 200], [300, 200]));
+      await sleep(3200); await quietNow();
+      const undo1 = (await state()).undo;
+      const other = await store.fs.pageInk(hash, PAGEINK_PAGE);
+      await store.fs.setPageInk(hash, U, [...(await store.fs.pageInk(hash, U)), ...other.slice(0, 1)]);
+      await until(async () => (await leafOf(U))?.strokes === u0 + 2, 6000);
+      const undoable = (await state()).undo;
+      log(`annotate: undo after the keep ${undo1}, after the other device's stroke ${undoable}`);
+      await invoke('ink_undo');
+      await sleep(400);
+      say(!!undoable && (await leafOf(U))?.strokes === u0 + 1, `undo takes back my stroke and leaves the one another device wrote (undo ${undoable}, ${(await leafOf(U))?.strokes} left of ${u0 + 2})`);
+
+      }
+      if (only.includes('touch')) {
+        // ── under the rig: a finger stands in for the Pencil ──
+        const T = PAGEINK_PAGE + 2;
+        const book = q<HTMLElement>('.pdf-surface', document)!;
+        const g = async (n: number, x: number, y: number) => { const w = await S({ op: 'where', page: n, x, y }); return { x: Number(w.gx), y: Number(w.gy) }; };
+        const on = async (n: number, x: number, y: number): Promise<[number, number]> => { const w = await g(n, x, y); return [fx(w.x), fy(w.y)]; };
+        const mid = (el: Element): [number, number] => { const r = el.getBoundingClientRect(); return [fx(r.left + r.width / 2), fy(r.top + r.height / 2)]; };
+        const tap = (sel: string) => ask('tap', ...mid(qa<HTMLElement>(sel).find((e) => e.getClientRects().length)!));
+        const offset = async () => (await S({ op: 'state' })).offset as number[];
+        const still = async () => { let was = await offset(); for (let i = 0; i < 40; i++) { await sleep(150); const now = await offset(); if (Math.abs(now[1]! - was[1]!) < 0.5) return now; was = now; } return was; };
+        await invoke('dev_ink_wipe', { sheet: sh(T) });
+        await S({ op: 'zoom', zoom: 1, animated: false });
+        await at(T, 0);
+
+        // 7: written with a touch, and on the glass where it was drawn, at every frame after the lift
+        await invoke('dev_ink_pen', { on: true });
+        const seen7 = S({ op: 'film', page: T, lines: [[0.5, 0.29, 0.31]], ms: 6000 });
+        ask('drag', ...(await on(T, 0.2, 0.3)), ...(await on(T, 0.8, 0.3)), 0.05);
+        say(await until(async () => (await leafOf(T))?.strokes === 1, 12000), 'a touch writes a stroke');
+        const film = await seen7;
+        const shown = ((film.frames as { lines?: number[][][]; l?: number[][][] }[]) ?? []).map((f) => chroma((f.lines ?? f.l ?? [])[0] ?? []));
+        const from = shown.findIndex((v) => v > 60);
+        say(from >= 0 && shown.slice(from).every((v) => v > 60), `once on the glass it never leaves it (${shown.length} frames, first in ${from}, missing in ${shown.slice(Math.max(from, 0)).filter((v) => v <= 60).length} after)`);
+
+        // 8: written, and the pages flung at once: the stroke is where it was written
+        ask('drag', ...(await on(T, 0.2, 0.5)), ...(await on(T, 0.8, 0.5)), 0.05);
+        await until(async () => (await leafOf(T))?.strokes === 2, 12000);
+        await S({ op: 'scroll', dy: 160, ms: 200 });
+        await sleep(1200);
+        await still();
+        say(chroma(await col(T, 0.5, 0.49, 0.51)) > 60, 'scrolled right after the lift, the stroke is where it was written on the page');
+
+        // 9: the lasso's menu goes with what it holds
+        tap('[data-ink-tool="select"]');
+        await poll(async () => (await state()).tool?.kind === 'select', 'the lasso held', 10000);
+        const pts: number[] = [];
+        for (const [x, y] of [[0.1, 0.44], [0.9, 0.44], [0.9, 0.56], [0.1, 0.56], [0.1, 0.44]] as const) pts.push(...(await on(T, x, y)));
+        ask('loop', ...pts);
+        const menu = await poll(() => { const m = q<HTMLElement>('.ink-menu', book); return m && m.getClientRects().length ? m : null; }, 'the lasso\'s menu', 15000);
+        const gap = async () => { const m = (q<HTMLElement>('.ink-menu', book) ?? menu).getBoundingClientRect(); const h = await g(T, 0.5, 0.5); return m.top + m.height / 2 - h.y; };
+        await sleep(500);
+        const gap0 = await gap();
+        const o0 = await offset();
+        await invoke('dev_ink_pen', { on: false });
+        ask('drag', 0.5, 0.75, 0.5, 0.66, 0.02);
+        await sleep(2500);
+        const o1 = await still();
+        await sleep(400);
+        const gap1 = await gap();
+        const hidden = !!q('.pdf-view[data-stirring]');
+        say(Math.abs(o1[1]! - o0[1]!) > 20 && Math.abs(Math.abs(gap1) - Math.abs(gap0)) < 3 && !hidden, `the lasso's menu is beside what is held after a scroll of ${Math.round(o1[1]! - o0[1]!)} (${gap0.toFixed(1)} from it, then ${gap1.toFixed(1)}${hidden ? ', hidden' : ''})`);
+        await shot('annotate-lasso', 1200);
+
+        // 10: a touch that writes while the pages coast stops them, and is written where it lands
+        tap('[data-ink-tool="pen"]');
+        await poll(async () => (await state()).tool?.kind === 'pen', 'the pen held', 10000);
+        await at(T, 0);
+        await invoke('dev_ink_pen', { on: true });
+        const total = async () => (await state()).sheets.reduce((n, x) => n + x.strokes, 0);
+        const t0 = await total();
+        void S({ op: 'scroll', dy: 1500, ms: 6000 });
+        ask('drag', 0.3, 0.5, 0.7, 0.55, 0.05);
+        say(await until(async () => (await total()) === t0 + 1, 12000), 'a stroke begun while the pages move is written');
+        await still();
+        // 11: two fingers still pinch after writing, and what is written stays on its page
+        await at(T, 0);
+        await sleep(400);
+        ask('pinch', 0.45, 0.5, 0.55, 0.5, 0.25, 0.5, 0.75, 0.5, 0.5);
+        const z = async () => Number((await S({ op: 'state' })).zoom);
+        say(await until(async () => (await z()) > 1.3, 12000), 'two fingers pinch after the Pencil wrote');
+        await sleep(1500);
+        const z1 = await z(); await sleep(700);
+        say(Math.abs((await z()) - z1) < 0.0001, `the zoom stays where the fingers left it (${z1.toFixed(4)})`);
+        await S({ op: 'go', page: T, y: 0.25, x: 0.5 });
+        await sleep(1500);
+        say(chroma(await col(T, 0.5, 0.29, 0.31)) > 60, 'and the ink is on its page at that zoom');
+        await shot('annotate-pinched', 1200);
+        await invoke('dev_ink_pen', { on: false });
+      }
+      phase('done');
+      finished = true;
+      if (bad.length) log(`failed: ${bad.length} did not hold: ${bad.join(' | ')}`); else log('done');
+      return;
+    }
     if (part.split(',').includes('surfacemarks')) {
       // ── what the page lays on the native surface's pages (`PdfMarks.swift`; `"part": "surfacemarks"`, taps under the
       // rig): the sample's chapter as a surface, its passages' boxes and tags drawn; a selection highlighted (`h`) and

@@ -98,7 +98,7 @@ export function hexOf(css: string, fallback: string): string {
 }
 
 /** What stands over the pages and rides on them: gone while they move. */
-const RIDES = '.ink-menu, .pend';
+const RIDES = '.ink-menu, .pend, .sel-cue';
 
 /**
  * What of the page lies over `el` (the place the surface is): each thing's

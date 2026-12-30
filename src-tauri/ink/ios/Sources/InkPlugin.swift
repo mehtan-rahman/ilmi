@@ -697,6 +697,12 @@ final class Sheet: NSObject, PKCanvasViewDelegate {
   }
 }
 
+/// A sheet's strokes as they were when it went, and the names it had from the store.
+struct Unkept {
+  let strokes: [PKStroke]
+  let given: [StrokeMark]
+}
+
 /// Who hears what the Pencil does: the canvases over the web view's pages, or a notebook's surface.
 protocol PenEars: AnyObject {
   func penDown(_ t: UITouch)
@@ -728,7 +734,15 @@ final class PenWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
   func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-    guard touch == nil, let t = touches.first else {
+    // (the Pencil comes down beside a finger that was writing, or a palm taken for one: the Pencil writes)
+    if let had = touch, had.type != .pencil, touches.contains(where: { $0.type == .pencil }) {
+      ears?.penJoined()
+      touch = nil
+      ears?.penUp(rested: 0)
+    }
+    guard touch == nil, let t = touches.first(where: { $0.type == .pencil }) ?? touches.first else {
+      // (a hand laid down beside the Pencil that writes is a palm, whatever fingers may do here)
+      if touch?.type == .pencil { return }
       // a second finger beside the one writing: the two scroll
       ears?.penJoined()
       return
@@ -763,7 +777,13 @@ final class PenWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
 
   override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { finish(touches, event) }
   override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { finish(touches, event) }
-  override func reset() { touch = nil }
+  /// The recogniser is done with, or was let go of without a word (its view went, it was turned off): a stroke still
+  /// going on ends here, as far as it had come. Nothing stays down.
+  override func reset() {
+    guard touch != nil else { return }
+    touch = nil
+    ears?.penUp(rested: 0)
+  }
 }
 
 /// The system's colour wheel while it is up, and the page's asking that waits for it.
@@ -874,6 +894,9 @@ private struct Picked {
 class InkPlugin: Plugin, PenEars {
   private weak var web: WKWebView?
   var webView: WKWebView? { web }
+  /// What was written on sheets that went (their book closed, its tab changed) before it was kept: the page is told, and
+  /// takes it (`take`); a sheet made anew first takes it up again.
+  var left: [String: Unkept] = [:]
   /// The notebooks open as surfaces of their own (87), by the name the page gives each.
   private var surfaces: [String: NoteSurface] = [:]
   private var layer: InkLayer?
@@ -1116,6 +1139,8 @@ class InkPlugin: Plugin, PenEars {
   private let graceFor = 6.0
 
   private func wentAway() {
+    // (what was written in the last seconds is asked for now, while there is time)
+    keepSoon()
     endTask(&grace)
     grace = UIApplication.shared.beginBackgroundTask(withName: "ilmi: the page hears it is hidden") { [weak self] in self?.endGrace() }
     DispatchQueue.main.asyncAfter(deadline: .now() + graceFor) { [weak self] in self?.endGrace() }
@@ -2276,6 +2301,12 @@ class InkPlugin: Plugin, PenEars {
       if LiveInk.compare { lastTurns = turns(k, live) }
       return k
     }
+    note(ours, live)
+    // (PencilKit made its own of the same touches, drawn with no colour: measured too)
+    if LiveInk.compare { lastCompare = ["pencilkit": measure(sensed(theirs), live), "ilmi": measure(ours, live), "raw": live.rawStroke.map { measure($0, live) } ?? []] }
+    return ours
+  }
+  private func note(_ ours: PKStroke, _ live: LiveInk) {
     liveKept += 1
     let round = ours.ink.inkType == .pen || { if #available(iOS 17.0, *) { return ours.ink.inkType == .monoline }; return false }()
     let pts = Array(ours.path)
@@ -2287,11 +2318,14 @@ class InkPlugin: Plugin, PenEars {
     lastRounding = live.rounding
     // (a dev run's measure, on the main thread: only when one asks for it)
     if LiveInk.compare { lastTurns = turns(ours, live) }
-    // (PencilKit made its own of the same touches, drawn with no colour: measured too)
-    if LiveInk.compare { lastCompare = ["pencilkit": measure(sensed(theirs), live), "ilmi": measure(ours, live), "raw": live.rawStroke.map { measure($0, live) } ?? []] }
-    return ours
   }
   private func keep(_ theirs: PKStroke, on s: Sheet) -> PKStroke { keep(theirs, live: s.live) }
+  /// The stroke a surface's Pencil wrote (`Surface.swift`): it is what was drawn; what the checks ask of it is noted.
+  func written(_ ours: PKStroke, _ live: LiveInk) -> PKStroke {
+    note(ours, live)
+    if LiveInk.compare { lastCompare = ["ilmi": measure(ours, live), "raw": live.rawStroke.map { measure($0, live) } ?? []] }
+    return ours
+  }
   private(set) var lastLags: [Double] = []
   private(set) var lastRounding: Double = 0
   private(set) var lastTurns: [Double] = []
@@ -2300,8 +2334,8 @@ class InkPlugin: Plugin, PenEars {
   /// own evening over three pixels: largest and 99th, px), on the glass now.
   private(set) var lastCompare: [String: [Double]] = [:]
   private func measure(_ k: PKStroke, _ live: LiveInk) -> [Double] {
-    guard let c = live.canvas, let g = Geom(k, dark: false) else { return [] }
-    let px = Double(c.zoomScale * (c.window?.screen.scale ?? UIScreen.main.scale) * LiveInk.drawn(scaled: live.scaled))
+    guard let g = Geom(k, dark: false) else { return [] }
+    let px = glassPx(live)
     let t = g.turns(at: px)
     let m = g.places()
     var at: [Double] = [], r: [Double] = []
@@ -2326,8 +2360,11 @@ class InkPlugin: Plugin, PenEars {
   }
   /// A dev run's: how smooth a stroke's outline is as its canvas shows it now (pixels to the point: the canvas's zoom and the screen's).
   private func turns(_ k: PKStroke, _ live: LiveInk) -> [Double] {
-    guard let c = live.canvas, let g = Geom(k, dark: false) else { return [] }
-    return g.turns(at: Double(c.zoomScale * (c.window?.screen.scale ?? UIScreen.main.scale) * LiveInk.drawn(scaled: live.scaled)))
+    Geom(k, dark: false)?.turns(at: glassPx(live)) ?? []
+  }
+  private func glassPx(_ live: LiveInk) -> Double {
+    guard let c = live.canvas else { return Double(live.lastPx) }
+    return Double(c.zoomScale * (c.window?.screen.scale ?? UIScreen.main.scale) * LiveInk.drawn(scaled: live.scaled))
   }
   /// A dev run's: the strokes kept as drawn while written, and those that were PencilKit's (none drawn for them).
   private(set) var liveKept = 0
@@ -2917,7 +2954,8 @@ class InkPlugin: Plugin, PenEars {
             }
             d = read
           }
-          invoke.resolve(Took(took: f.fill(l, d)))
+          f.fill(l, d)
+          invoke.resolve(Took(took: true))
           return
         }
         invoke.reject("no such sheet")
@@ -2961,6 +2999,11 @@ class InkPlugin: Plugin, PenEars {
         if let (f, l) = self.leaf(args.sheet) {
           let (n, data) = f.taken(l)
           invoke.resolve(Taken(strokes: n, drawing: data))
+          return
+        }
+        // a surface's sheet that went before what was written on it was kept
+        if let was = self.left.removeValue(forKey: args.sheet) {
+          invoke.resolve(Taken(strokes: was.strokes.count, drawing: PKDrawing(strokes: was.strokes).dataRepresentation().base64EncodedString()))
           return
         }
         invoke.resolve(Taken(strokes: 0, drawing: nil))
@@ -3055,7 +3098,6 @@ class InkPlugin: Plugin, PenEars {
         LiveInk.asked = CGFloat(t.width)
         if LiveInk.pencilKit, LiveInk.scale != before {
           for s in self.sheets.values where s.box != .zero { _ = s.place(s.box, zoom: s.zoom) }
-          for f in self.surfaces.values { f.replace() }
         }
         // thinner than PencilKit's thinnest: written at its thinnest, and thinned by this much when it is handed over
         self.thin = t.kind == "pen" && CGFloat(t.width) < range.lowerBound ? max(0.1, CGFloat(t.width) / range.lowerBound) : 1
@@ -3361,7 +3403,7 @@ class InkPlugin: Plugin, PenEars {
           s.canvas.tool = LiveInk.unseen(self.ink, scaled: s.vector)
           if s.box != .zero { _ = s.place(s.box, zoom: s.zoom) }
         }
-        for f in self.surfaces.values { f.toolChanged(); f.replace() }
+        for f in self.surfaces.values { f.toolChanged() }
       } else if args.what == "clock-on", let w = self.web?.window {
         LiveClock.shared.start(in: w)
       } else if args.what == "clock-off" {
@@ -3576,6 +3618,11 @@ class InkPlugin: Plugin, PenEars {
   func disown(_ f: NoteSurface) { if surfaces[f.id] === f { surfaces[f.id] = nil } }
 
   /// A sheet of some notebook's surface, by the name its strokes are kept under.
+  func leave(_ id: String, _ what: Unkept) {
+    left[id] = what
+    emit(["kind": "quiet", "sheet": id])
+  }
+
   func leaf(_ id: String) -> (NoteSurface, Leaf)? {
     for f in surfaces.values { if let l = f.leaf(named: id) { return (f, l) } }
     return nil

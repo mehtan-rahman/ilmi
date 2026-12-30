@@ -13,12 +13,15 @@
 // same place of the same sheet was: nothing moves, and the pictures are made again at the new size, sharp, a moment
 // later. The room round and between the sheets grows with the zoom, so what is laid out is what was stretched.
 //
-// The ink. One PencilKit canvas, the size of the view and standing still over it, takes the Pencil: it shows the
-// stroke while it is written, with PencilKit's own latency and prediction, and holds nothing else. When the Pencil
-// lifts the stroke is taken from it, moved into its sheet's own points, kept in the sheet's strokes (still
-// `PKStroke`s: what is stored and synced is unchanged), and drawn by us; the canvas is emptied in the same turn. The
-// eraser, the lasso, shapes, undo and redo work on the sheet's strokes, and what changed is drawn again at once in a
-// patch over the sheet's picture until the picture itself has been made again.
+// The ink. The Pencil is heard by one recogniser (`PenWatch`) and by nothing else: the stroke being written is drawn
+// from its touches (`Live.swift`) in a layer among the sheets, in its sheet's own points, so it scrolls and zooms with
+// them; when the Pencil lifts, that stroke, in the same turn, is the sheet's (still a `PKStroke`: what is stored and
+// synced is unchanged) and a step to undo. Its layer stays until the tiles that show it are on the glass (`inkShown`,
+// by the version of the sheet each batch was drawn from) and leaves in the transaction they come in: never a frame
+// with neither, never one with both. (Until 2026-12-30 a PencilKit canvas took the Pencil too, unseen, and handed over
+// a stroke of its own some time after the lift, for which ilmi's was then put in: a scroll begun in between moved the
+// stroke, one it never handed over stayed on the glass for good and put every one after it out of step.) The
+// eraser, the lasso, shapes, undo and redo work on the sheet's strokes.
 //
 // Memory. A sheet near the view has a picture of the whole of it, as many pixels as the screen shows it with up to a
 // count by the device's memory; zoomed in past that, the picture stays as it is and the part in view is drawn again,
@@ -45,9 +48,8 @@
 // on the page as ink is (multiplied, or screened on a dark page). The Pencil, the live stroke and its smoothing, the
 // eraser, the lasso, shapes, undo and what the page asks of a sheet are this file's, unchanged. A guest draws
 // nothing: the book draws each page's ink into its own tiles with the page (`PdfSurface`, `inkOf`), and a guest
-// tells it what changed (`onInk`); the stroke being written leaves the glass when the book says the tiles under it
-// show it (`inkShown`). What differs is where: the book's zoom is its scroll view's own and stays, so the canvas is
-// told it, and a sheet's points to the screen's are its own (`sOf`), the book's pages being of any size.
+// tells it what changed (`onInk`); the stroke just written leaves the glass when the book says the tiles under it
+// show it (`inkShown`). What differs is where: the book's zoom is its scroll view's own and stays, and a sheet's points to the screen's are its own (`sOf`), the book's pages being of any size.
 
 import PencilKit
 import UIKit
@@ -169,7 +171,7 @@ struct SurfaceState: Encodable {
   let page: Int
   let pages: Int
   let sheets: [LeafState]
-  /// The canvas that takes the Pencil: its zoom, the pixels it draws with to a pixel of the screen, the strokes it holds.
+  /// The zoom strokes are written at, 1, and the strokes on the glass whose tiles are still to come.
   let canvas: [Double]
   /// The bytes the pictures hold, about.
   let memory: Int
@@ -236,8 +238,13 @@ final class Leaf: UIView {
   var dirty = false
   var stepped = false
   var quiet: DispatchWorkItem?
-  /// Moves with every change to what it shows.
+  /// Moves with every change to what it shows: no two changes of any sheet have the same (a sheet made anew never
+  /// goes back to a number a picture was drawn from).
   var ver = 0
+  private static var ticks = 0
+  func change() { Leaf.ticks += 1; ver = Leaf.ticks }
+  /// What the store said while the Pencil was down on it: taken when it lifts.
+  var waiting: PKDrawing?
   /// How far down its lowest stroke reaches, in its points: past its own foot on a pageless notebook's.
   var low: CGFloat = 0
   /// Its whole picture (under its tiles: what shows where they are not yet), and its tiles: bands of the screen's
@@ -257,16 +264,20 @@ final class Leaf: UIView {
   /// What changed of it since a while ago (each the version it made and the rect, its points; none: all of it), what
   /// is not yet drawn again, and whether a batch is being drawn.
   var inkChanges: [(ver: Int, rect: CGRect?)] = []
+  /// The newest change no longer in the list: of a picture older than it, nothing is known but that it may be old.
+  var inkFloor = 0
   var inkPending: CGRect?? = nil
   var inkBusy = false
 
-  init(sheet: Int, id: String) {
+  /// `bare`: a book's page's, which draws nothing itself.
+  init(sheet: Int, id: String, bare: Bool = false) {
     self.sheet = sheet
     self.id = id
     super.init(frame: .zero)
     isUserInteractionEnabled = false
-    isOpaque = true
-    clipsToBounds = true
+    isOpaque = !bare
+    clipsToBounds = !bare
+    if bare { return }
     rest.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "frame": NSNull(), "hidden": NSNull()]
     rest.contentsGravity = .resize
     rest.minificationFilter = .trilinear
@@ -314,7 +325,7 @@ private enum Doing {
   case resize(before: [PKStroke], at: [Int], origin: CGPoint, from: CGPoint, moved: Bool)
 }
 
-final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, UIGestureRecognizerDelegate, PenEars {
+final class NoteSurface: NSObject, UIScrollViewDelegate, UIGestureRecognizerDelegate, PenEars {
   let id: String
   unowned let plugin: InkPlugin
   let view: UIView
@@ -324,12 +335,27 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
   let guest: Bool
   /// What is drawn over the sheets and scrolls with them: the passages' boxes and tags, the lasso's, the eraser's reach.
   let marks = UIView()
-  let canvas = InkCanvas()
-  /// The stroke being written, drawn by ilmi (`Live.swift`).
-  private(set) lazy var live = LiveInk(canvas: canvas)
+  /// The stroke being written, drawn by ilmi (`Live.swift`), in its sheet's points.
+  private(set) lazy var live: LiveInk = {
+    let v = LiveInk(place: { [weak self] in self?.penPlace() }, hang: { [weak self] in self?.hang($0) }, wrote: { [weak self] in self?.wrote = $0 })
+    v.asPage = guest
+    return v
+  }()
+  /// A stroke on the glass that its sheet's tiles do not show yet: its layer, and each sheet it lies on with the version that has it.
+  private final class OnGlass {
+    let box = CALayer()
+    weak var leaf: Leaf?
+    var needs: [Int: Int] = [:]
+  }
+  private var writing: OnGlass?
+  private var glass: [OnGlass] = []
+  /// The stroke whose keeping is going on: the sheets changed by it are what it waits for (`put`).
+  private var keeping: OnGlass?
+  private var wrote: PKStroke?
+  /// (a book's) The page is dark: ink is turned as its print is.
+  private var bookDark = false
   let addButton = UIButton(type: .custom)
   private var watch: PenWatch?
-  private let spare = UndoManager()
 
   private var key = ""
   private var order: [Int] = []
@@ -367,11 +393,6 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
   private weak var lastActive: Leaf?
   private var doing: Doing?
   private var spent = false
-  private var joined = false
-  private var clearing = false
-  /// How many of the canvas's strokes are ours already: left on it while the Pencil was down.
-  private var taken = 0
-  private var swept: DispatchWorkItem?
   private var picked: (leaf: Leaf, at: [Int])?
   /// What the lasso's hold moved from sheet to sheet of a pageless notebook, so that what it holds is kept on one:
   /// each sheet as it was and as it is. Nothing a person did or sees, so no step of its own to undo: it is part of
@@ -380,7 +401,6 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
   private var regroup: [(leaf: Leaf, before: [PKStroke], after: [PKStroke])] = []
   private let held = CALayer()
   private var heldRegion = CGRect.zero
-  private var snap: (leaf: Leaf, until: TimeInterval)?
   private var resting: DispatchWorkItem?
   private var grown: Int?
   /// A pageless notebook's long sheet: how long it is drawn, in the sheet's points (0 for pages), and the lowest thing the store has on it.
@@ -464,7 +484,6 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     guest = true
     super.init()
     made = true
-    live.asPage = true
     // (the Pencil writes; fingers scroll and zoom)
     scroll.panGestureRecognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
     scroll.pinchGestureRecognizer?.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
@@ -475,18 +494,6 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     marks.isUserInteractionEnabled = false
     content.addSubview(marks)
     marks.layer.zPosition = guest ? 30 : 5
-    canvas.backgroundColor = .clear
-    canvas.isOpaque = false
-    canvas.isUserInteractionEnabled = false
-    canvas.isScrollEnabled = false
-    canvas.showsVerticalScrollIndicator = false
-    canvas.showsHorizontalScrollIndicator = false
-    canvas.contentInsetAdjustmentBehavior = .never
-    canvas.delegate = self
-    // (its strokes are taken from it as they are written: what PencilKit would undo on it is nothing)
-    canvas.history = spare
-    canvas.layer.zPosition = 20
-    scroll.addSubview(canvas)
     addButton.setTitle("add page", for: .normal)
     addButton.titleLabel?.font = .systemFont(ofSize: 14, weight: .medium)
     addButton.layer.cornerRadius = 6
@@ -539,7 +546,6 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
       three.require(toFail: pinch)
     }
     setTouchTypes()
-    canvas.tool = LiveInk.unseen(plugin.ink, scaled: true)
   }
 
   func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
@@ -580,8 +586,6 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
       repaint = true
       scroll.backgroundColor = colour(l.desk) ?? .lightGray
       view.backgroundColor = scroll.backgroundColor
-      canvas.overrideUserInterfaceStyle = l.dark ? .dark : .light
-      canvas.layer.compositingFilter = l.dark ? "screenBlendMode" : "multiplyBlendMode"
       for leaf in leaves.values {
         leaf.backgroundColor = colour(l.paper) ?? .white
         leaf.edge(dark: l.dark, run: paper.run)
@@ -601,6 +605,7 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
       for (i, n) in list.enumerated() {
         let l = leaves[n] ?? {
           let fresh = Leaf(sheet: n, id: "p.\(key).\(n)")
+          takeUp(fresh)
           fresh.backgroundColor = colour(look.paper) ?? .white
           fresh.edge(dark: look.dark, run: paper.run)
           content.insertSubview(fresh, belowSubview: marks)
@@ -640,7 +645,7 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
       layOut()
       if let k = keep { go(k, animated: false, exact: true) }
     }
-    if repaint { for l in leaves.values { l.ver += 1; l.restKey = nil; l.restAsked = nil; dropTiles(l) } }
+    if repaint { for l in leaves.values { l.change(); l.restKey = nil; l.restAsked = nil; dropTiles(l) } }
     if let m = a.marks, m != markSpecs { markSpecs = m; drawMarks() } else if relay || moved { drawMarks() }
     if let h = a.holes { holeSpecs = h }
     if pageW > 0 { edgeRun() }
@@ -653,19 +658,16 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
 
   func remove() {
     painters.cancelAllOperations()
+    if down { live.end(); penUp(rested: 0) }
     for l in Array(leaves.values) { retire(l) }
     leaves = [:]
     if guest {
       // (the book's view is the book's: what is ours in it goes)
       if let w = watch { scroll.removeGestureRecognizer(w) }
       for g in [two, three] as [UIGestureRecognizer] { scroll.removeGestureRecognizer(g) }
-      scroll.removeGestureRecognizer(canvas.drawingGestureRecognizer)
       marks.removeFromSuperview()
-      CanvasKeep.letGo(canvas)
       return
     }
-    // (the canvas on its own first, kept a turn: let go with the view it lies in, in one go, it crashed the app: `CanvasKeep`)
-    CanvasKeep.letGo(canvas)
     view.removeFromSuperview()
   }
 
@@ -673,6 +675,10 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     if picked?.leaf === l || regroup.contains(where: { $0.leaf === l }) { unpick() }
     if l.stepped { plugin.forget() }
     l.quiet?.cancel()
+    // (what was written on it and not yet kept outlives it: the page asks the plugin for it, `InkPlugin.left`)
+    if let d = l.waiting { l.waiting = nil; merge(l, d) }
+    if l.dirty { l.dirty = false; plugin.leave(l.id, Unkept(strokes: l.model, given: l.given)) }
+    inkShown(l.sheet, Int.max)
     l.removeFromSuperview()
   }
 
@@ -849,7 +855,7 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     centre()
     CATransaction.commit()
     rebasing = false
-    placeCanvas()
+    seatGlass()
     ring()
   }
 
@@ -866,17 +872,60 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
   private func sizeOf(_ l: Leaf) -> CGSize { guest ? l.pts : CGSize(width: CGFloat(paper.w), height: CGFloat(paper.h)) }
   /// Not in a zoom: the Pencil writes. (A notebook's zoom ends at one; a book's stays what it is.)
   private var steady: Bool { guest ? !(scroll.isZooming || scroll.isZoomBouncing) : abs(scroll.zoomScale - 1) < 0.0005 }
-  /// The screen's points to a point of what the canvas holds.
-  private var canvasK: CGFloat = 1
-  /// The canvas's points (what PencilKit hands over) to a sheet's, as the canvas stands now.
-  private func canvasTo(_ l: Leaf) -> CGAffineTransform {
-    let o = scroll.contentOffset, k = canvasK, sl = sOf(l)
-    func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-      let v = scroll.convert(CGPoint(x: x * k + o.x, y: y * k + o.y), to: l)
-      return CGPoint(x: v.x / sl, y: v.y / sl)
+  /// Where the stroke being written is (`Live.swift`).
+  private func penPlace() -> LivePlace? {
+    guard let l = active else { return nil }
+    return LivePlace(view: l, unit: sOf(l), glass: ks(l), px: ks(l) * screen, dark: guest ? bookDark : look.dark)
+  }
+
+  /// The layer a stroke is drawn in as it is written: among the sheets, in its sheet's points, laid on what is under
+  /// it as the tiles will lay it (a highlighter multiplied, a pen as it is; on dark paper, lightening).
+  private func hang(_ layer: CALayer) {
+    guard let l = active else { return }
+    let g = OnGlass()
+    g.leaf = l
+    let marker = plugin.ink.inkType == .marker
+    let still: [String: CAAction] = ["position": NSNull(), "bounds": NSNull(), "transform": NSNull(), "sublayers": NSNull()]
+    g.box.actions = still
+    g.box.anchorPoint = .zero
+    g.box.zPosition = 20
+    g.box.compositingFilter = guest ? (marker ? (bookDark ? "screenBlendMode" : "multiplyBlendMode") : nil) : look.dark ? "screenBlendMode" : (marker ? "multiplyBlendMode" : nil)
+    // (cut where its page ends, as it will be drawn; a pageless notebook's runs on)
+    g.box.masksToBounds = !paper.run
+    g.box.addSublayer(layer)
+    CATransaction.begin(); CATransaction.setDisableActions(true)
+    seat(g)
+    content.layer.addSublayer(g.box)
+    CATransaction.commit()
+    writing = g
+  }
+  private func seat(_ g: OnGlass) {
+    guard let l = g.leaf else { return }
+    let k = sOf(l)
+    g.box.bounds = CGRect(origin: .zero, size: sizeOf(l))
+    g.box.setAffineTransform(CGAffineTransform(scaleX: k, y: k))
+    g.box.position = l.frame.origin
+  }
+  /// The strokes on the glass laid where their sheets are now.
+  private func seatGlass() {
+    CATransaction.begin(); CATransaction.setDisableActions(true)
+    for g in glass { seat(g) }
+    if let g = writing { seat(g) }
+    CATransaction.commit()
+  }
+
+  /// The tiles on the glass show sheet `sheet` as it was at version `ver`: the strokes that were waiting for that leave
+  /// it now, in the caller's transaction.
+  func inkShown(_ sheet: Int, _ ver: Int) {
+    if glass.isEmpty { return }
+    CATransaction.begin(); CATransaction.setDisableActions(true)
+    glass.removeAll { g in
+      if let v = g.needs[sheet], v <= ver { g.needs[sheet] = nil }
+      if !g.needs.isEmpty { return false }
+      g.box.removeFromSuperlayer()
+      return true
     }
-    let c0 = at(0, 0), c1 = at(1, 0), c2 = at(0, 1)
-    return CGAffineTransform(a: c1.x - c0.x, b: c1.y - c0.y, c: c2.x - c0.x, d: c2.y - c0.y, tx: c0.x, ty: c0.y)
+    CATransaction.commit()
   }
 
   /// Narrower than the view, the pages stand in its middle.
@@ -887,57 +936,9 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     if scroll.contentInset.left != inset { scroll.contentInset = UIEdgeInsets(top: 0, left: inset, bottom: 0, right: 0) }
   }
 
-  /// The canvas placed again (a dev run's change of who draws the pen).
-  func replace() { placeCanvas() }
-
-  /// The canvas that takes the Pencil: over the view, standing still, drawing a point of a sheet as large as the sheets are laid out.
-  private func placeCanvas() {
-    let v = scroll.bounds.size
-    guard v.width > 0, v.height > 0 else { return }
-    // (PencilKit's own drawing draws in a space `LiveInk.scale` times as large: `LiveInk.pencilKit`)
-    // (a book's: the screen's points to a point of the page in the middle of the view, at its zoom)
-    if guest {
-      let mid = scroll.convert(CGPoint(x: scroll.bounds.midX, y: scroll.bounds.midY), to: content)
-      let near = leaves.values.min { abs($0.frame.midY - mid.y) < abs($1.frame.midY - mid.y) }
-      canvasK = (near?.sc ?? 1) * scroll.zoomScale
-    } else {
-      canvasK = s
-    }
-    let drawn = LiveInk.drawn(scaled: true)
-    let px = v.width * v.height * screen * screen
-    // as many of its pixels to the screen's as memory allows, up to two; and no more than keeps its zoom within
-    // PencilKit's (`NoteSurface.pkMost`): past it the canvas stays at that zoom, whatever it is told
-    var k = max(1, min(2, (Sheet.most / max(px, 1)).squareRoot()))
-    k = max(1, min(k, NoteSurface.pkMost * drawn / max(canvasK, 0.0001)))
-    let size = CGSize(width: (v.width * k * screen).rounded() / screen, height: (v.height * k * screen).rounded() / screen)
-    canvas.transform = .identity
-    canvas.bounds = CGRect(origin: .zero, size: size)
-    canvas.transform = CGAffineTransform(scaleX: v.width / size.width, y: v.height / size.height)
-    let zz = min(canvasK * k / drawn, NoteSurface.pkMost)
-    if abs(canvas.zoomScale - zz) > 0.00001 {
-      canvas.maximumZoomScale = max(canvas.maximumZoomScale, zz)
-      canvas.minimumZoomScale = min(canvas.minimumZoomScale, zz)
-      canvas.zoomScale = zz
-      canvas.minimumZoomScale = zz
-      canvas.maximumZoomScale = zz
-    }
-    // what is taken off the canvas is read at the zoom it has, not the one it was told: told more than PencilKit
-    // allows, it had stayed at ten, and every stroke kept was moved down and right of where it was written, the
-    // farther the more (2026-11-22: "it gets translated towards the bottom right ... after i lift the pen")
-    canvasK = canvas.zoomScale * drawn / (size.width / v.width)
-    if canvas.contentSize != size { canvas.contentSize = size }
-    if canvas.contentOffset != .zero { canvas.contentOffset = .zero }
-    pin()
-  }
-
-  /// The most PencilKit's canvas zooms: told more, it stays here (measured: told 15.2, it was 10).
-  static let pkMost: CGFloat = 10
-
-  /// What stands still over the pages, put where the view is.
+  /// The view may have another size.
   func pin() {
     let b = scroll.bounds
-    let c = CGPoint(x: b.midX, y: b.midY)
-    if canvas.center != c { canvas.center = c }
     if guest { return }
     if laidFor != b.size, made, !rebasing {
       // the view has another size (the iPad turned, the tree opened): laid out again, the same place at the top
@@ -1158,6 +1159,7 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     for l in leaves.values {
       let f = l.frame
       if f.maxY >= near.minY, f.minY <= near.maxY {
+        if guest, l.superview == nil { content.insertSubview(l, belowSubview: marks) }
         if !l.loaded, !l.asked { l.asked = true; want.append(l.id) }
         if !guest { refresh(l, vis: vis) }
       } else {
@@ -1166,6 +1168,7 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
         if paper.run, !l.loaded, !l.asked, f.maxY < near.minY, f.maxY >= near.minY - CGFloat(NoteSurface.runsOver) * pageH { l.asked = true; want.append(l.id) }
       }
       if f.maxY < far.minY || f.minY > far.maxY {
+        if guest { if l.superview != nil, l !== active, picked?.leaf !== l { l.removeFromSuperview() }; continue }
         if l.rest.contents != nil || !l.tiles.isEmpty || l.staleBox != nil {
           CATransaction.begin()
           CATransaction.setDisableActions(true)
@@ -1214,21 +1217,18 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
       key = k
       for l in leaves.values { l.id = "p.\(k).\(l.sheet)" }
     }
-    let blend = dark ? "screenBlendMode" : "multiplyBlendMode"
-    canvas.overrideUserInterfaceStyle = dark ? .dark : .light
-    canvas.layer.compositingFilter = blend
+    bookDark = dark
     let list = pages.map { $0.n }
     var next: [Int: Leaf] = [:]
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     for (i, p) in pages.enumerated() {
       let l = leaves[p.n] ?? {
-        let fresh = Leaf(sheet: p.n, id: "p.\(key).\(p.n)")
+        // (in the book's content only while it is near the view, `tend`: a long book has a thousand of them)
+        let fresh = Leaf(sheet: p.n, id: "p.\(key).\(p.n)", bare: true)
         fresh.backgroundColor = .clear
-        fresh.isOpaque = false
-        fresh.rest.isOpaque = false
         fresh.layer.zPosition = 20
-        content.insertSubview(fresh, belowSubview: marks)
+        takeUp(fresh)
         return fresh
       }()
       l.index = i
@@ -1244,23 +1244,31 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     order = list
     marks.frame = content.bounds
     CATransaction.commit()
-    placeCanvas()
+    seatGlass()
+    ring()
     tend()
   }
 
-  /// A book's zoom has ended: the canvas told it, and the pictures made at it.
-  func zoomEnded() {
-    guard guest else { return }
-    placeCanvas()
-    if picked != nil { ring(); tellPicked() }
+  /// A book's pages are at another zoom: the lasso's box is as thin on the glass as it was; and when they rest, the
+  /// page is told where what is held lies.
+  func zoomed(rest: Bool) {
+    guard guest, picked != nil else { return }
+    ring()
+    if rest { tellPicked() }
   }
+  /// A book's pages came to rest: what is held is somewhere else on the glass.
+  func rested() { if picked != nil, !down { tellPicked() } }
 
-  /// (a book's) What changed of a page's ink, its rect in the page's points (none: all of it): the book draws the
-  /// tiles under it again.
-  var onInk: ((Int, CGRect?) -> Void)?
+  /// (a book's) What changed of a page's ink, the version it made and its rect in the page's points (none: all of
+  /// it): the book draws the tiles under it again, and says when they show it (`inkShown`).
+  var onInk: ((Int, Int, CGRect?) -> Void)?
+
 
   /// (a book's) A page's strokes to draw with the page, as they are now: what the lasso holds is not among them (it
   /// is carried in a picture of its own), and nothing for a page whose strokes the store has not yet given.
+  /// The version of a page's ink as it is now (`inkShown`).
+  func version(of n: Int) -> Int { leaves[n]?.ver ?? Int.max }
+
   func inkOf(page n: Int) -> [Geom] {
     guard let l = leaves[n] else { return [] }
     if l.lifted.isEmpty { return l.geoms }
@@ -1269,16 +1277,6 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
 
   /// Whether a page's strokes have been given by the store.
   func inkLoaded(page n: Int) -> Bool { leaves[n]?.loaded ?? false }
-
-  /// (a book's) The book's tiles show the ink as it is: what PencilKit held of the stroke just written, and ilmi's
-  /// live stroke with it, leave the glass now, in the transaction those tiles appear in.
-  func inkShown() {
-    guard sweepWhenShown, !down else { return }
-    sweepWhenShown = false
-    sweep(flushing: false)
-  }
-  /// The stroke just written waits on the glass for the book's tiles to show it (`inkShown`; at most half a second).
-  private var sweepWhenShown = false
 
   /// A sheet's whole picture asked for where it is not of the sheet as it is now (one at a time: while one is made
   /// the sheet may change again and again, under the eraser), and its tiles over what is in view and about it.
@@ -1330,6 +1328,8 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
   /// layout before let go once these cover what is in view.
   private func tiles(_ l: Leaf, vis: CGRect) {
     relayTiles(l)
+    // (what changed while a pinch stretched the sheets is drawn now that they are laid out)
+    if l.inkPending != nil, !l.inkBusy { drawTiles(l) }
     let part = vis.intersection(l.frame).offsetBy(dx: -l.frame.minX, dy: -l.frame.minY)
     if part.isNull || part.width <= 0 || part.height <= 0 { return }
     let around = part.insetBy(dx: -vis.width * 0.25, dy: -vis.height * 0.5)
@@ -1398,7 +1398,8 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
 
   /// Whether a sheet changed after version `ver` where `r` (its points) lies.
   private func changed(_ l: Leaf, since ver: Int, in r: CGRect) -> Bool {
-    l.inkChanges.contains { $0.ver > ver && ($0.rect == nil || $0.rect!.insetBy(dx: -2, dy: -2).intersects(r)) }
+    if ver < l.inkFloor { return true }
+    return l.inkChanges.contains { $0.ver > ver && ($0.rect == nil || $0.rect!.insetBy(dx: -2, dy: -2).intersects(r)) }
   }
 
   /// The sheet is laid out at another size: its tiles there are stretched to it, until those of this size cover
@@ -1436,6 +1437,9 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     l.tiles = [:]
     l.tileAsked = []
     l.tileLayout = 0
+    // (nothing of it is on the glass any more, and what comes next is drawn from it as it is)
+    l.inkPending = nil
+    inkShown(l.sheet, l.ver)
   }
 
   /// What changed of a sheet (`r` its points; none: all of it): its tiles under the change drawn again, those over
@@ -1443,15 +1447,16 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
   /// glass (`inkShown`). What changes while they are drawn goes into the next batch.
   private func inkDirty(_ l: Leaf, _ r: CGRect?) {
     l.inkChanges.append((l.ver, r))
-    if l.inkChanges.count > 64 { l.inkChanges.removeFirst(l.inkChanges.count - 64) }
+    while l.inkChanges.count > 64 { l.inkFloor = l.inkChanges.removeFirst().ver }
     if let was = l.inkPending { l.inkPending = (was == nil || r == nil) ? .some(nil) : .some(was!.union(r!)) } else { l.inkPending = .some(r) }
     drawTiles(l)
   }
 
   private func drawTiles(_ l: Leaf) {
-    guard !l.inkBusy, let pend = l.inkPending else { return }
+    // (while a pinch stretches the sheets the change waits, the stroke on the glass going with them: `tiles`)
+    guard !l.inkBusy, made, l.tileLayout == Int((s * 100000).rounded()), abs(scroll.zoomScale - 1) < 0.0005, let pend = l.inkPending else { return }
     l.inkPending = nil
-    guard made, l.tileLayout == Int((s * 100000).rounded()), abs(scroll.zoomScale - 1) < 0.0005 else { inkShown(); tend(); return }
+    let ver = l.ver
     let vis = visible().intersection(l.frame).offsetBy(dx: -l.frame.minX, dy: -l.frame.minY)
     let inView = pend.map { CGRect(x: $0.minX * s, y: $0.minY * s, width: $0.width * s, height: $0.height * s).insetBy(dx: -2, dy: -2) } ?? l.bounds
     var targets: [(at: String, b: CGRect)] = []
@@ -1465,7 +1470,7 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
         if l.tiles[at] == nil { targets.append((at, b)) }
       }
     }
-    if targets.isEmpty { inkShown(); return }
+    if targets.isEmpty { inkShown(l.sheet, ver); return }
     l.inkBusy = true
     let jobs = targets.map { (at: $0.at, b: $0.b, job: job(l, region: region($0.b), pw: Int($0.b.width), ph: Int($0.b.height))) }
     let lay = l.tileLayout
@@ -1481,16 +1486,20 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
           if let img = img { got[j.at] = img }
           left -= 1
           guard left == 0 else { return }
+          CATransaction.begin(); CATransaction.setDisableActions(true)
           if l.tileLayout == lay {
-            CATransaction.begin(); CATransaction.setDisableActions(true)
             for j in jobs { if let img = got[j.at] { l.tileAsked.remove(j.at); self.lay(tile: img, at: j.at, j.b, on: l) } }
-            CATransaction.commit()
+            self.inkShown(l.sheet, ver)
+          } else if l.tileLayout != 0 {
+            // (laid out at another size meanwhile: drawn again at it, and only then is it shown)
+            if case .none = l.inkPending { l.inkPending = .some(pend) } else if let was = l.inkPending { l.inkPending = .some(was.flatMap { w in pend.map { w.union($0) } }) }
           }
+          CATransaction.commit()
           self.shown.append(CACurrentMediaTime())
           self.readyAt.append(ready.at)
           if self.shown.count > 200 { self.shown.removeFirst(self.shown.count - 200); self.readyAt.removeFirst(self.readyAt.count - 200) }
-          self.inkShown()
           l.inkBusy = false
+          if l.tileLayout != lay { self.tend() }
           self.drawTiles(l)
         }
       }
@@ -1571,24 +1580,37 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     l.model = kept
   }
 
+  /// Strokes as the store will give them back: one new to the sheet is taken through PencilKit's own writing and
+  /// reading of it once, now (a tenth of a millisecond), so what comes back is known for the same stroke
+  /// (`StrokeMark`), and a step to undo finds it.
+  private func asKept(_ strokes: [PKStroke], on l: Leaf) -> [PKStroke] {
+    let here = Set(l.model.map { StrokeMark($0) })
+    return strokes.map { k in
+      if here.contains(StrokeMark(k)) { return k }
+      return (try? PKDrawing(data: PKDrawing(strokes: [k]).dataRepresentation()))?.strokes.first ?? k
+    }
+  }
+
   /// A sheet holds these strokes from now on: drawn at once where they differ (`dirty`, in its points), and its pictures made again.
   private func put(_ l: Leaf, _ strokes: [PKStroke], dirty: CGRect?, told: Bool = true) {
-    l.model = strokes
+    l.model = told ? asKept(strokes, on: l) : strokes
     regeom(l)
-    l.ver += 1
+    l.change()
+    keeping?.needs[l.sheet] = l.ver
     if dirty != nil {
       lastPutAt = ProcessInfo.processInfo.systemUptime
       puts.append(lastPutAt)
       if puts.count > 200 { puts.removeFirst(puts.count - 200) }
     }
-    if guest { onInk?(l.sheet, dirty) } else { inkDirty(l, dirty) }
+    if guest { onInk?(l.sheet, l.ver, dirty) } else { inkDirty(l, dirty) }
     // (a pageless sheet's strokes run on over the next, and a tall one over those after: as far as they reach now,
     // or reached before this)
     let low = l.geoms.map({ $0.box.maxY }).max()
     let reached = max(low ?? 0, l.low, dirty?.maxY ?? 0)
     l.low = low ?? 0
     for n in under(l, low: reached) {
-      n.leaf.ver += 1
+      n.leaf.change()
+      if keeping != nil, dirty.map({ $0.maxY > n.up }) ?? true { keeping?.needs[n.leaf.sheet] = n.leaf.ver }
       if let d = dirty { if d.maxY > n.up { inkDirty(n.leaf, d.offsetBy(dx: 0, dy: -n.up)) } } else { inkDirty(n.leaf, nil) }
     }
     // (and the long sheet is a little longer than what is written on it)
@@ -1604,6 +1626,18 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
   private func changed(_ l: Leaf) {
     plugin.historySoon()
     if !(down && active === l), ProcessInfo.processInfo.systemUptime < plugin.hurry { plugin.keepSoon(); return }
+    wait(l)
+  }
+
+  /// What was written on this sheet when it last went, and had not been kept yet, is on it again: the store's is laid
+  /// with it when it comes (`merge`).
+  private func takeUp(_ l: Leaf) {
+    guard let was = plugin.left.removeValue(forKey: l.id) else { return }
+    l.model = was.strokes
+    l.given = was.given
+    regeom(l)
+    l.change()
+    l.dirty = true
     wait(l)
   }
 
@@ -1639,13 +1673,23 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     register(l, from: before, to: after)
   }
 
+  /// Undone, what the step took away is there again and what it brought is not: whatever else came to the sheet since
+  /// (written on another device) stays.
   private func register(_ l: Leaf, from before: [PKStroke], to after: [PKStroke]) {
     l.stepped = true
     plugin.history.registerUndo(withTarget: self) { [weak l] me in
       guard let l = l, me.leaves[l.sheet] === l else { return }
       me.unpick()
-      me.put(l, before, dirty: me.box(of: before + after))
-      me.step(l, from: after, to: before)
+      let now = l.model
+      let had = before.map { StrokeMark($0) }, got = after.map { StrokeMark($0) }
+      let hadSet = Set(had), gotSet = Set(got)
+      var next: [PKStroke] = now.filter { let m = StrokeMark($0); return hadSet.contains(m) || !gotSet.contains(m) }
+      let there = Set(next.map { StrokeMark($0) })
+      // (each where it lay among the others, as near as they are still there)
+      for (i, k) in before.enumerated() where !gotSet.contains(had[i]) && !there.contains(had[i]) { next.insert(k, at: min(i, next.count)) }
+      let moved = zip(before, had).filter { !gotSet.contains($0.1) }.map { $0.0 } + zip(after, got).filter { !hadSet.contains($0.1) }.map { $0.0 }
+      me.put(l, next, dirty: me.box(of: moved))
+      me.step(l, from: now, to: l.model)
     }
     plugin.historySoon()
   }
@@ -1687,20 +1731,36 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
 
   func leaf(named id: String) -> Leaf? { leaves.values.first { $0.id == id } }
 
-  /// What the store holds of a sheet. False when it is being written on, or holds what was not yet kept.
-  func fill(_ l: Leaf, _ d: PKDrawing) -> Bool {
+  /// What the store holds of a sheet. What was written here and not yet kept stays with it; under the Pencil it is
+  /// taken when it lifts.
+  func fill(_ l: Leaf, _ d: PKDrawing) {
     // (the store's word on a sheet the lasso's hold had rearranged: the hold goes, and the sheets are as they were)
     if regroup.contains(where: { $0.leaf === l }) { unpick() }
-    if l.dirty || (down && active === l) { return false }
-    let marks = d.strokes.map { StrokeMark($0) }
     l.loaded = true
-    if marks == l.model.map({ StrokeMark($0) }) { l.given = marks; return true }
-    if l.stepped { plugin.forget() }
+    if down && active === l { l.waiting = d; return }
+    merge(l, d)
+  }
+
+  private func merge(_ l: Leaf, _ d: PKDrawing) {
+    let marks = d.strokes.map { StrokeMark($0) }
+    let mine = l.model.map { StrokeMark($0) }
+    if marks == mine { l.given = marks; l.dirty = false; return }
+    var next = d.strokes
+    if l.dirty {
+      // (what the store has that this sheet was not given comes in, under what is here; what was erased here since
+      // the store last heard stays erased, what was written stays written)
+      let known = Set(l.given), here = Set(mine)
+      next = zip(d.strokes, marks).filter { !known.contains($0.1) && !here.contains($0.1) }.map { $0.0 } + l.model
+    }
+    let after = Set(next.map { StrokeMark($0) }), was = Set(mine)
+    // (a step to undo is of strokes that are here: with one of them gone by the store's word there is none)
+    if l.stepped, !was.isSubset(of: after) { plugin.forget() }
     if picked?.leaf === l { unpick() }
+    let gone = l.model.filter { !after.contains(StrokeMark($0)) }, came = next.filter { !was.contains(StrokeMark($0)) }
     l.given = marks
-    put(l, d.strokes, dirty: nil, told: false)
-    l.dirty = false
-    return true
+    put(l, next, dirty: box(of: gone + came), told: false)
+    l.dirty = l.model.map { StrokeMark($0) } != marks
+    if l.dirty { wait(l) }
   }
 
   func taken(_ l: Leaf) -> (Int, String?) {
@@ -1723,13 +1783,11 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
   func toolChanged() {
     if down, let l = active, doing != nil { finish(l); spent = true }
     unpick()
-    canvas.tool = LiveInk.unseen(plugin.ink, scaled: true)
     setTouchTypes()
   }
 
   func setTouchTypes() {
     watch?.allowedTouchTypes = plugin.penTypes
-    canvas.drawingPolicy = plugin.fingerWrites ? .anyInput : .pencilOnly
     // where a finger writes, two scroll
     scroll.panGestureRecognizer.minimumNumberOfTouches = plugin.fingerWrites ? 2 : 1
   }
@@ -1743,13 +1801,10 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     }
   }
 
-  /// A dev run's: a stroke of a sheet (its points) given to the canvas as if PencilKit had just taken it from the
-  /// Pencil there: it comes to the sheet the way a written one does (`canvasViewDrawingDidChange`), pressure and all.
+  /// A dev run's: a stroke of a sheet (its points), pressure and all, kept as a written one is.
   func hand(_ l: Leaf, _ k: PKStroke) {
-    var m = k
-    m.transform = k.transform.concatenating(canvasTo(l).inverted())
     lastActive = l
-    canvas.drawing = PKDrawing(strokes: canvas.drawing.strokes + [m])
+    keepWritten(l, plugin.sensed(k), nil)
   }
 
   func wipe(_ l: Leaf) { put(l, [], dirty: box(of: l.model)) }
@@ -1796,19 +1851,12 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     return l
   }
 
-  /// Every touch passes here first: the canvas's recogniser is on only where the Pencil writes.
+  /// Every touch passes here first: the page hears that the pages were touched (once a touch: this is asked more than
+  /// once for each), and what it has open that closes at a press anywhere else, a menu, a tool's settings, closes.
   func arm(_ point: CGPoint) {
-    // the page hears that the pages were touched (once a touch: this is asked more than once for each): what it has
-    // open that closes at a press anywhere else, a menu, a tool's settings, closes
     let now = ProcessInfo.processInfo.systemUptime
     if now - touchedAt > 0.12 { plugin.emit(["kind": "surface", "id": id, "what": "touch"]) }
     touchedAt = now
-    if down { return }
-    let g = canvas.drawingGestureRecognizer
-    if g.view !== scroll { scroll.addGestureRecognizer(g) }
-    let p = view.convert(point, to: content)
-    let on = !plugin.ours && steady && leaf(at: p) != nil
-    if g.isEnabled != on { g.isEnabled = on }
   }
 
   private func isPen(_ t: UITouch) -> Bool { t.type == .pencil || plugin.fingerWrites }
@@ -1819,13 +1867,18 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
   }
 
   func penDown(_ t: UITouch) {
-    // a pen's or a highlighter's stroke: drawn here as it is written, wherever PencilKit takes it (zoomed too, and off
-    // the sheets: what PencilKit writes is drawn with no colour, `Live.swift`)
-    if LiveInk.ours, isPen(t), plugin.tool.kind == "pen" || plugin.tool.kind == "highlighter" {
-      live.scaled = true
-      live.begin(plugin.ink, width: CGFloat(plugin.tool.width), sense: plugin.tool.sense.map { CGFloat($0) })
+    guard isPen(t), !down else { return }
+    if t.type == .pencil {
+      // the Pencil writes: the pages stand still under it. A palm's scroll or pinch ends (it is no scroll), and pages
+      // still coasting stop where they are
+      scroll.panGestureRecognizer.isEnabled = false
+      scroll.pinchGestureRecognizer?.isEnabled = false
+      if !guest, !steady { settling = true; rebase() }
     }
-    guard isPen(t), steady else { return }
+    halt()
+    var began = false
+    defer { if !began { letScroll() } }
+    guard steady || (guest && t.type == .pencil) else { return }
     let q = t.location(in: content)
     guard var l = leaf(at: q) else { return }
     // what the lasso holds may lie over where two of a pageless notebook's sheets meet: pressed there, it is its own sheet's
@@ -1834,23 +1887,15 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
       if b.insetBy(dx: -8 / s, dy: -8 / s).contains(at) || hypot(at.x - b.maxX, at.y - b.maxY) <= plugin.gripReach / s { l = k.leaf }
     }
     down = true
+    began = true
     downAt = ProcessInfo.processInfo.systemUptime
     active = l
     lastActive = l
     spent = false
-    joined = false
     doing = nil
-    snap = nil
     l.quiet?.cancel()
-    // the Pencil writes: the pages stand still under it (a palm is not a scroll)
-    if t.type == .pencil {
-      scroll.panGestureRecognizer.isEnabled = false
-      scroll.pinchGestureRecognizer?.isEnabled = false
-    }
     let p = point(t, in: l)
     let tool = plugin.tool
-    // the eraser and the lasso work on what is ours: nothing of PencilKit's is left over it
-    if tool.kind == "eraser" || tool.kind == "select" { sweep() }
     if tool.kind == "eraser" {
       unpick()
       doing = .erase(before: [:], last: p)
@@ -1881,6 +1926,8 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
       }
     } else {
       unpick()
+      wrote = nil
+      live.begin(plugin.ink, width: CGFloat(tool.width), sense: tool.sense.map { CGFloat($0) })
     }
     let on = content.convert(q, to: view)
     plugin.emit(["kind": "begin", "sheet": l.id, "host": id, "fresh": false, "x": on.x, "y": on.y, "top": l.frame.minY])
@@ -1894,23 +1941,36 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     }
   }
 
+  /// Pages that coast, or are being carried somewhere, stop where they are.
+  private func halt() {
+    guard scroll.isDecelerating || scroll.isDragging || scroll.isTracking || moving else { if guest { onHalt?(false) }; return }
+    let i = scroll.contentInset, v = scroll.bounds.size, c = scroll.contentSize
+    let o = scroll.contentOffset
+    let to = CGPoint(x: min(max(o.x, -i.left), max(-i.left, c.width - v.width + i.right)), y: min(max(o.y, -i.top), max(-i.top, c.height - v.height + i.bottom)))
+    scroll.setContentOffset(to, animated: false)
+    if guest { onHalt?(true) } else { stir(false) }
+  }
+  /// (a book's) The Pencil comes down: its pages were moving and have been stopped (true), or were not.
+  var onHalt: ((Bool) -> Void)?
+  private func letScroll() {
+    if !scroll.panGestureRecognizer.isEnabled { scroll.panGestureRecognizer.isEnabled = true }
+    if let p = scroll.pinchGestureRecognizer, !p.isEnabled { p.isEnabled = true }
+  }
+
   func penSample(_ t: UITouch, _ event: UIEvent?, ended: Bool) {
-    guard LiveInk.ours, live.writing else { return }
+    guard live.writing else { return }
     live.add(t, event, ended: ended)
   }
 
   func penJoined() {
-    // (what began is no stroke: it goes from the glass)
-    live.cancel()
     guard down, !spent else { return }
-    spent = true
-    joined = true
-    hide(loop)
     // a second finger beside the one that writes: the two scroll, and what the first began is no stroke
-    if doing == nil {
-      let g = canvas.drawingGestureRecognizer
-      if g.isEnabled { g.isEnabled = false; g.isEnabled = true }
-    }
+    spent = true
+    hide(loop)
+    live.cancel()
+    writing?.box.removeFromSuperlayer()
+    writing = nil
+    wrote = nil
   }
 
   func penMoved(_ t: UITouch) {
@@ -1950,25 +2010,26 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     active = nil
     resting?.cancel()
     resting = nil
-    scroll.panGestureRecognizer.isEnabled = true
-    scroll.pinchGestureRecognizer?.isEnabled = true
-    if doing == nil, !plugin.ours { plugin.lastShape = nil }
-    if doing == nil, !plugin.ours, plugin.tool.snap == true, rested >= plugin.restFor {
-      snap = (l, ProcessInfo.processInfo.systemUptime + 1.5)
+    letScroll()
+    if let k = wrote, let g = writing {
+      wrote = nil
+      writing = nil
+      glass.append(g)
+      plugin.lastShape = nil
+      let on = keepWritten(l, plugin.written(k, live), g)
+      // (a shape in the main thread's next turn: a step of its own to undo, the stroke as it was written under it)
+      if plugin.tool.snap == true, rested >= plugin.restFor {
+        let count = on.model.count
+        DispatchQueue.main.async { [weak self, weak on] in
+          guard let self = self, let l = on, l.model.count == count, !self.down else { return }
+          self.shape(l)
+        }
+      }
     }
     finish(l)
+    if let d = l.waiting { l.waiting = nil; merge(l, d) }
     plugin.emit(["kind": "end", "sheet": l.id])
     wait(l)
-    // what was left on the canvas under the Pencil goes once it has been up a moment (the stroke just ended is handed over by then)
-    if taken > 0 {
-      swept?.cancel()
-      let item = DispatchWorkItem { [weak self] in
-        guard let self = self, !self.down, self.taken >= self.canvas.drawing.strokes.count else { return }
-        self.sweep()
-      }
-      swept = item
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: item)
-    }
   }
 
   private func finish(_ l: Leaf) {
@@ -1990,68 +2051,26 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     }
   }
 
-  // ── PencilKit hands a stroke over ──
+  // ── a stroke written ──
 
-  func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
-    // (the canvas emptied, in the turn the sheets show what it held: what was drawn of it here goes with it)
-    if LiveInk.ours, canvasView.drawing.strokes.isEmpty { live.clearGlass() }
-    if clearing { return }
-    let all = canvasView.drawing.strokes
-    if all.count <= taken { taken = all.count; return }
-    // PencilKit hands a stroke over a moment after it ends, and by then the next may be under the Pencil:
-    // only what it has not handed over before is new
-    let strokes = Array(all[taken...])
-    defer {
-      // the canvas is emptied only with no Pencil on the glass: emptied under one, the stroke being written is lost;
-      // over a book's page, when the book's tiles show the stroke (`inkShown`), so it is never off the glass between
-      if down { taken = all.count } else { holdForTiles() }
-    }
-    if joined { joined = false; return }
-    // the canvas stands over the view: a point of it is a point of the view, as large as the sheets are laid out
-    let o = scroll.contentOffset
-    guard let first = strokes.first?.path.first?.location.applying(strokes[0].transform) else { return }
-    let at = scroll.convert(CGPoint(x: first.x * canvasK + o.x, y: first.y * canvasK + o.y), to: content)
-    guard let l = active ?? lastActive ?? leaf(at: at) else { return }
-    let by = canvasTo(l)
-    let moved = strokes.map { k -> PKStroke in var m = plugin.keep(k, live: live); m.transform = m.transform.concatenating(by); return m }
+  /// The stroke the Pencil wrote is its sheet's now; its layer on the glass (`g`) waits for the tiles that show it.
+  @discardableResult
+  private func keepWritten(_ l: Leaf, _ k: PKStroke, _ g: OnGlass?) -> Leaf {
     let before = l.model
-    let on = commit(l, from: before, to: before + moved, moved: Array(before.count..<before.count + moved.count), dirty: box(of: moved)).leaf
-    if let w = snap, w.leaf === l {
-      snap = nil
-      plugin.lastShape = nil
-      // (in the main thread's next turn: a step of its own to undo, the stroke as it was written under it)
-      if ProcessInfo.processInfo.systemUptime < w.until, moved.count == 1 {
-        let count = on.model.count
-        DispatchQueue.main.async { [weak self, weak on] in
-          guard let self = self, let l = on, l.model.count == count, !self.down else { return }
-          self.shape(l)
-        }
+    keeping = g
+    let on = commit(l, from: before, to: before + [k], moved: [before.count], dirty: k.renderBounds).leaf
+    keeping = nil
+    if let g = g {
+      // (no tile of it is to come: nothing waits)
+      if g.needs.isEmpty { inkShown(l.sheet, l.ver) }
+      // (never on the glass for good, whatever became of the tiles)
+      DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self, weak g] in
+        guard let self = self, let g = g, self.glass.contains(where: { $0 === g }) else { return }
+        g.box.removeFromSuperlayer()
+        self.glass.removeAll { $0 === g }
       }
     }
-  }
-
-  /// (a book's) The stroke just written stays until the book's tiles show it; half a second at most.
-  private func holdForTiles() {
-    taken = canvas.drawing.strokes.count
-    sweepWhenShown = true
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-      guard let self = self, self.sweepWhenShown, !self.down else { return }
-      self.sweepWhenShown = false
-      self.sweep()
-    }
-  }
-
-  /// PencilKit's own copy of what is ours already taken off the glass (ours is there first: never a frame with neither).
-  private func sweep(flushing: Bool = true) {
-    swept?.cancel()
-    swept = nil
-    guard taken > 0 || !canvas.drawing.strokes.isEmpty else { return }
-    // (what is pending goes first, but not when the tiles that show the stroke appear in this same transaction)
-    if flushing && !guest { CATransaction.flush() }
-    clearing = true
-    canvas.drawing = PKDrawing()
-    clearing = false
-    taken = 0
+    return on
   }
 
   /// The stroke just written, drawn again as the shape it most nearly is: one more step to undo.
@@ -2117,8 +2136,11 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     plugin.erasePut.append((ProcessInfo.processInfo.systemUptime - t1) * 1000)
   }
 
+  /// The content's points to a point of the glass: what is drawn over a book's pages is as thin at any zoom.
+  private var thin: CGFloat { guest ? 1 / max(scroll.zoomScale, 0.01) : 1 }
+
   private func ringEraser(at q: CGPoint) {
-    let r = CGFloat(max(plugin.tool.width, 1)) / (guest ? scroll.zoomScale : 1)
+    let r = CGFloat(max(plugin.tool.width, 1)) * thin
     show(reach, path: UIBezierPath(ovalIn: CGRect(x: q.x - r, y: q.y - r, width: r * 2, height: r * 2)).cgPath)
   }
 
@@ -2192,7 +2214,7 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     return box(of: k.at.filter { $0 < k.leaf.model.count }.map { k.leaf.model[$0] })
   }
 
-  private func tellPicked() {
+  func tellPicked() {
     guard let k = picked, let b = heldBox() else { return }
     let on = k.leaf.convert(onLeaf(b, k.leaf), to: view)
     plugin.emit(["kind": "picked", "sheet": k.leaf.id, "host": id, "count": k.at.count, "clip": plugin.clip.count, "x": on.minX, "y": on.minY, "w": on.width, "h": on.height])
@@ -2204,9 +2226,9 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
       hide(grip)
       return
     }
-    let r = k.leaf.convert(onLeaf(b, k.leaf), to: content).insetBy(dx: -4, dy: -4)
+    let r = k.leaf.convert(onLeaf(b, k.leaf), to: content).insetBy(dx: -4 * thin, dy: -4 * thin)
     show(outline, path: UIBezierPath(rect: r).cgPath)
-    show(grip, path: UIBezierPath(ovalIn: CGRect(x: r.maxX - 7, y: r.maxY - 7, width: 14, height: 14)).cgPath)
+    show(grip, path: UIBezierPath(ovalIn: CGRect(x: r.maxX - 7 * thin, y: r.maxY - 7 * thin, width: 14 * thin, height: 14 * thin)).cgPath)
   }
 
   func unpick() {
@@ -2261,11 +2283,11 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
 
   /// A part of a sheet (in its points) is to be drawn again, as it is now: at once over its pictures, and where a pageless notebook's strokes run on over the next sheet, there too.
   private func repaint(_ l: Leaf, _ d: CGRect) {
-    l.ver += 1
-    if guest { onInk?(l.sheet, d); return }
+    l.change()
+    if guest { onInk?(l.sheet, l.ver, d); return }
     inkDirty(l, d)
     for n in under(l, low: d.maxY) {
-      n.leaf.ver += 1
+      n.leaf.change()
       if d.maxY > n.up { inkDirty(n.leaf, d.offsetBy(dx: 0, dy: -n.up)) }
     }
   }
@@ -2282,9 +2304,9 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     held.setAffineTransform(CGAffineTransform(a: by.a, b: by.b, c: by.c, d: by.d, tx: tx, ty: ty))
     // the dashed box goes with it
     if let k = picked, let b = box(of: k.at.filter { $0 < l.model.count }.map { l.model[$0] }) {
-      let r = l.convert(onLeaf(b.applying(by), l), to: content).insetBy(dx: -4, dy: -4)
+      let r = l.convert(onLeaf(b.applying(by), l), to: content).insetBy(dx: -4 * thin, dy: -4 * thin)
       outline.path = UIBezierPath(rect: r).cgPath
-      grip.path = UIBezierPath(ovalIn: CGRect(x: r.maxX - 7, y: r.maxY - 7, width: 14, height: 14)).cgPath
+      grip.path = UIBezierPath(ovalIn: CGRect(x: r.maxX - 7 * thin, y: r.maxY - 7 * thin, width: 14 * thin, height: 14 * thin)).cgPath
     }
     CATransaction.commit()
   }
@@ -2304,7 +2326,7 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
       let got = commit(l, from: before, to: strokes, moved: at, dirty: was.map { w in now.map { w.union($0) } ?? w } ?? now)
       if picked != nil { picked = (got.leaf, got.at) }
     } else {
-      if let w = was { repaint(l, w) } else { l.ver += 1 }
+      if let w = was { repaint(l, w) } else { l.change() }
       tend()
     }
     held.contents = nil
@@ -2396,6 +2418,11 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     CATransaction.setDisableActions(true)
     if l.superlayer !== marks.layer { marks.layer.addSublayer(l) }
     l.zPosition = 10
+    if guest {
+      l.lineWidth = (l === reach ? 1 : 1.5) * thin
+      if l === loop || l === outline { l.lineDashPattern = [NSNumber(value: Double(6 * thin)), NSNumber(value: Double(4 * thin))] }
+      l.contentsScale = screen * max(1, scroll.zoomScale)
+    }
     l.path = path
     CATransaction.commit()
   }
@@ -2474,7 +2501,8 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
   }
 
   @objc private func fingers(_ g: UITapGestureRecognizer) {
-    guard g.state == .ended, !down else { return }
+    // (two places of a palm that lay beside the Pencil and lifts with it are not two fingers' tap)
+    guard g.state == .ended, !down, ProcessInfo.processInfo.systemUptime - max(upAt, downAt) > 0.3 else { return }
     plugin.turn(back: g.numberOfTouchesRequired < 3)
   }
 
@@ -2552,6 +2580,7 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
 
   func state() -> SurfaceState {
     let sc = screen
+    let ks0 = guest ? scroll.zoomScale : s
     func device(_ v: UIView) -> Box {
       let r = v.convert(v.bounds, to: nil)
       return Box(CGRect(x: r.minX * sc, y: r.minY * sc, width: r.width * sc, height: r.height * sc))
@@ -2576,9 +2605,8 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
       }
       return LeafState(id: l.id, sheet: l.sheet, device: device(l), strokes: l.model.count, loaded: l.loaded, dirty: l.dirty, rest: has ? l.restKey.map { [$0[1], $0[2]] } : nil, fine: fine, patches: l.tileAsked.count, drawn: drawn, current: l.index + 1 == current, ours: l.geoms.filter { $0.ours }.count, theirs: l.geoms.filter { !$0.ours }.count)
     }
-    let cv = canvas.convert(canvas.bounds, to: nil)
-    let memory = leaves.values.reduce(0) { $0 + $1.bytes() } + Int(canvas.bounds.width * canvas.bounds.height * sc * sc * 4)
-    return SurfaceState(id: id, at: onWeb(view.bounds, from: view), device: device(view), base: Double(base), stretch: Double(scroll.zoomScale), zoom: Double(base * scroll.zoomScale), offset: [Double(scroll.contentOffset.x), Double(scroll.contentOffset.y)], content: [Double(scroll.contentSize.width), Double(scroll.contentSize.height)], inset: [Double(scroll.contentInset.left), Double(scroll.contentInset.top)], phase: phase, page: current, pages: order.count, sheets: list, canvas: [Double(canvas.zoomScale), cv.width > 0 ? Double(canvas.bounds.width / cv.width) : 1, Double(canvas.drawing.strokes.count)], memory: memory, holes: (view as? SurfaceView)?.holes.count ?? 0, marks: markSpecs.filter { $0.pending != true }.count, pendings: markSpecs.filter { $0.pending == true }.count, tags: tagRects.map { onWeb($0.rect, from: content) }, add: showAdd ? onWeb(addButton.frame, from: content) : nil, pending: pendingRect.map { onWeb($0, from: content) }, length: paper.run ? runLen : nil, shown: leaves.values.filter { !$0.isHidden }.count, making: making, sharpAfter: sharpAfter, blend: canvas.layer.compositingFilter as? String, paper: paper, dark: look.dark, colours: [look.paper, look.rule, look.dot, look.margin, look.desk])
+    let memory = leaves.values.reduce(0) { $0 + $1.bytes() }
+    return SurfaceState(id: id, at: onWeb(view.bounds, from: view), device: device(view), base: Double(base), stretch: Double(scroll.zoomScale), zoom: Double(base * scroll.zoomScale), offset: [Double(scroll.contentOffset.x), Double(scroll.contentOffset.y)], content: [Double(scroll.contentSize.width), Double(scroll.contentSize.height)], inset: [Double(scroll.contentInset.left), Double(scroll.contentInset.top)], phase: phase, page: current, pages: order.count, sheets: list, canvas: [Double(ks0), 1, Double(glass.count)], memory: memory, holes: (view as? SurfaceView)?.holes.count ?? 0, marks: markSpecs.filter { $0.pending != true }.count, pendings: markSpecs.filter { $0.pending == true }.count, tags: tagRects.map { onWeb($0.rect, from: content) }, add: showAdd ? onWeb(addButton.frame, from: content) : nil, pending: pendingRect.map { onWeb($0, from: content) }, length: paper.run ? runLen : nil, shown: leaves.values.filter { !$0.isHidden }.count, making: making, sharpAfter: sharpAfter, blend: (guest ? bookDark : look.dark) ? "screenBlendMode" : "multiplyBlendMode", paper: paper, dark: look.dark, colours: [look.paper, look.rule, look.dot, look.margin, look.desk])
   }
 
   /// Its sheets as the checks know a canvas's sheet (`SheetState`), and itself as a host: what was asked of the canvases over a notebook's pages is asked of these.
@@ -2586,12 +2614,13 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, PKCanvasViewDelegate, U
     let sc = screen
     guard let web = plugin.webView else { return [] }
     return order.compactMap { leaves[$0] }.filter { $0.loaded }.map { l in
-      let inWindow = l.convert(l.bounds, to: nil)
+      // (a book's page far from the view is out of its content: where it lies is its frame there)
+      let inWindow = guest ? content.convert(l.frame, to: nil) : l.convert(l.bounds, to: nil)
       let device = CGRect(x: inWindow.minX * sc, y: inWindow.minY * sc, width: inWindow.width * sc, height: inWindow.height * sc)
       var drawn: [Double] = []
       if let k = l.restKey, l.rest.contents != nil, device.width > 0 { drawn.append((Double(CGFloat(k[1]) / device.width) * 100).rounded() / 100) }
       if let t = l.tiles.values.first, let c = t.contents { let w = t.convert(t.bounds, to: nil).width * sc; if w > 0 { drawn = [(Double(CGFloat((c as! CGImage).width) / w) * 100).rounded() / 100] } }
-      return SheetState(id: l.id, strokes: l.model.count, shown: true, dirty: l.dirty, at: Box(l.convert(l.bounds, to: web.scrollView)), pixels: Double(sOf(l) * sc * scroll.zoomScale), blend: look.dark ? "screenBlendMode" : "multiplyBlendMode", device: Box(device), stretch: Double(scroll.zoomScale), drawn: drawn)
+      return SheetState(id: l.id, strokes: l.model.count, shown: true, dirty: l.dirty, at: Box(guest ? content.convert(l.frame, to: web.scrollView) : l.convert(l.bounds, to: web.scrollView)), pixels: Double(sOf(l) * sc * scroll.zoomScale), blend: look.dark ? "screenBlendMode" : "multiplyBlendMode", device: Box(device), stretch: Double(scroll.zoomScale), drawn: drawn)
     }
   }
 

@@ -507,6 +507,17 @@ same pixels after each. Record the screen the while (`xcrun simctl io
 booted recordVideo`): the long stroke drawn between two rules must stay
 between them in every frame.
 
+`{"mode": "pdfink", "vault": "double-major", "part": "annotate"}` says what
+annotating a book on the native surface must hold to, a line each
+(`annotate: pass|FAIL`), and goes on past one that fails: ink written just
+before the book is left, and on a page before its ink came, is kept; nothing
+of a stroke is missing or left behind at another zoom; the dark theme's
+colours; undo after another device wrote. `annotate-keep`, `annotate-tiles`,
+`annotate-undo` or `touch` beside it runs that group alone; `touch` needs the
+rig (a stroke never off the glass once on it, a scroll right after the lift,
+the lasso's menu after a scroll, a stroke begun while the pages move, a pinch
+after writing).
+
 `ILMI_SMOKE=touch` (milestone 57) is three runs over one storage folder.
 On the Mac, `ILMI_VAULT=<a copy of the sample> ILMI_STORAGE=<an empty
 folder>`: the collection makes the storage. On the simulator, `{"mode":

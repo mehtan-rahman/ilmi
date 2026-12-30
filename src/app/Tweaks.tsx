@@ -13,7 +13,7 @@
 // joins by, and where nothing syncs yet `pairing code` takes one (milestone
 // 84; `PairRows.tsx`).
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { PluginsSection } from '../plugins/PluginsSection.js';
 import { SchedulerRow } from '../plugins/SchedulerRow.js';
 import { folderPaths, titleOf } from './names.js';
@@ -318,9 +318,13 @@ export function Tweaks() {
   const syncs = useApp((s) => s.sync.on || s.storage.on);
   const close = () => useApp.setState({ tweaksOpen: false });
   const [section, setSection] = useState<Section>(lastSection);
+  const [find, setFind] = useState('');
+  const findRef = useRef('');
+  findRef.current = find;
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    // escape clears a search first, then closes
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); if (findRef.current) setFind(''); else close(); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
@@ -469,7 +473,29 @@ export function Tweaks() {
   ];
   const on = sections.some(([k]) => k === section) ? section : 'general';
   const bodyRef = useRef<HTMLDivElement>(null);
-  const pick = (k: Section) => { lastSection = k; setSection(k); bodyRef.current?.scrollTo({ top: 0 }); };
+  const pick = (k: Section) => { lastSection = k; setSection(k); setFind(''); bodyRef.current?.scrollTo({ top: 0 }); };
+  const [none, setNone] = useState(false);
+  // a search: every section's rows that say the words (a row's label, its buttons, their tooltips), the rest hidden
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    const words = find.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const sec of body.querySelectorAll<HTMLElement>('.st-sec')) {
+      const own = words.length > 0 && words.every((w) => (sec.dataset.sec ?? '').includes(w));
+      let any = false;
+      for (const row of sec.querySelectorAll<HTMLElement>('.tw-row')) {
+        const text = `${row.textContent ?? ''} ${[...row.querySelectorAll<HTMLElement>('[title]')].map((x) => x.title).join(' ')}`.toLowerCase();
+        const hit = !words.length || own || words.every((w) => text.includes(w));
+        row.hidden = !hit;
+        if (hit) any = true;
+      }
+      sec.dataset.found = words.length && (any || own) ? '1' : '0';
+      if (any || own) shown++;
+    }
+    body.dataset.finding = words.length ? '1' : '0';
+    setNone(words.length > 0 && shown === 0);
+  });
 
   // a window over the app, as a notes app has it: the sections down its left, the one picked beside them. On a phone
   // every section, one under the other, in the sheet from the foot
@@ -479,8 +505,9 @@ export function Tweaks() {
       <div className="tweaks tw-rows settings" role="dialog" aria-label="settings">
         <nav className="st-nav">
           <div className="st-title">settings</div>
+          <input className="st-find" type="search" placeholder="search" value={find} autoFocus={!mobile} spellCheck={false} onChange={(e) => setFind(e.target.value)} aria-label="search settings" />
           {sections.map(([k]) => (
-            <button key={k} type="button" className="st-tab" data-sec={k} data-on={k === on ? '1' : '0'} onClick={() => pick(k)}>{k}</button>
+            <button key={k} type="button" className="st-tab" data-sec={k} data-on={k === on && !find.trim() ? '1' : '0'} onClick={() => pick(k)}>{k}</button>
           ))}
         </nav>
         <div className="st-body" ref={bodyRef}>
@@ -491,6 +518,7 @@ export function Tweaks() {
               {rows}
             </section>
           ))}
+          {none && <p className="st-none">nothing matches</p>}
         </div>
       </div>
     </>

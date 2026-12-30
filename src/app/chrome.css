@@ -484,6 +484,25 @@ html:not([data-shape="phone"]) .settings .st-body { position: relative; overflow
 html:not([data-shape="phone"]) .settings .st-body > .tw-x { position: absolute; top: 14px; right: 14px; }
 .settings .st-sec { display: flex; flex-direction: column; }
 .settings .st-sec[hidden] { display: none; }
+/* a search: the sections that have what was asked for, whichever is picked; a row that does not, gone */
+.settings .tw-row[hidden] { display: none !important; }
+.settings .st-body[data-finding="1"] .st-sec[data-found="1"] { display: flex; }
+.settings .st-body[data-finding="1"] .st-sec[data-found="0"] { display: none; }
+.settings .st-body[data-finding="1"] .st-sec + .st-sec[data-found="1"] { margin-top: 20px; }
+.settings .st-find {
+  margin: 0 2px 10px;
+  padding: 5px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--bg-2, var(--bg));
+  color: var(--fg-1);
+  font: inherit;
+  font-size: var(--t-sm);
+  outline: none;
+}
+.settings .st-find:focus { border-color: var(--fg-4); }
+.settings .st-find::-webkit-search-cancel-button { display: none; }
+.settings .st-none { margin: 8px 0; font-size: var(--t-sm); color: var(--fg-3); }
 .settings .st-h { margin: 0 0 4px; font-size: var(--t-lg); font-weight: 600; color: var(--fg-1); }
 html:not([data-shape="phone"]) .settings .tw-row {
   display: grid;

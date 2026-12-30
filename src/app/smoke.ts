@@ -6475,7 +6475,7 @@ export async function smokeNumbers(vault: Vault): Promise<void> {
     log(`today ${q('.nb-days[data-of="ahead"] td[data-today="1"]')?.textContent} due`);
     must(qa('.nb-days[data-of="ahead"] tbody tr').length === 4, 'four weeks coming due');
     const rates = qa('.nb-rates .nb-rate').map((e) => e.textContent);
-    log(`retention: ${rates.join(' ')}`);
+    log(`backlog: ${rates.join(' ')}`);
     must(rates.some((r) => /^\d+%$/.test(r ?? '')), 'true retention by week and by age');
     must(qa('.nb-spread tbody th').map((e) => e.textContent).join() === 'stability,difficulty', 'the spread of stability and difficulty, a line each');
     must(/s a review/.test(q('[data-sec="time"]')?.textContent ?? ''), `time a review: ${q('[data-sec="time"]')?.textContent}`);
@@ -24274,6 +24274,25 @@ export async function smokeSettings(_vault: Vault): Promise<void> {
     useApp.getState().setTheme('dark');
     await shot('settings-dark');
     useApp.getState().setTheme('light');
+    // a search: the rows that say it, from every section; escape clears it before it closes anything
+    const find = q<HTMLInputElement>('.settings .st-find')!;
+    must(!!find, 'a search over the sections');
+    const type = (v: string) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(find, v); find.dispatchEvent(new Event('input', { bubbles: true })); };
+    type('backlog');
+    await sleep(300);
+    const seen = () => [...document.querySelectorAll<HTMLElement>('.settings .tw-row')].filter((r) => r.getClientRects().length);
+    log(`backlog: ${seen().length} rows, in ${[...document.querySelectorAll<HTMLElement>('.settings .st-sec')].filter((x) => x.getClientRects().length).map((x) => x.dataset.sec).join(', ')}`);
+    must(seen().length >= 1 && seen().every((r) => /backlog/i.test(r.textContent ?? '')), 'only the rows that say it');
+    await shot('settings-find');
+    type('theme');
+    await sleep(300);
+    must(seen().some((r) => /theme/.test(r.textContent ?? '')), 'another word, another row');
+    type('zzqx');
+    await sleep(300);
+    must(seen().length === 0 && !!q('.settings .st-none'), 'nothing matches, said so');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(300);
+    must(!!q('.settings') && find.value === '' && seen().length > 1, 'escape clears the search, the window stays');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await sleep(400);
     must(!q('.settings'), 'escape closes it');

@@ -280,7 +280,7 @@ import { info } from '@tauri-apps/plugin-log';
 import { queue, type CardItem } from '../schedule/index.js';
 import type { Vault } from '../vault/index.js';
 import { cardLabel } from './chrome.js';
-import { GLYPH, SESSION, notesId, notesPath, queueId, titleOf } from './names.js';
+import { GLYPH, SESSION, SHELF, notesId, notesPath, queueId, titleOf } from './names.js';
 import { vaultName } from './recents.js';
 import { useApp } from './store.js';
 import { runMenu } from './menu.js';
@@ -1595,7 +1595,17 @@ export async function smokeEpub(vault: Vault): Promise<void> {
       const chapters = qa('.eb-ch');
       const t = performance.now();
       await moved(() => chapters[Math.floor(chapters.length * 0.6)]!.click(), 'a chapter from the contents');
-      log(`${name}: ${chapters.length} in the contents, a chapter opened in ${Math.round(performance.now() - t)} ms`);
+      const first = Math.round(performance.now() - t);
+      // and others, near and far, none of them held already
+      const took: number[] = [];
+      for (const share of [0.1, 0.9, 0.3, 0.75, 0.2, 0.5, 0.95, 0.4, 0.6]) {
+        if (!q('.eb-ch')) key('t');
+        await poll(() => q('.eb-ch'), 'the contents again');
+        const t1 = performance.now();
+        await moved(() => qa('.eb-ch')[Math.floor(chapters.length * share)]!.click(), 'another chapter');
+        took.push(Math.round(performance.now() - t1));
+      }
+      log(`${name}: ${chapters.length} in the contents, the first chapter opened in ${first} ms, then ${took.join(' ')}`);
       if (q('.eb-drawer')) key('Escape');
       await poll(() => !q('.eb-drawer'), 'the contents closed');
       check(state().docs[p]?.place === undefined, 'a jump is no reading: nothing is written');
@@ -1732,7 +1742,8 @@ export async function smokeEpub(vault: Vault): Promise<void> {
     // its inks, each as its name says
     const inkOf = () => Object.values(textMarksOf(hash)).flatMap((m) => (m.kind === 'highlight' ? [m.ink] : []))[0];
     getSelection()!.removeAllRanges();
-    for (const ink of [2, 3, 4, 1]) {
+    // (a right click's: a device has the bar over a highlight pressed, and one pane)
+    if (!state().mobile) for (const ink of [2, 3, 4, 1]) {
       const r = [...CSS.highlights.entries()].filter(([k]) => /^book-ink-/.test(k)).flatMap(([, h]) => [...h] as Range[])[0]!.getClientRects()[0]!;
       q('.eb-room')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + r.height / 2 }));
       await poll(() => q(`[data-act="ink-${ink}"]`), 'the menu over a highlight');
@@ -1760,12 +1771,14 @@ export async function smokeEpub(vault: Vault): Promise<void> {
     const note = await vault.createDoc(dir, 'note', 'on the brothers');
     await attachNote(book, note);
     await poll(() => state().docs[book]?.notes?.includes(note), 'the note is the book\'s');
+    if (!state().mobile) {
     key('\\', { metaKey: true });
     await poll(() => state().panes.panes.length === 2, 'the notes beside');
     await sleep(500);
     await shot('notes');
     q('.eb')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     useApp.setState({ panes: { ...state().panes, active: 0 } });
+    }
     await sleep(200);
     await pick(6);
     key('m');
@@ -1773,14 +1786,18 @@ export async function smokeEpub(vault: Vault): Promise<void> {
     await shot('card');
     key('Escape');
     await poll(() => !q('.card-pop'), 'the card put away');
+    if (!state().mobile) {
     key('\\', { metaKey: true });
     await poll(() => state().panes.panes.length === 1, 'the notes away');
-    // the inspector
+    }
+    // the inspector (a phone has none)
+    if (!state().phone) {
     setInspector({ open: true });
     useApp.setState({ bookInsp: true });
     await poll(() => qa('.insp-words li').length === 3, 'a passage, a bookmark and a highlight in the inspector');
     await shot('inspector');
     useApp.setState({ bookInsp: false });
+    }
 
     // a day's session: the passage, then a stretch of the book
     await enrolReading(book);
@@ -1847,6 +1864,13 @@ export async function smokeEpub(vault: Vault): Promise<void> {
     await moved(() => { finger('pointerdown', box.right - 60); finger('pointerup', box.right - 60); }, 'and on again');
     check(comparePlaces(at(), pg1) > 0, 'on again');
     await glass(390, 760);
+    // the shelf they stand on, and one opened from it
+    if (device) {
+      openNode(SHELF);
+      await poll(() => qa('.shelf-view [data-path], .shelf [data-path]').length >= 3, 'the books on the shelf');
+      await small('shelf');
+      openNode(book);
+    }
     if (device && !state().phone) { log(`done, ${n} checks`); return; }
     await poll(() => state().phone && q('.eb-flow section'), 'on a phone');
     await small('phone');

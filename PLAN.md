@@ -10315,8 +10315,8 @@ theme.
 chapter enrolled, and is not marked finished by itself (99 mends that). A PDF whose first three pages are blank has cloth:
 the sample's have blank fronts, which made a white cover. Adding a book does not unfold it in the tree: 49 books went from 13 s to
 4–5 s. An older build's whole-file write of `reading.json` is taken as fields said at that time, so 0.3.10 beside this
-one loses neither. Checked in the Mac's window in the three themes, and in a phone's shape laid out in that window; **not
-run on an iPad or an iPhone**, nor in a simulator.
+one loses neither. Checked in the Mac's window in the three themes, and in a phone's shape laid out in that window; looked at
+in an iPad's and an iPhone's simulator with 100, **not run on a device**.
 
 ### [x] 99. An EPUB is a document of its own
 An `.epub` in the collection is what a `.pdf` on its own is (70): kept whole and never written, in the tree, its state in
@@ -10342,13 +10342,14 @@ and size. Verse keeps its two halves. **Kept from the mockup's measuring in WebK
 page rather than being put in to measure; only the chapters around the place are laid down when scrolling.
 **Done when** an English and an Arabic book are read through in both ways on the Mac, the iPad and the phone, a chapter
 opening in under 100 ms.
-**Done 2026-12-30, on the Mac; not on a device.** `epubPages.ts` lays a book out in columns a part at a time (a part is a chapter as the contents
+**Done 2026-12-30, on the Mac and in an iPad's and an iPhone's simulator; not on a device.** `epubPages.ts` lays a book out in columns a part at a time (a part is a chapter as the contents
 have it, a very long one cut at a heading), `EpubReader.tsx` is the lens, `bookType.ts` the type, two sets of it and one
 `turn` or `scroll`, on the device. What is read and the page in view are two things: a jump does not move the read point
 until about three pages are read there, and the foot has the way back. Contents and search are down the side of the pages,
-not the palette. *The Brothers Karamazov* and an Arabic *Kalila wa-Dimna*, in WebKit on the Mac: a chapter from the
-contents in 26 to 42 ms, a page turned in 57 ms at most, 60 turned and 120 steps scrolled with none skipped or gone back. The
-iPad's and the phone's shapes were laid out in the Mac's window only.
+not the palette. *The Brothers Karamazov* and an Arabic *Kalila wa-Dimna*, 60 pages turned and 120 steps
+scrolled in each with none skipped or gone back. A chapter from the contents, debug builds: 26 to 42 ms on the Mac, 21 to 64 ms in
+the simulators, but for the first or second after the app starts: up to 179 ms on the iPad, 106 ms on the iPhone. So the
+100 ms is missed there; to be measured on a device with a release build. The novel itself is read in 139 ms optimised.
 
 ### [x] 101. A book read in the day's queue
 The reader is what a PDF's pages are to the rest of the app: `e` a passage that comes back, `m` a card, `h` a highlight,

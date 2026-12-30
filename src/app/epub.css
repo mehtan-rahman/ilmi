@@ -153,6 +153,7 @@ html[data-mobile="1"] .eb-bar .frozen-tag { min-height: 38px; }
 html[data-mobile="1"] .eb-drawer { top: 46px; }
 html[data-mobile="1"] .eb-drawer button { padding-top: 11px; padding-bottom: 11px; font-size: 15px; }
 html[data-mobile="1"] .eb-drawer input { height: 40px; font-size: 16px; }
+html[data-mobile="1"] .eb-set > div { align-items: center; }
 html[data-mobile="1"] .eb-type button { min-height: 34px; min-width: 24px; font-size: 15px; }
 html[data-mobile="1"] .eb-line { height: 20px; }
 html[data-shape="phone"] .eb-bar { gap: 6px; padding: 0 8px; }

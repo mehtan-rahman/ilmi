@@ -671,9 +671,16 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, UIGestureRecognizerDele
     view.removeFromSuperview()
   }
 
+  /// The steps done on this sheet go from the history, and no others: its strokes are not what they were, or it goes.
+  private func forget(_ l: Leaf) {
+    plugin.history.removeAllActions(withTarget: l)
+    l.stepped = false
+    plugin.historySoon()
+  }
+
   private func retire(_ l: Leaf) {
     if picked?.leaf === l || regroup.contains(where: { $0.leaf === l }) { unpick() }
-    if l.stepped { plugin.forget() }
+    if l.stepped { forget(l) }
     l.quiet?.cancel()
     // (what was written on it and not yet kept outlives it: the page asks the plugin for it, `InkPlugin.left`)
     if let d = l.waiting { l.waiting = nil; merge(l, d) }
@@ -1677,8 +1684,8 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, UIGestureRecognizerDele
   /// (written on another device) stays.
   private func register(_ l: Leaf, from before: [PKStroke], to after: [PKStroke]) {
     l.stepped = true
-    plugin.history.registerUndo(withTarget: self) { [weak l] me in
-      guard let l = l, me.leaves[l.sheet] === l else { return }
+    plugin.history.registerUndo(withTarget: l) { [weak self] l in
+      guard let me = self, me.leaves[l.sheet] === l else { return }
       me.unpick()
       let now = l.model
       let had = before.map { StrokeMark($0) }, got = after.map { StrokeMark($0) }
@@ -1748,13 +1755,14 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, UIGestureRecognizerDele
     var next = d.strokes
     if l.dirty {
       // (what the store has that this sheet was not given comes in, under what is here; what was erased here since
-      // the store last heard stays erased, what was written stays written)
-      let known = Set(l.given), here = Set(mine)
-      next = zip(d.strokes, marks).filter { !known.contains($0.1) && !here.contains($0.1) }.map { $0.0 } + l.model
+      // the store last heard stays erased, what was written stays written; and what the store held and holds no more was
+      // erased on another device, so it goes from here too)
+      let known = Set(l.given), here = Set(mine), kept = Set(marks)
+      next = zip(d.strokes, marks).filter { !known.contains($0.1) && !here.contains($0.1) }.map { $0.0 } + zip(l.model, mine).filter { !known.contains($0.1) || kept.contains($0.1) }.map { $0.0 }
     }
     let after = Set(next.map { StrokeMark($0) }), was = Set(mine)
     // (a step to undo is of strokes that are here: with one of them gone by the store's word there is none)
-    if l.stepped, !was.isSubset(of: after) { plugin.forget() }
+    if l.stepped, !was.isSubset(of: after) { forget(l) }
     if picked?.leaf === l { unpick() }
     let gone = l.model.filter { !after.contains(StrokeMark($0)) }, came = next.filter { !was.contains(StrokeMark($0)) }
     l.given = marks
@@ -2005,6 +2013,8 @@ final class NoteSurface: NSObject, UIScrollViewDelegate, UIGestureRecognizerDele
 
   func penUp(rested: TimeInterval) {
     guard down, let l = active else { return }
+    // (let go of without a last touch, `PenWatch.reset`: the stroke ends as far as it has come)
+    if live.writing { live.end() }
     down = false
     upAt = ProcessInfo.processInfo.systemUptime
     active = nil

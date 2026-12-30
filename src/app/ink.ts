@@ -320,7 +320,14 @@ export async function keepPage(hash: string, page: number, drawing: string): Pro
 export function fillSheet(sheet: string, paper: Paper, drawing: () => Promise<Uint8Array>, show = false, anew = false): Promise<boolean> {
   papers.set(sheet, paper);
   // (after whatever keep is going on: a sheet given what the store held before that keep would lose what it kept)
-  return inTurn(sheet, () => {
+  return inTurn(sheet, async () => {
+    // (what the store would not take goes there first: filled without it, the sheet would lose it)
+    const was = unkept.get(sheet);
+    if (was) {
+      await keepOn(paper, was.drawing, sheet);
+      unkept.delete(sheet);
+      inkKept(sheet, was.seq);
+    }
     if (anew) bases.delete(sheet);
     return fillNow(sheet, paper, drawing, show);
   });

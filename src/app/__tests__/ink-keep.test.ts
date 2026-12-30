@@ -92,4 +92,16 @@ describe('what is written on a sheet', () => {
     await vi.advanceTimersByTimeAsync(1100);
     expect(names()).toBe('c');
   });
+
+  it('is on its page when that is filled anew before the store took it', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    refuse = 1;
+    write('c');
+    await keep(SHEET);
+    native.clear();
+    await fillSheet(SHEET, paper, bytes, true, true);
+    expect(names()).toBe('c');
+    expect(native.get(SHEET)!.strokes).toEqual(['c']);
+  });
 });

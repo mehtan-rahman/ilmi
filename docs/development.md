@@ -1434,3 +1434,5 @@ src-tauri/         the shell (Tauri v2, fs + dialog + http + deep-link + single-
   whose constants the schedule tests pin; `design/books/` the typeset sample
   books.
 - `docs/` is the user side: `guide.md`, `keys.md`, and the screenshots.
+
+`scripts/ink-check.sh [seed]` checks the iPad's ink engine on the Mac, with no app and no simulator (its head says how, and what it cannot say). Run it after any change to `src-tauri/ink/ios/Sources`.

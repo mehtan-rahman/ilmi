@@ -83,13 +83,22 @@ small zoom. A long book keeps only the pages near the view, and a closed book's 
 before. `annotate` on an iPad Air 13 simulator, the first build of the new engine: ink kept on leaving, on a page
 before its ink came, and at the next keep; whole at fit after being written at 400%; erased is gone at every size; red
 in the dark is 255,143,143, as the web reader's. Against the code before, those of losing ink and of the dark failed.
-**Not checked:** `annotate-undo` failed on that build (the history was gone after another device's stroke). A likely
-cause is mended (`asKept`) and not run. Nothing of the `touch` group has run, nor `surfaceink` and `surfacemarks`, nor
-a written notebook, which has the same engine. The Mac's simulators stopped launching anything. Built, not run, after
-that: `asKept`, a palm beside the Pencil, the menu coming back after a coast stopped by a tap. No real Pencil.
 
-**Next.** On the branch `ipad-ink`: run `annotate`, `annotate,touch` under the rig, `surfaceink`, `surfacemarks` and a
-notebook's checks, look at the shots, then main.
+**The engine without a simulator.** The Mac's simulators stopped launching anything (even a `UIView` hangs there), so
+the plugin's own sources are built for Mac Catalyst and driven by touches made by hand: `scripts/ink-check.sh`, under a
+minute. 40 checks, every pen through the store and back, and random walks (write, erase, undo, redo, another device
+writing and erasing, keeps, scrolls, zooms, leaving and coming back) against a plain model after each step. It found:
+- a stroke erased on another device came back when this one had ink not kept yet (`merge`);
+- undo gone after another device's ink came, for the *fine* pen alone: PencilKit keeps a monoline stroke as a pen's, so
+  it was taken for another. `asKept` is the cure: without it that pen fails 30 of 30, and no other does;
+- the whole history went when any page written on went with its chapter: now its own steps only (`forget`);
+- a touch the system lets go of without a word lost its stroke, and left it being written.
+And in `ink.ts`, a page filled anew while a refused keep waited lost that stroke from view until the next fill.
+
+**Not checked:** the app itself since those (`annotate` whole, its `touch` group, `surfaceink`, `surfacemarks`): UIKit's
+own scroll and pinch beside the Pencil, and the page's menus over the surface. No real Pencil.
+
+**Next.** On the branch `ipad-ink`: those in a simulator once the Mac has been restarted, look at the shots, then main.
 
 ## 2026-11-23 — practice: reps for an exam, nothing scheduled (milestone 92)
 

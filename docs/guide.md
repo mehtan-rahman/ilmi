@@ -400,7 +400,9 @@ collection` until then.
   book opens the one that has it, at the place. `marks` in the palette
   lists them. While ilmi waits for the letter the bar says `mark…` or `go
   to mark…`; any other key lets it go.
-- **Highlights.** Select some words and press `h`. Right after, 1 to 4
+- **Highlights.** Select some words (on a Mac hold ⌥ and drag, or
+  double-click and drag for whole words) and press `h`. ⌘C copies them in
+  their paragraphs, words broken at a line's end mended. Right after `h`, 1 to 4
   choose its ink: a band, a rule under the line, a dashed rule, a dotted
   rule. Each has its own tint, and they are told apart without colour, so
   they read on an e-ink screen; the next highlight is made in the ink you

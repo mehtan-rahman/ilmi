@@ -7,7 +7,7 @@
 // "could not open this pdf")
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
-import { chapterRanges, documentText, outlineEntries, pageText, uprightItems, type OutlinePdf, type TextBit } from '../pdf/index.js';
+import { chapterRanges, documentText, outlineEntries, pageText, settingOf, uprightItems, type OutlinePdf, type TextBit } from '../pdf/index.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -82,7 +82,11 @@ export async function pdfText(bytes: Uint8Array): Promise<PdfText> {
   try {
     const pdf = await task.promise;
     const pages: string[] = [];
-    for (let n = 1; n <= pdf.numPages; n++) pages.push(pageText(await pageBits(await pdf.getPage(n))));
+    const words = new Set<string>();
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const bits = await pageBits(await pdf.getPage(n));
+      pages.push(pageText(bits, settingOf(bits, words)));
+    }
     let title = '';
     try {
       const info = (await pdf.getMetadata()).info as { Title?: unknown };

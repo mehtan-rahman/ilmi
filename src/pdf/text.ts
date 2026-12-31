@@ -41,33 +41,91 @@ export function linesOf(bits: TextBit[]): Line[] {
   return lines.filter((l) => l.text);
 }
 
-/** Join two lines of one paragraph: a word broken with a hyphen is mended. */
-function joinLines(a: string, b: string): string {
-  if (/[A-Za-z]-$/.test(a) && /^[a-z]/.test(b)) return a.slice(0, -1) + b;
-  return `${a} ${b}`;
+const WORDS = /\p{L}+(?:[-\u2010]\p{L}+)*/gu;
+
+/**
+ * The words of some lines, lower case, put into `into`: each by itself, and
+ * two with a hyphen between them as they stand (`first-principles`). What a
+ * line's end cut in two is neither.
+ */
+function wordsOf(lines: readonly { text: string }[], into: Set<string>): Set<string> {
+  let cut = false;
+  for (const { text } of lines) {
+    const found = text.match(WORDS) ?? [];
+    const cuts = /[-\u2010]$/.test(text);
+    for (const w of found.slice(cut ? 1 : 0, cuts ? -1 : undefined)) {
+      const parts = w.toLowerCase().split(/[-\u2010]/);
+      parts.forEach((p, k) => { if (parts.length === 1) into.add(p); if (k) into.add(`${parts[k - 1]}-${p}`); });
+    }
+    cut = cuts;
+  }
+  return into;
+}
+
+/**
+ * Join two lines of one paragraph. A hyphen at a line's end is a broken
+ * word's, and goes, or the word's own, and stays: the text's own words tell.
+ * Its own where the text writes the two with it elsewhere, or has each half
+ * as a word and nowhere the two as one (short halves are words by chance).
+ */
+function joinLines(a: string, b: string, words: readonly ReadonlySet<string>[]): string {
+  const end = /([\p{L}\p{N}]+)[-\u2010]$/u.exec(a);
+  const next = end && /^[\p{L}\p{N}]+/u.exec(b);
+  // (`pre- and post-`: the hyphen waits for the word after)
+  if (!end || !next || /^(?:and|or)$/.test(next[0])) return `${a} ${b}`;
+  if (!/\p{L}$/u.test(end[1]!) || !/^\p{Ll}/u.test(b)) return a + b;
+  const first = end[1]!.toLowerCase();
+  const second = next[0].toLowerCase();
+  const has = (w: string): boolean => words.some((s) => s.has(w));
+  // (no line is broken after a word's first letter: `p-value`)
+  const own = has(`${first}-${second}`) || /^(?:self|non|.)$/u.test(first)
+    || (!has(first + second) && first.length > 2 && second.length > 3 && first.length + second.length > 8 && has(first) && has(second));
+  return (own ? a : a.slice(0, -1)) + b;
+}
+
+/** How a page is set: what a part of it is read by. */
+export interface Setting {
+  /** The words it is known to write (`wordsOf`), its own and any other pages'. */
+  words: readonly ReadonlySet<string>[];
+  /** The gap that ends a paragraph, in type sizes. */
+  gap: number;
+}
+
+/** Two lines' type sizes that far apart are a heading and its text, or a formula's parts. */
+const resized = (a: Line, b: Line): boolean => Math.abs(a.height - b.height) > 0.25 * Math.max(a.height, b.height, 1);
+
+/** How the page of `bits` is set: a paragraph ends at a gap wider than 1.4 lines, or in a text set loosely than a fifth more than its lines have between them. Its words go into `words`, the document's where its pages are read one after another. */
+export function settingOf(bits: TextBit[], words: Set<string> = new Set()): Setting {
+  const lines = linesOf(bits);
+  const leads: number[] = [];
+  lines.forEach((l, i) => {
+    const prev = lines[i - 1];
+    if (!prev || resized(prev, l)) return;
+    const lead = Math.abs(prev.y - l.y) / Math.max(prev.height, l.height, 1);
+    // (closer is one line in two parts; further is no text's own spacing: a list's rows, a slide's)
+    if (lead > 0.8 && lead < 2.2) leads.push(lead);
+  });
+  leads.sort((a, b) => a - b);
+  const usual = leads[leads.length >> 1] ?? 0;
+  return { words: [wordsOf(lines, words)], gap: Math.max(1.4, usual * 1.2) };
 }
 
 /**
  * The page's paragraphs, blank-line separated, as the format reads them:
- * a new paragraph starts after a vertical gap wider than 1.4 lines or at a
- * change of type size by more than a quarter.
+ * a new paragraph starts after a gap wider than its lines have, or at a
+ * change of type size by more than a quarter. `set`: how the whole page is
+ * set, where `bits` are a part of it.
  */
-export function pageText(bits: TextBit[]): string {
-  const lines = linesOf(bits);
+export function pageText(bits: TextBit[], set: Setting = settingOf(bits)): string {
   const paras: string[] = [];
   let cur = '';
   let prev: Line | null = null;
-  for (const l of lines) {
-    if (prev && cur) {
-      const lead = Math.max(prev.height, l.height, 1);
-      const gap = Math.abs(prev.y - l.y);
-      const sizeChanged = Math.abs(prev.height - l.height) > 0.25 * lead;
-      if (gap > 1.4 * lead || sizeChanged) {
-        paras.push(cur);
-        cur = '';
-      }
+  for (const l of linesOf(bits)) {
+    if (prev && cur && (Math.abs(prev.y - l.y) > set.gap * Math.max(prev.height, l.height, 1) || resized(prev, l))) {
+      paras.push(cur);
+      cur = '';
     }
-    cur = cur ? joinLines(cur, l.text) : l.text;
+    cur = cur ? joinLines(cur, l.text, set.words) : l.text;
     prev = l;
   }
   if (cur) paras.push(cur);

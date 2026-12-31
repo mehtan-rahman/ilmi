@@ -16002,6 +16002,45 @@ export async function smokeSioyek(vault: Vault): Promise<void> {
     key('Escape');
     await sleep(300);
 
+    // ── words selected by the pointer: ⌥ and a drag, over the white between the lines and past their ends ──
+    if (!useApp.getState().mobile) {
+      sc.scrollTop = 0; sc.dispatchEvent(new Event('scroll'));
+      await sleep(400);
+      const lefts = qa<HTMLElement>('.pdf-page[data-page="1"] .textLayer span').map((e) => ({ t: e.textContent ?? '', r: e.getBoundingClientRect() })).filter((e) => e.r.width > 220 && e.r.bottom < window.innerHeight - 80);
+      log(`runs to select over: ${lefts.length}`);
+      const from = lefts[0]!;
+      const one = from.r;
+      const last = lefts[lefts.length - 1]!.r;
+      must(last.top > one.bottom, 'two of them, one under the other');
+      const said = () => window.getSelection()!.toString().length;
+      const drag = async (a: [number, number], to: [number, number], detail: number): Promise<number[]> => {
+        const init = (x: number, y: number) => ({ bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, altKey: detail === 1, pointerType: 'mouse', pointerId: 1, isPrimary: true });
+        const el = document.elementFromPoint(...a) ?? q('.pdf-pages')!;
+        el.dispatchEvent(new PointerEvent('pointerdown', init(...a)));
+        must(!el.dispatchEvent(new MouseEvent('mousedown', { ...init(...a), detail })), 'the press is the page\'s own');
+        const out: number[] = [];
+        for (let i = 1; i <= 40; i++) { window.dispatchEvent(new PointerEvent('pointermove', init(a[0] + (to[0] - a[0]) * i / 40, a[1] + (to[1] - a[1]) * i / 40))); out.push(said()); }
+        window.dispatchEvent(new PointerEvent('pointerup', init(...to)));
+        await sleep(200);
+        return out;
+      };
+      const lens = await drag([one.left + 2, one.top + one.height / 2], [last.right + 60, last.bottom + 2], 1);
+      log(`selected as it is dragged: ${lens.join(' ')}`);
+      must(lens.every((n, i) => i === 0 || n >= lens[i - 1]! - 2) && lens[39]! > 100, 'dragged down, the words selected only grow: no jump at a line\'s end or between two');
+      must(q('.sel-cue'), 'and it is a selection: its bar is there');
+      const clip = new DataTransfer();
+      const copied = !document.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: clip }));
+      log(`copied: ${JSON.stringify(clip.getData('text/plain').slice(0, 400))}`);
+      must(copied && clip.getData('text/plain').length > 100 && !/[^\n]\n[^\n]/.test(clip.getData('text/plain')) && !/\p{L}- \p{Ll}/u.test(clip.getData('text/plain')), '⌘C has the words as they read: no line\'s end in them, no broken word');
+      await shot('sioyek-select');
+      window.getSelection()!.removeAllRanges();
+      await drag([one.left + 60, one.top + one.height / 2], [one.left + 200, one.top + one.height / 2], 2);
+      const words = window.getSelection()!.toString();
+      must(words.length > 3 && !/^\s|\s$/.test(words) && from.t.split(/[\s.,;:()]+/).includes(words.split(/[\s.,;:()]+/)[0]!), `a double click and a drag takes whole words: "${words}"`);
+      window.getSelection()!.removeAllRanges();
+      await sleep(200);
+    }
+
     // ── look it up ──
     // a page's text is not selected on an iPad or a phone (a finger's drag is the scroll and the box): what begins with a selection is the desk's
     const touch = useApp.getState().mobile;
@@ -16074,7 +16113,7 @@ export async function smokeSioyek(vault: Vault): Promise<void> {
     pf.dispatchEvent(new Event('input', { bubbles: true }));
     await sleep(500);
     log(`palette rows for bookmarks: ${qa('.palette-row').slice(0, 6).map((r) => `[${(r as HTMLElement).dataset.t}] ${r.textContent?.slice(0, 40)}`).join(' | ')}`);
-    const cmd = await poll(() => qa<HTMLElement>('.palette-row').find((r) => /^\W*bookmarks · around/.test((r.querySelector('.pt')?.textContent ?? r.textContent ?? '').trim())), 'it offers this paper\'s bookmarks');
+    const cmd = await poll(() => qa<HTMLElement>('.palette-row').find((r) => /^\W*bookmarks in around/.test((r.querySelector('.pt')?.textContent ?? r.textContent ?? '').trim())), 'it offers this paper\'s bookmarks');
     cmd.click();
     const brow = await poll(() => qa<HTMLElement>('.palette-row[data-t="place"]').find((r) => /where z begins/.test(r.textContent ?? '')), 'and lists the one made');
     brow.click();

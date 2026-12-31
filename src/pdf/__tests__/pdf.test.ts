@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bibliographyStart, countIn, documentText, findAll, findText, jumpTarget, linesOf, pageText, refOf, seekTarget, stemShared, wordCount, type TextBit } from '../index.js';
+import { bibliographyStart, countIn, documentText, findAll, findText, jumpTarget, linesOf, pageText, refOf, seekTarget, settingOf, stemShared, wordCount, type TextBit } from '../index.js';
 
 const bit = (str: string, y: number, height = 12, eol = true): TextBit => ({ str, eol, y, height });
 
@@ -47,6 +47,30 @@ describe('a page\'s text from pdf.js items', () => {
       'The lens opens a PDF beside its Markdown and reads it in place. A selection on a page is a selection of text, so an extract or a card can be carved from it.',
       'A second paragraph, after a gap. Split item on one line.',
     ].join('\n\n'));
+  });
+
+  it('mends a word its line broke, and leaves a hyphen that is the word\'s own', () => {
+    const lines = (...ls: string[]) => ls.map((l, i) => bit(l, 700 - i * 14));
+    expect(pageText(lines('the variation in eval-', 'uation cost'))).toBe('the variation in evaluation cost');
+    // the text writes it so elsewhere
+    expect(pageText(lines('a steady-state run and the steady-', 'state spectra'))).toBe('a steady-state run and the steady-state spectra');
+    // each half is a word of the text, and the two as one nowhere
+    expect(pageText(lines('the first principles, enabling first-', 'principles spectroscopy'))).toBe('the first principles, enabling first-principles spectroscopy');
+    expect(pageText(lines('over the whole of it, there-', 'fore over-', 'whelming'))).toBe('over the whole of it, therefore overwhelming');
+    // as one somewhere: that is how it is written
+    expect(pageText(lines('under some standing, understanding, under-', 'standing it'))).toBe('under some standing, understanding, understanding it');
+    expect(pageText(lines('a p-', 'value, self-', 'similar, COVID-', '19, the Franco-', 'Prussian war, pre-', 'and post-war'))).toBe('a p-value, self-similar, COVID-19, the Franco-Prussian war, pre- and post-war');
+  });
+
+  it('reads a text set loosely by its own spacing, and a part of a page by the page\'s', () => {
+    const at = [700, 681, 662, 643, 610, 591];
+    const bits = ['one', 'two', 'three', 'four', 'five', 'six'].map((w, i) => bit(w, at[i]!));
+    expect(pageText(bits)).toBe('one two three four\n\nfive six');
+    const set = settingOf(bits);
+    expect(pageText(bits.slice(3, 5), set)).toBe('four\n\nfive');
+    expect(pageText(bits.slice(1, 3), set)).toBe('two three');
+    // rows with twice a line between them are rows
+    expect(pageText(['a', 'b', 'c'].map((w, i) => bit(w, 700 - i * 36)))).toBe('a\n\nb\n\nc');
   });
 
   it('handles the empty page, a trailing line without an EOL, and counts', () => {

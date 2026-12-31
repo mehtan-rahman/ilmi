@@ -125,6 +125,7 @@ import {
   setNoNotes, takeBesidePlace, takePlace, toggleNotes, trailOf, useFollowed, useFollower, followingAt, useBesidePlace, useMarks, usePlaceWanted, usePortalPending, useTrail, type BookContents, type BookLens,
 } from './book.js';
 import { popMenu, popMenuOpen, type PopItem } from './popMenu.js';
+import { selectFrom, selectedText } from './pageSelect.js';
 import { TextLayer, pageBits, type PDFDocumentProxy, type PDFPageProxy } from './pdfjs.js';
 import { acquirePdf, itemsOf } from './bookPdf.js';
 import { pdfFail, type PdfFail } from './pdfFail.js';
@@ -242,6 +243,8 @@ const inField = (t: EventTarget | null) => {
 /** The selection on a page: its text, the page, where it sits on screen, and the text-layer line it starts in; its lines as boxes. */
 interface Sel {
   text: string;
+  /** The same as it is copied: in its paragraphs. Empty where the app reads the page (`native`). */
+  said: string;
   page: number;
   rect: DOMRect;
   line: string;
@@ -2480,6 +2483,9 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
   }, [tick, extracts, find?.q, find?.pages, find?.at, find?.go, id]);
   useEffect(() => () => { for (const k of ['ilmi-extract', 'ilmi-hit', 'ilmi-at'] as const) setHighlight(id, k, []); }, [id]);
 
+  /** The text layers of the pages drawn, in the pages' order. */
+  const textLayers = (): Element[] => [...pageEls.current].sort((a, b) => a[0] - b[0]).map(([, el]) => el.querySelector(':scope > .textLayer')).filter((l): l is Element => l !== null);
+
   // ── the selection, read from the DOM: a text selection on a page boxes its lines ──
   useEffect(() => {
     const capture = () => {
@@ -2491,7 +2497,8 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
         const start = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
         const pageEl = start?.closest<HTMLElement>('.pdf-page');
         if (pageEl && pages.contains(pageEl)) {
-          const text = s.toString().replace(/\s+/g, ' ').trim();
+          const said = selectedText(range, textLayers());
+          const text = said.replace(/\s+/g, ' ');
           if (text) {
             // each line's rectangle on the page it is on, one box per page around them
             const byPage = new Map<number, { x: number; y: number; w: number; h: number }[]>();
@@ -2506,14 +2513,23 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
             }
             const boxes = [...byPage].sort((a, b) => a[0] - b[0]).map(([n, rs]) => boxAround(n, rs)).filter((b): b is Box => b !== null);
             const quads = [...byPage].sort((a, b) => a[0] - b[0]).flatMap(([n, rs]) => lineQuads(n, rs));
-            next = { text, page: Number(pageEl.dataset.page), rect: range.getBoundingClientRect(), line: range.startContainer.parentElement?.textContent ?? '', boxes, quads };
+            next = { text, said, page: Number(pageEl.dataset.page), rect: range.getBoundingClientRect(), line: range.startContainer.parentElement?.textContent ?? '', boxes, quads };
           }
         }
       }
       setSel((cur) => (cur === next || (cur && next && cur.text === next.text && cur.page === next.page && cur.rect.top === next.rect.top) ? cur : next));
     };
+    // ⌘C takes the words as they read, not the page's lines
+    const copy = (e: ClipboardEvent) => {
+      const s = window.getSelection();
+      const said = st.current.sel?.said;
+      if (!said || !s || s.isCollapsed || !pagesRef.current?.contains(s.anchorNode)) return;
+      e.preventDefault();
+      e.clipboardData?.setData('text/plain', said);
+    };
     document.addEventListener('selectionchange', capture);
-    return () => document.removeEventListener('selectionchange', capture);
+    document.addEventListener('copy', copy);
+    return () => { document.removeEventListener('selectionchange', capture); document.removeEventListener('copy', copy); };
   }, []);
 
   // the selection as plugins see it: the text-layer line gives the context
@@ -2692,6 +2708,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
   };
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     // where the press began, for the click after it: one that did not move follows a link (`onPress`)
+    pressId.current = e.pointerId;
     pressAt.current = e.button === 0 ? { x: e.clientX, y: e.clientY, t: e.timeStamp, type: e.pointerType } : null;
     boxing.current?.abort();
     if (e.button !== 0 || e.altKey || e.metaKey || e.ctrlKey) return;
@@ -2768,9 +2785,17 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', cancel);
   };
-  // the press's own default, a selection begun, is the mouse event's to stop; a double click is left to select its word
+  // the press's own default, a selection begun, is the mouse event's to stop. ⌥ and a double click select words, by
+  // the page's lines (`pageSelect.ts`); a third click is left to the web view (its run of text)
+  const pressId = useRef(0);
   const onMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     const b = boxing.current;
+    if (e.button === 0 && !e.metaKey && !e.ctrlKey && (e.detail === 2 || (e.altKey && e.detail < 2)) && (e.target as Element).closest('.pdf-page')) {
+      b?.abort();
+      if (e.detail < 2) settle();
+      if (selectFrom({ clientX: e.clientX, clientY: e.clientY, pointerId: pressId.current }, e.detail === 2, textLayers, scroller())) e.preventDefault();
+      return;
+    }
     if (!b) return;
     if (e.detail > 1) { b.abort(); return; }
     e.preventDefault();
@@ -3924,7 +3949,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
       for (const q of quads) byPage.set(q[0], [...(byPage.get(q[0]) ?? []), { x: q[1], y: q[2], w: q[3], h: q[4] }]);
       const boxes = [...byPage].sort((a, b) => a[0] - b[0]).map(([n, rs]) => boxAround(n, rs)).filter((b): b is Box => b !== null);
       const r = m.rect as number[];
-      setSel({ text, page: Number(m.page), rect: new DOMRect(r[0], r[1], r[2], r[3]), line: '', boxes, quads });
+      setSel({ text, said: '', page: Number(m.page), rect: new DOMRect(r[0], r[1], r[2], r[3]), line: '', boxes, quads });
       if (viewRef.current) viewRef.current.dataset.selRect = r.map((v) => Math.round(v)).join(',');
       if (viewRef.current && quads[0]) viewRef.current.dataset.selQuad = quads[0].join(' ');
       return;

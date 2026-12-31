@@ -103,6 +103,8 @@ in a book        a document with pages: a PDF, a chapter of one, a written
                  ⌫ back to where the last jump was made from (a search's
                  first hit, g, the contents, a link, a reference, a section
                  more than a screen away), ⇧⌫ forward again;
+                 ⌥-drag selects words, a double click a word and a drag
+                 after it whole words, ⌘C copies them in paragraphs;
                  right-click on a selection: passage, card, search the web,
                  search scholar (in the browser);
                  ⌘= ⌘− zoom the pages in and out (fit, 125%, 150%, 200%,

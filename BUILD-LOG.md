@@ -6,6 +6,22 @@ was verified, what was not, and the prompt to resume with.
 
 ---
 
+## 2026-12-30 — words selected in a PDF
+
+The user came upon textglide (a selection for PDF.js) and asked for a trial, then: "it's a vibe coded project and i have
+maintenance concerns. Any way we could just add directly?" Compared with it, not taken in. What was wrong here was not how
+a selection looks but where it went: in the white past a line's end or between two lines the web view answers with the
+page's start, so a drag flickered to a thousand characters above it and could be let go there. Now the line is found first
+and then the letter in it, in the drag's own column (`pdf/pick.ts`, `app/pageSelect.ts`); the selection is still the web
+view's. What it says has its lines joined and its broken words mended, by the text's own words (`pdf/text.ts`), in ⌘C, a
+highlight's name and a look-up; an imported PDF's text is read by the same, and one set loosely is no longer a paragraph a
+line. Formulas as LaTeX were left: a card from a PDF is a picture of the page.
+
+**Checks.** Twelve drags with a real mouse in WebKit over papers, a journal's two columns and a scanned spread, before,
+after and by textglide. Of 284 hyphens at lines' ends one broken word kept its own, some fifteen compounds lost theirs.
+`ILMI_SMOKE=sioyek` in the Mac's window, the drag in it now (it had stopped at the palette's bookmarks since the command
+was renamed: put right).
+
 ## 2026-12-30 — a book in EPUB, whole, read and in the queue (milestones 99–101)
 
 An `.epub` is one document, read in its own lens, turned or scrolled, left to right or right to left; its place, passages,

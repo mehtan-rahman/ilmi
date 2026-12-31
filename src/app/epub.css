@@ -66,6 +66,11 @@
 .eb-flow code { font-family: var(--mono); font-size: .86em; }
 .eb-flow :is(sup, sub) { font-size: .7em; line-height: 0; }
 .eb-flow .eb-sc { font-variant-caps: small-caps; }
+/* mathematics, drawn by WebKit; a formula too wide for its line however small moves under a finger */
+.eb math { direction: ltr; font-family: "STIX Two Math", math; font-style: normal; font-weight: 400; text-indent: 0; hyphens: none; -webkit-hyphens: none; }
+.eb math[display="block"] { margin: .7em 0; }
+.eb p.eb-eq { margin: .5em 0; text-align: center; text-indent: 0; }
+.eb-flow .eb-wide { overflow: auto hidden; scrollbar-width: none; text-align: start; }
 .eb-flow a { color: inherit; text-decoration: underline var(--fg-4); text-underline-offset: .2em; cursor: pointer; }
 .eb-flow a:hover { text-decoration-color: var(--accent); }
 .eb-flow hr { width: 4em; margin: 1.6em auto; border: 0; border-top: 1px solid var(--fg-4); }
@@ -94,6 +99,21 @@
 [data-theme="dark"] ::highlight(book-ink-4) { background-color: oklch(0.45 0.1 25 / .3); text-decoration-color: oklch(0.75 0.14 25); }
 ::highlight(book-passage) { text-decoration: underline 1.5px var(--accent); text-underline-offset: .26em; text-decoration-skip-ink: none; }
 ::highlight(book-hit) { background-color: color-mix(in oklab, var(--el-read) 32%, transparent); }
+
+/* and the same on a formula, which is drawn apart (`over` in epubPages.ts): as high as the line, and once */
+.eb math ::selection, .eb math ::highlight(book-ink-1), .eb math ::highlight(book-ink-2), .eb math ::highlight(book-ink-3), .eb math ::highlight(book-ink-4), .eb math ::highlight(book-passage), .eb math ::highlight(book-hit) { background-color: transparent; text-decoration: none; }
+.eb math[class*="on-"] { background: var(--on, transparent); box-shadow: 0 -.44em var(--on, transparent), 0 .18em var(--on, transparent); }
+.eb math:is(.on-book-ink-2, .on-book-ink-3, .on-book-ink-4, .on-book-passage) { border-bottom: 2px solid; margin-bottom: -2px; }
+.eb math.on-book-passage { border-color: var(--accent); }
+.eb math.on-book-ink-1 { --on: color-mix(in oklab, var(--accent) 30%, transparent); }
+.eb math.on-book-ink-2 { --on: oklch(0.8 0.1 250 / .22); border-color: oklch(0.5 0.14 250); }
+.eb math.on-book-ink-3 { --on: oklch(0.82 0.12 150 / .22); border-bottom-style: dashed; border-color: oklch(0.5 0.13 150); }
+.eb math.on-book-ink-4 { --on: oklch(0.8 0.12 25 / .22); border-bottom-style: dotted; border-color: oklch(0.52 0.17 25); }
+[data-theme="dark"] .eb math.on-book-ink-2 { --on: oklch(0.45 0.1 250 / .3); border-color: oklch(0.75 0.12 250); }
+[data-theme="dark"] .eb math.on-book-ink-3 { --on: oklch(0.45 0.1 150 / .3); border-color: oklch(0.75 0.12 150); }
+[data-theme="dark"] .eb math.on-book-ink-4 { --on: oklch(0.45 0.1 25 / .3); border-color: oklch(0.75 0.14 25); }
+.eb math.on-book-hit { --on: color-mix(in oklab, var(--el-read) 32%, transparent); }
+.eb math.on-chosen { --on: var(--selection); }
 
 /* the sides, the ribbon, the foot, the line */
 .eb-side { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; width: 44px; padding: 0; border: 0; background: none; color: var(--fg-4); opacity: 0; cursor: default; transition: opacity .12s; --ic: 18px; }

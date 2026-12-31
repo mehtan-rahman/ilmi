@@ -11,8 +11,8 @@ import { join, type StoreFs } from '../vault/index.js';
 import { keepPicture } from './covers.js';
 import { currentVault } from './vault.js';
 
-/** `[from, to, kind, where?, label?]` in the paragraph's letters: `i` italic, `b` bold, `c` small capitals, `u` raised, `d` lowered, `m` code, `a` a link, `n` a footnote's number, `g` a small picture in the line. */
-export type Span = [from: number, to: number, kind: 'i' | 'b' | 'c' | 'u' | 'd' | 'm' | 'a' | 'n' | 'g', where?: string, label?: string];
+/** `[from, to, kind, where?, label?]` in the paragraph's letters: `i` italic, `b` bold, `c` small capitals, `u` raised, `d` lowered, `m` code, `a` a link, `n` a footnote's number, `g` a small picture in the line, `f` a formula (its markup, and its TeX when the book has it). */
+export type Span = [from: number, to: number, kind: 'i' | 'b' | 'c' | 'u' | 'd' | 'm' | 'a' | 'n' | 'g' | 'f', where?: string, label?: string];
 
 /** A paragraph (`epub_text.rs`, `Block`): short names, there are thousands. */
 export interface Paragraph {

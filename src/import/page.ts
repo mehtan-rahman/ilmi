@@ -18,6 +18,7 @@
 import { Readability } from '@mozilla/readability';
 import Defuddle from 'defuddle';
 import { parseWhen } from '../format/attrs.js';
+import { texOfMath } from './mathml.js';
 import { stats } from './text.js';
 
 export interface ClipImage {
@@ -154,10 +155,9 @@ function marked(inner: string, mark: string): string {
   return `${lead}${mark}${core}${mark}${tail}`;
 }
 
-/** A MathML element's TeX, from `data-latex` or an annotation, else its text; `$…$` or `$$…$$` by its display. */
+/** A MathML element's TeX (`mathml.ts`); `$…$` or `$$…$$` by its display. */
 function mathOf(el: Element): string {
-  const tex = collapse(el.getAttribute('data-latex') ?? el.querySelector('annotation[encoding*="tex" i]')?.textContent ?? '');
-  const text = tex || collapse(el.textContent ?? '');
+  const text = texOfMath(el);
   if (!text) return '';
   return el.getAttribute('display') === 'block' ? `$$${text}$$` : `$${text}$`;
 }

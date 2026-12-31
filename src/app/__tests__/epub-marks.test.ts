@@ -32,7 +32,7 @@ const { useApp } = await import('../store.js');
 const { bookFor, loadMarks, markList, setMark, textMarksOf } = await import('../book.js');
 const { actOnPassage, keepWords, passageItems } = await import('../passages.js');
 const { addTextLens } = await import('../epubLens.js');
-const { drawAll, words } = await import('../epubPages.js');
+const { drawAll, saidOf, words } = await import('../epubPages.js');
 const { DEFAULT_BOOK_TYPE, SIZE_MAX, cleanBookType, sized } = await import('../bookType.js');
 const { minutesLeft, readOn } = await import('../epub.js');
 
@@ -116,6 +116,31 @@ describe('the pages', () => {
     expect(box.textContent).toBe(p.t);
     expect(box.querySelector<HTMLElement>('.eb-fn')?.dataset).toMatchObject({ to: '4:2', n: '1' });
     expect(box.querySelector('.eb-fn')?.previousSibling?.textContent).toBe('strong');
+  });
+
+  it('a formula is drawn from its markup, its letters counted, and kept as its TeX', () => {
+    const f = '<math><msup><mi>x</mi><mn>2</mn></msup></math>';
+    const p: Paragraph = { k: 'p', t: 'so x2 and y ok', s: [[3, 5, 'f', f], [3, 9, 'i'], [10, 11, 'f', '<math><mi>y</mi></math>', '\\upsilon']] };
+    const box = document.createElement('p');
+    box.append(words(p));
+    expect(box.textContent).toBe(p.t);
+    expect(box.querySelectorAll('math')).toHaveLength(2);
+    expect(box.querySelector('em math msup mn')?.textContent).toBe('2');
+    expect(saidOf(p)).toBe('so $x^2$ and $\\upsilon$ ok');
+    // any part of one is all of it; what is beside it is not
+    expect(saidOf(p, 0, 4)).toBe('so $x^2$');
+    expect(saidOf(p, 4, 9)).toBe('$x^2$ and');
+    expect(saidOf(p, 5, 10)).toBe(' and ');
+    // letters that are not the paragraph's: the words stand
+    box.replaceChildren(words({ ...p, s: [[3, 5, 'f', '<math><mi>z</mi></math>']] }));
+    expect(box.querySelector('math')).toBeNull();
+    expect(box.textContent).toBe(p.t);
+  });
+
+  it('an equation that is all of its paragraph stands in the middle', () => {
+    const f = '<math><mi>x</mi></math>';
+    const { els } = at([{ k: 'p', t: 'x.', s: [[0, 1, 'f', f]] }, { k: 'p', t: 'x is', s: [[0, 1, 'f', f]] }, { k: 'li', t: 'x', s: [[0, 1, 'f', f]] }]);
+    expect(els.map((e) => e!.classList.contains('eb-eq'))).toEqual([true, false, false]);
   });
 
   it('a note is left out of the page and kept in the count; a part of nothing but notes shows them', () => {

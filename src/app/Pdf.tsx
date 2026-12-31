@@ -117,7 +117,7 @@ import { InkBar, InkToggle } from './InkBar.js';
 import { redo as inkRedo, undo as inkUndo, useInkTools } from './inkTools.js';
 import { CueActions } from '../plugins/CueActions.js';
 import { onPluginAction, publishSelection, toPluginSelection, type PluginSelection } from '../plugins/index.js';
-import { INK_NAMES, setHighlight } from './highlights.js';
+import { highlightRows, setHighlight } from './highlights.js';
 import { notesOf, notesTabsOf, pdfForNotes, titleOf } from './names.js';
 import { besideAt } from './panes.js';
 import {
@@ -3004,13 +3004,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
     // a highlight under the pointer offers what a selection offers, its inks, and its end
     const hlId = highlightAt(marksRef.current, hit.page, hit.x, hit.y);
     const hl = hlId !== null ? marksRef.current[hlId] : undefined;
-    const hlRows: PopItem[] = hlId !== null && hl?.kind === 'highlight' ? [
-      { label: 'passage', act: 'hl-section', run: () => void makeSection(quadBoxes(hl.quads)).catch(console.error) },
-      { label: 'card', act: 'hl-card', run: () => void cardOrClip(quadBoxes(hl.quads)).catch(console.error) },
-      { label: 'clear', act: 'hl-clear', run: () => clearHighlight(hlId) },
-      { label: '-' },
-      ...INK_NAMES.map((name, i): PopItem => ({ label: `${i + 1} ${name}${hl.ink === i + 1 ? ' ✓' : ''}`, act: `ink-${i + 1}`, run: () => inkHighlight(hlId, i + 1) })),
-    ] : [];
+    const hlRows: PopItem[] = hlId !== null && hl?.kind === 'highlight' ? rowsOf(hlId, hl) : [];
     const show = (first: PopItem[]) => {
       // over a highlight its own section and card stand for the selection's
       const rest = hlRows.length ? selRows.filter((r) => r.act === 'web' || r.act === 'scholar') : selRows;
@@ -3197,6 +3191,12 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
     lastInk = ink;
     if (was.ink !== ink) void setMark(hash, key, { ...was, ink }).catch(console.error);
   };
+  const rowsOf = (key: string, hl: { ink: number; quads: Quad[] }): PopItem[] => highlightRows(hl.ink, {
+    passage: () => void makeSection(quadBoxes(hl.quads)).catch(console.error),
+    card: () => void cardOrClip(quadBoxes(hl.quads)).catch(console.error),
+    clear: () => clearHighlight(key),
+    ink: (n) => inkHighlight(key, n),
+  });
   /** The words under the boxes drawn, searched for on the web (a finger's look-up: the desk's is a selection's right-click). */
   const lookUnder = () => {
     const { text } = wordsUnder(st.current.pending);
@@ -3971,13 +3971,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
         const hl = hlId !== null ? marksRef.current[hlId] : undefined;
         if (viewRef.current) viewRef.current.dataset.tapped = `${n} ${x.toFixed(3)} ${y.toFixed(3)} ${hlId ?? '-'}`;
         if (hlId !== null && hl?.kind === 'highlight') {
-          popMenu(at, [
-            { label: 'passage', act: 'hl-section', run: () => void makeSection(quadBoxes(hl.quads)).catch(console.error) },
-            { label: 'card', act: 'hl-card', run: () => void cardOrClip(quadBoxes(hl.quads)).catch(console.error) },
-            { label: 'clear', act: 'hl-clear', run: () => clearHighlight(hlId) },
-            { label: '-' },
-            ...INK_NAMES.map((name, i): PopItem => ({ label: `${i + 1} ${name}${hl.ink === i + 1 ? ' ✓' : ''}`, act: `ink-${i + 1}`, run: () => inkHighlight(hlId, i + 1) })),
-          ], 'book-menu');
+          popMenu(at, rowsOf(hlId, hl), 'book-menu');
           return;
         }
         // (a passage's box or tag after a highlight: a highlight lies in a passage more often than not)

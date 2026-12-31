@@ -6,7 +6,8 @@
 // however the pages move, so everything here goes from places to what is
 // drawn and back. Plain DOM: `EpubReader.tsx` has the words round it.
 
-import type { Place, PlaceRange } from '../format/index.js';
+import { comparePlaces, type Place, type PlaceRange } from '../format/index.js';
+import { texOfMath } from '../import/mathml.js';
 import { lettersIn, partOf, startOf, type OpenEpub, type Paragraph, type Span } from './epub.js';
 import { still } from './motion.js';
 
@@ -39,9 +40,10 @@ export function words(p: Paragraph): DocumentFragment {
     stand(a);
     const b = cuts[i + 1];
     if (b === undefined) break;
-    let node: Node = document.createTextNode(text.slice(a, b));
+    const f = spans.find((s) => s[2] === 'f' && s[0] === a && s[1] === b);
+    let node: Node = (f && formula(f, text.slice(a, b))) ?? document.createTextNode(text.slice(a, b));
     for (const s of spans) {
-      if (s[0] > a || s[1] < b || s[0] === s[1]) continue;
+      if (s[0] > a || s[1] < b || s[0] === s[1] || s[2] === 'f') continue;
       const el = document.createElement(s[2] === 'a' ? 'a' : INLINE[s[2]] ?? 'span');
       if (s[2] === 'a') el.dataset.to = s[3] ?? '';
       if (s[2] === 'c') el.className = 'eb-sc';
@@ -51,6 +53,31 @@ export function words(p: Paragraph): DocumentFragment {
     out.append(node);
   }
   return out;
+}
+
+/** A formula as WebKit draws it, its letters the paragraph's own; none when they are not, and the letters stand for it. */
+function formula(s: Span, letters: string): Element | null {
+  const t = document.createElement('template');
+  t.innerHTML = s[3] ?? '';
+  const math = t.content.firstElementChild;
+  // (white space at a paragraph's end is dropped from its letters)
+  return math?.textContent?.trimEnd() === letters.trimEnd() ? math : null;
+}
+
+/** Some of a paragraph's text as it is kept and carded: a formula, or any part of one, as its TeX. */
+export function saidOf(p: Paragraph, from = 0, to = Infinity): string {
+  const text = p.t ?? '';
+  let out = '';
+  let at = from;
+  for (const s of (p.s ?? []).filter((x) => x[2] === 'f').sort((a, b) => a[0] - b[0])) {
+    if (s[1] <= at || s[0] >= to) continue;
+    const math = formula(s, text.slice(s[0], s[1]));
+    const tex = s[4] || (math ? texOfMath(math) : '');
+    if (!tex) continue;
+    out += `${text.slice(at, Math.max(at, s[0]))}$${tex}$`;
+    at = s[1];
+  }
+  return out + text.slice(at, Math.max(at, Math.min(to, text.length)));
 }
 
 function picture(name: string, w: number, h: number, cls: string, words = ''): HTMLImageElement {
@@ -94,6 +121,8 @@ function draw(p: Paragraph, rtl: boolean): HTMLElement {
     el.classList.add('eb-v');
     if (t.split('\n').length < WHOLE) el.classList.add('eb-whole');
   }
+  // an equation on its own, whatever stands after it
+  if (p.k === 'p' && p.s?.some((s) => s[2] === 'f' && s[0] === 0 && s[1] >= t.trimEnd().length - 1)) el.classList.add('eb-eq');
   if (t && isRtl(t) !== rtl) el.dir = 'auto';
   el.append(words(p));
   return el;
@@ -150,10 +179,16 @@ interface Held {
   ps: readonly Paragraph[];
   els: (HTMLElement | null)[];
   urls: string[];
+  /** Its formulas, and the type they were fitted to the column for. */
+  math: HTMLElement[];
+  fit: string;
 }
 
 /** What is selected on the page: its words, where they are, and the boxes of their first and last lines. */
 export interface Picked { range: PlaceRange; text: string; first: DOMRect; last: DOMRect; paragraph: string }
+
+/** How small a formula too wide for its line is made. */
+const SMALLEST = 0.6;
 
 const SKIP = /[\u064B-\u0655\u0670\n]/;
 
@@ -229,7 +264,7 @@ export class EpubPages {
     const end = document.createElement('span');
     end.className = 'eb-end';
     el.append(end);
-    const h: Held = { el, ps, els, urls: [] };
+    const h: Held = { el, ps, els, urls: [], math: [...el.querySelectorAll<HTMLElement>('math')], fit: '' };
     this.held.set(n, h);
     void this.pictures(h);
     return h;
@@ -265,6 +300,25 @@ export class EpubPages {
     for (const n of [...this.held.keys()]) if (!ns.includes(n)) this.drop(n);
     const els = ns.map((n) => (this.held.get(n) ?? this.build(n)).el);
     if (els.length !== this.flow.childElementCount || els.some((el, i) => this.flow.children[i] !== el)) this.flow.replaceChildren(...els);
+  }
+
+  /** A formula wider than its line is made smaller, and one still wider then is scrolled by hand. */
+  private fit(): void {
+    for (const h of this.held.values()) {
+      if (!h.math.length || h.fit === this.flow.style.cssText) continue;
+      h.fit = this.flow.style.cssText;
+      for (const m of h.math) { m.style.fontSize = ''; m.closest('[data-p]')!.classList.remove('eb-wide'); }
+      // all measured, then all set: a chapter has hundreds
+      const over = (ms: HTMLElement[]) => ms.flatMap((m) => {
+        const r = document.createRange();
+        r.selectNodeContents(m);
+        const share = m.closest<HTMLElement>('[data-p]')!.clientWidth / Math.max(1, r.getBoundingClientRect().width, m.getBoundingClientRect().width);
+        return share > 0 && share < 0.998 ? [[m, share] as const] : [];
+      });
+      const wide = over(h.math);
+      for (const [m, share] of wide) m.style.fontSize = `${Math.max(SMALLEST, Math.floor(share * 97) / 100)}em`;
+      for (const [m] of over(wide.map(([m]) => m))) m.closest('[data-p]')!.classList.add('eb-wide');
+    }
   }
 
   /** The parts around the place, as this way of reading has them. */
@@ -313,6 +367,7 @@ export class EpubPages {
     const css = `${type}column-width:${col}px;column-gap:${gap}px;--eb-h:${h}px;`;
     if (this.css !== css) { this.css = css; this.flow.style.cssText = css; }
     this.hold(this.around());
+    this.fit();
     this.count = this.pageAt(this.held.get(this.part)!.el.lastElementChild!.getBoundingClientRect()) + 1;
     this.page = Math.min(this.begins(this.at) ? 0 : this.pageOf(this.at), this.count - 1);
     this.show(false, false);
@@ -365,6 +420,11 @@ export class EpubPages {
     out.setStart(...EpubPages.spot(from.el, from.letter));
     out.setEnd(...EpubPages.spot(to.el, to.letter));
     return out;
+  }
+
+  /** The formulas each kind of mark is over, said on them: WebKit draws a formula's letters itself, and no `::highlight` with them. */
+  over(kind: string, list: readonly Range[]): void {
+    for (const h of this.held.values()) for (const m of h.math) m.classList.toggle(`on-${kind}`, list.some((r) => r.intersectsNode(m)));
   }
 
   /** The box of the letter at a place, else its paragraph's. */
@@ -491,6 +551,7 @@ export class EpubPages {
   /** The view set so that the place stands `down` of the way down it. */
   private stand(down: number): void {
     this.hold(this.around());
+    this.fit();
     const n = this.part;
     const r = this.rectOf(this.at);
     const y = this.begins(this.at) || !r
@@ -525,11 +586,11 @@ export class EpubPages {
     const first = ns[0]!;
     const last = ns[ns.length - 1]!;
     if (this.clip.scrollHeight - this.clip.scrollTop - h < h * 1.5 && last < this.parts.length - 1) {
-      if (this.texts.has(last + 1)) this.flow.append(this.build(last + 1).el);
+      if (this.texts.has(last + 1)) { this.flow.append(this.build(last + 1).el); this.fit(); }
       else void this.load(last + 1).then(() => this.onScroll2()).catch(() => {});
     }
     if (this.clip.scrollTop < h && first > 0) {
-      if (this.texts.has(first - 1)) this.keeping(() => this.flow.prepend(this.build(first - 1).el));
+      if (this.texts.has(first - 1)) this.keeping(() => { this.flow.prepend(this.build(first - 1).el); this.fit(); });
       else void this.load(first - 1).then(() => this.onScroll2()).catch(() => {});
     }
     // no more than the few around are kept
@@ -572,9 +633,8 @@ export class EpubPages {
     if (!s?.rangeCount || s.isCollapsed) return null;
     const r = s.getRangeAt(0);
     if (!this.flow.contains(r.commonAncestorContainer)) return null;
-    const text = r.toString().trim();
     const from = this.placeOf(r.startContainer, r.startOffset);
-    if (!text || !from) return null;
+    if (!r.toString().trim() || !from) return null;
     let to = this.placeOf(r.endContainer, r.endOffset);
     // a press three times over selects up to the start of the next paragraph: the end is this one's
     if (!to || (to.letter === 0 && (to.paragraph !== from.paragraph || to.chapter !== from.chapter))) {
@@ -584,9 +644,33 @@ export class EpubPages {
       while (i > 0 && !h.ps[i]?.t) i--;
       to = { chapter: this.parts[n]!.chapter, paragraph: this.parts[n]!.paragraph + Math.max(0, i), letter: h.ps[Math.max(0, i)]?.t?.length ?? 0 };
     }
+    const text = this.said({ from, to });
+    if (!text) return null;
     const rects = [...r.getClientRects()].filter((x) => x.width > 2);
     const whole = r.getBoundingClientRect();
-    return { range: { from, to }, text, first: rects[0] ?? whole, last: rects[rects.length - 1] ?? whole, paragraph: this.elOf(from)?.text ?? '' };
+    return { range: { from, to }, text, first: rects[0] ?? whole, last: rects[rects.length - 1] ?? whole, paragraph: this.paragraphAt(from) };
+  }
+
+  /** The words of a stretch as they are kept: a line for each paragraph, footnotes left out, formulas as TeX. */
+  private said({ from, to }: PlaceRange): string {
+    const out: string[] = [];
+    const [a, b] = [partOf(this.book.outline, from), partOf(this.book.outline, to)];
+    for (let n = a; n <= b; n++) {
+      const start = this.parts[n]!;
+      this.texts.get(n)?.forEach((p, i) => {
+        const at = { chapter: start.chapter, paragraph: start.paragraph + i, letter: 0 };
+        const first = at.chapter === from.chapter && at.paragraph === from.paragraph;
+        const last = at.chapter === to.chapter && at.paragraph === to.paragraph;
+        if ((!first && comparePlaces(at, from) < 0) || (!last && comparePlaces(at, to) > 0) || (p.x && !this.held.get(n)?.els[i])) return;
+        out.push(saidOf(p, first ? from.letter : 0, last ? to.letter : Infinity).trim());
+      });
+    }
+    return out.filter(Boolean).join('\n');
+  }
+  private paragraphAt(p: Place): string {
+    const n = partOf(this.book.outline, p);
+    const x = this.texts.get(n)?.[p.paragraph - this.parts[n]!.paragraph];
+    return x ? saidOf(x) : '';
   }
 
   /** How many letters the book has, for how far through it is. */

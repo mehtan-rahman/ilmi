@@ -5,6 +5,7 @@ mod devcloud;
 #[cfg(debug_assertions)]
 mod devstore;
 mod epub;
+mod epub_math;
 mod epub_text;
 #[cfg(debug_assertions)]
 mod nudge;

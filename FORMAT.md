@@ -147,6 +147,10 @@ notes/
   shows them where they are called. The letter is a place in the piece's text,
   from 0, in UTF-16 units: every run of white space one space, none at either
   end, a `<br>` one newline, the number that calls a footnote left out. A
+  formula in MathML is the letters of its tokens (`mi`, `mn`, `mo`, `mtext`,
+  `ms`), in order, each with no white space at its ends, an `mfenced`'s fences
+  and separators with them, and neither the operators that are not seen
+  (U+2061 to U+2064) nor an annotation. A
   stretch is two places, `3:12:40-3:13:5`, the second after its last letter.
   Nothing of the type or the size of the page is in a place, so it is the same
   on every device. What a piece is does not change from one version of the app
@@ -1510,7 +1514,8 @@ body is the notes, and no extract document is left under them.
 **A passage in an EPUB** (since milestone 101) is an entry of the book's
 marks as a PDF's passage is, and comes back by the same rules; in place of
 `boxes` it has `range`, the stretch it is (§1), and `text`, its words, which
-are what it is named by. Its key is `s-<range>`. A highlight there is
+are what it is named by, a line for each paragraph, a formula as `$…$`. Its
+key is `s-<range>`. A highlight there is
 `{ "kind": "highlight", "range", "text", "ink", "at" }` and a bookmark
 `{ "kind": "bookmark", "place", "name", "at" }`. An app from before then
 reads none of them and leaves them in the file.

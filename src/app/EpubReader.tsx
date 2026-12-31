@@ -22,9 +22,10 @@ import { dayOf } from '../schedule/index.js';
 import { addTextLens } from './epubLens.js';
 import { entryAt, lettersBefore, lettersIn, minutesLeft, openEpub, partAtLetter, partOf, placeIn, placeOfLink, readOn, type Found, type Hits, type OpenEpub, type Paragraph, type ReadPoint } from './epub.js';
 import { EpubPages, drawAll, type Look, type Picked } from './epubPages.js';
+import { plainMath } from './chromeText.js';
 import { lookupUrl } from '../pdf/index.js';
-import { INK_NAMES, setHighlight } from './highlights.js';
-import { popMenu, type PopItem } from './popMenu.js';
+import { highlightRows, setHighlight } from './highlights.js';
+import { popMenu, popMenuOpen, type PopItem } from './popMenu.js';
 import { Icon } from './icons.js';
 import { failed, notify } from './land.js';
 import { notesOf, titleOf } from './names.js';
@@ -262,10 +263,11 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
       const r = pg.rangeOf(parseRange(m.range)!);
       return r ? [r] : [];
     });
-    setHighlight(owner, 'book-passage', of((m) => m.kind === 'passage'));
-    for (const ink of [1, 2, 3, 4]) setHighlight(owner, `book-ink-${ink}`, of((m) => m.kind === 'highlight' && m.ink === ink));
+    const draw = (kind: string, list: Range[]) => { setHighlight(owner, kind, list); pg.over(kind, list); };
+    draw('book-passage', of((m) => m.kind === 'passage'));
+    for (const ink of [1, 2, 3, 4]) draw(`book-ink-${ink}`, of((m) => m.kind === 'highlight' && m.ink === ink));
     const hit = lit ? pg.rangeOf(lit) : null;
-    setHighlight(owner, 'book-hit', hit ? [hit] : []);
+    draw('book-hit', hit ? [hit] : []);
   }, [marks, lit, view?.laid, owner]);
   // a mark made or taken away on this page: its bookmark is said again
   useEffect(() => { movedRef.current(false); }, [marks]);
@@ -414,6 +416,8 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
 
   // ── by hand: a finger takes the page with it, a press on a side turns it, a swipe of a trackpad is one page ──
   const down = useRef<{ x: number; y: number; t: number; touch: boolean; drag: number; open: boolean } | null>(null);
+  /** The press now over was one in place, with nothing open to put away. */
+  const tap = useRef(false);
   const wheel = useRef({ sum: 0, spent: false, t: 0 });
   const markAt = (x: number, y: number): { key: string; rect: DOMRect } | null => {
     const pg = pages.current;
@@ -426,9 +430,12 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
     return null;
   };
   const onDown = (e: React.PointerEvent) => {
-    const open = !!(cue || onMark || note || typing || card);
-    if (open) close();
-    if (!e.isPrimary || e.button !== 0 || (e.target as Element).closest('button, a')) { down.current = null; return; }
+    const floats = !!(cue || onMark || note || typing || card);
+    const open = floats || !!popMenuOpen();
+    tap.current = false;
+    if (floats) close();
+    // (a formula too wide for its line is moved, not the page)
+    if (!e.isPrimary || e.button !== 0 || (e.target as Element).closest('button, a, .eb-wide')) { down.current = null; return; }
     down.current = { x: e.clientX, y: e.clientY, t: performance.now(), touch: e.pointerType === 'touch', drag: 0, open };
   };
   const onMove = (e: React.PointerEvent) => {
@@ -451,37 +458,56 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
     }
     if (e.type !== 'pointerup') return;
     const { clientX: x, clientY: y } = e;
+    tap.current = !d.open && Math.hypot(x - d.x, y - d.y) <= 6;
     // the selection is settled once the press is over
     setTimeout(() => {
       const p = pages.current?.picked();
       if (p) { if (!d.touch) setCue(p); return; }
       if (Math.hypot(x - d.x, y - d.y) > 6 || d.open) return;
       const m = markAt(x, y);
-      if (m) { setOnMark(m); return; }
+      if (m) { if (marks[m.key]?.kind === 'passage') setOnMark(m); return; }
       if (!d.touch || type.move === 'scroll') return;
       const box = room.current!.getBoundingClientRect();
       const share = (x - box.left) / box.width;
       if (share < 0.3 || share > 0.7) void pg.turn(((share < 0.5 ? -1 : 1) * pg.ahead) as 1 | -1);
     }, 0);
   };
-  /** A right-click, as on a PDF's page: a highlight's own rows, or those of the words chosen, and looking them up. */
+  const lookUp = (text: string): PopItem[] => (['web', 'scholar'] as const).map((k) => ({ label: `search ${k === 'web' ? 'the web' : k}`, act: k, run: () => openWeb(lookupUrl(k, plainMath(text))) }));
+  /** A highlight pressed, by a pointer or a finger: what a PDF's offers. */
+  const highlightMenu = (key: string, at: { left: number; top: number; bottom: number }) => {
+    const was = marks[key];
+    if (was?.kind !== 'highlight' || !book) return;
+    const { hash } = book;
+    popMenu(at, [
+      ...highlightRows(was.ink, {
+        passage: () => {
+          void setMark(hash, key, null).then(() => keepWords(id, was.range, was.text)).catch(failed('keep the passage'));
+          notify('passage kept', null, async () => { await setMark(hash, passageId(was.range), null); await setMark(hash, key, was); });
+        },
+        card: () => makeCard(was.text, at),
+        clear: () => {
+          void setMark(hash, key, null).catch(failed('take the highlight away'));
+          notify('highlight removed', null, () => setMark(hash, key, was));
+        },
+        ink: (n) => void setMark(hash, key, { ...was, ink: n }).catch(failed('highlight')),
+      }),
+      { label: '-' }, ...lookUp(was.text),
+    ], 'book-menu');
+  };
+  /** A right-click, as on a PDF's page: what the words chosen offer, or the highlight under it, and looking them up. */
   const onMenu = (e: React.MouseEvent) => {
     e.preventDefault();
+    const at = { left: e.clientX, top: e.clientY, bottom: e.clientY };
     const p = chosen();
     const under = p ? null : markAt(e.clientX, e.clientY);
     const m = under ? marks[under.key] : undefined;
-    const text = p?.text ?? (m && m.kind !== 'bookmark' ? m.text : '');
-    if (!text || !book) return;
-    const ink = (n: number) => void setMark(book.hash, under!.key, { ...m, ink: n } as TextMark).catch(failed('highlight'));
-    const rows: PopItem[] = [
-      ...(p ? [{ label: 'passage', act: 'passage', run: () => keepPassage(p) }, { label: 'card', act: 'card', run: () => { letGo(); makeCard(p.text, p.last); } }, { label: 'highlight', act: 'highlight', run: () => highlight(p) }] : []),
-      ...(m?.kind === 'highlight' ? INK_NAMES.map((name, i): PopItem => ({ label: `${i + 1} ${name}${m.ink === i + 1 ? ' ✓' : ''}`, act: `ink-${i + 1}`, run: () => ink(i + 1) })) : []),
-    ];
-    if (!mobile) setCue(null);
-    popMenu({ left: e.clientX, top: e.clientY, bottom: e.clientY }, [
-      ...rows, ...(rows.length ? [{ label: '-' }] : []),
-      { label: 'search the web', act: 'web', run: () => openWeb(lookupUrl('web', text)) },
-      { label: 'search scholar', act: 'scholar', run: () => openWeb(lookupUrl('scholar', text)) },
+    if (under && m?.kind === 'highlight') { highlightMenu(under.key, at); return; }
+    const text = p?.text ?? (m?.kind === 'passage' ? m.text : '');
+    if (!text) return;
+    setCue(null);
+    popMenu(at, [
+      ...(p ? [{ label: 'passage', act: 'passage', run: () => keepPassage(p) }, { label: 'card', act: 'card', run: () => { letGo(); makeCard(p.text, p.last); } }, { label: 'highlight', act: 'highlight', run: () => highlight(p) }, { label: '-' }] : []),
+      ...lookUp(text),
     ], 'book-menu');
   };
   const onWheel = (e: React.WheelEvent) => {
@@ -501,6 +527,13 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
     document.addEventListener('selectionchange', f);
     return () => { clearTimeout(t); document.removeEventListener('selectionchange', f); };
   }, [mobile, active]);
+  // what is chosen goes over a formula too (iOS draws that itself)
+  useEffect(() => {
+    if (!book || mobile) return;
+    const f = () => { const s = getSelection(); pages.current?.over('chosen', s?.rangeCount && !s.isCollapsed ? [s.getRangeAt(0)] : []); };
+    document.addEventListener('selectionchange', f);
+    return () => document.removeEventListener('selectionchange', f);
+  }, [book, mobile]);
   // a press away from what floats puts it away
   const floating = !!(cue || onMark || note || typing || card);
   useEffect(() => {
@@ -511,7 +544,12 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
   }, [floating]);
   const onPress = (e: React.MouseEvent) => {
     const el = (e.target as Element).closest<HTMLElement>('.eb-fn, a[data-to]');
-    if (!el) return;
+    if (!el) {
+      // a highlight's menu waits for the click: a finger's comes after the mouse's press it is made into, which would close the menu
+      const m = tap.current && getSelection()?.isCollapsed !== false ? markAt(e.clientX, e.clientY) : null;
+      if (m) highlightMenu(m.key, m.rect);
+      return;
+    }
     e.preventDefault();
     if (el.classList.contains('eb-fn')) { footnote(el); return; }
     const to = placeOfLink(el.dataset.to!);
@@ -572,17 +610,16 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
           <button type="button" className="cue-act" {...press(() => keepPassage(cue))}>passage {words('e')}</button>
           <button type="button" className="cue-act" {...press(() => { letGo(); makeCard(cue.text, cue.last); })}>card {words('m')}</button>
           <button type="button" className="cue-act plug" {...press(() => highlight(cue))}>highlight {words('h')}</button>
-          {mobile && <button type="button" className="cue-act plug" {...press(() => { letGo(); openWeb(lookupUrl('web', cue.text)); })}>look up</button>}
+          {mobile && <button type="button" className="cue-act plug" {...press(() => { letGo(); openWeb(lookupUrl('web', plainMath(cue.text))); })}>look up</button>}
           {plug && <CueActions sel={plug} onRun={() => setCue(null)} />}
         </Float>
       )}
-      {onMark && mark && mark.kind !== 'bookmark' && book && (
+      {onMark && mark?.kind === 'passage' && book && (
         <Float at={onMark.rect} cls="sel-cue">
-          {mark.kind === 'passage' ? <span className="eb-when">{passageWhen(mark, appNow())}</span>
-            : <button type="button" className="cue-act" {...press(() => { const was = mark; void setMark(book.hash, onMark.key, null).then(() => keepWords(id, was.range, was.text)).catch(failed('keep the passage')); notify('passage kept', null, async () => { await setMark(book.hash, passageId(was.range), null); await setMark(book.hash, onMark.key, was); }); setOnMark(null); })}>passage</button>}
+          <span className="eb-when">{passageWhen(mark, appNow())}</span>
           <button type="button" className="cue-act" {...press(() => makeCard(mark.text, onMark.rect))}>card</button>
-          {mark.kind === 'passage' && mark.due !== undefined && <button type="button" className="cue-act plug" {...press(() => { void changePassage(book.hash, mark.range, ({ due: _d, ivl: _i, reps: _r, af: _a, ...rest }) => rest).then((undo) => notify('passage dismissed', null, undo ?? undefined)).catch(failed('dismiss')); setOnMark(null); })}>dismiss</button>}
-          <button type="button" className="cue-act plug" {...press(() => { const was = mark; const key = onMark.key; void setMark(book.hash, key, null).catch(failed('remove')); notify(`${was.kind} removed`, null, () => setMark(book.hash, key, was)); setOnMark(null); })}>remove</button>
+          {mark.due !== undefined && <button type="button" className="cue-act plug" {...press(() => { void changePassage(book.hash, mark.range, ({ due: _d, ivl: _i, reps: _r, af: _a, ...rest }) => rest).then((undo) => notify('passage dismissed', null, undo ?? undefined)).catch(failed('dismiss')); setOnMark(null); })}>dismiss</button>}
+          <button type="button" className="cue-act plug" {...press(() => { const key = onMark.key; void setMark(book.hash, key, null).catch(failed('remove')); notify('passage removed', null, () => setMark(book.hash, key, mark)); setOnMark(null); })}>remove</button>
         </Float>
       )}
       {note && <Float at={note.rect} cls="eb-note"><Paragraphs ps={note.ps} rtl={rtl} /></Float>}

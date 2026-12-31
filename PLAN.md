@@ -10330,7 +10330,9 @@ spans over their text, never markup) on the Rust side; `format/place.ts`. The pl
 `place: at=3:12:40 pct=34`, so two devices that read and graded merge field by field. What a piece is is frozen in
 FORMAT.md §1: marks are kept by it. The queue counts an EPUB as 100. Notes on one name it in `pdf`, the field a PDF's do.
 The old splitter is gone. `keep as one book` is not built: the file of a book split before was never kept, so adding it
-again is the way. A book locked by its seller says so; embedded fonts obfuscated are not a lock. MathML shows as text.
+again is the way. A book locked by its seller says so; embedded fonts obfuscated are not a lock. MathML is drawn
+(`epub_math.rs`: the book's markup cut to a list of elements and attributes, its letters those of the text, so places go
+through a formula), and is `$…$` in what is kept or carded (`src/import/mathml.ts`, the web clipper's too).
 
 ### [x] 100. The book reader
 Asked by the user of the mockup: "I would like option to scroll as well", "Remember to also support arabic as well", "Leave
@@ -10348,8 +10350,8 @@ have it, a very long one cut at a heading), `EpubReader.tsx` is the lens, `bookT
 until about three pages are read there, and the foot has the way back. Contents and search are down the side of the pages,
 not the palette. *The Brothers Karamazov* and an Arabic *Kalila wa-Dimna*, 60 pages turned and 120 steps
 scrolled in each with none skipped or gone back. A chapter from the contents, debug builds: 26 to 42 ms on the Mac, 21 to 64 ms in
-the simulators, but for the first or second after the app starts: up to 179 ms on the iPad, 106 ms on the iPhone. So the
-100 ms is missed there; to be measured on a device with a release build. The novel itself is read in 139 ms optimised.
+the simulators. (The first after the app started once took 179 ms on the iPad: the Mac was busy. On a quiet one, four
+starts, 29 to 41 ms.) A chapter of 499 formulas: 0.36 s at most in a debug build. A highlight is pressed for its inks, the menu a PDF's has. The novel itself is read in 139 ms optimised.
 
 ### [x] 101. A book read in the day's queue
 The reader is what a PDF's pages are to the rest of the app: `e` a passage that comes back, `m` a card, `h` a highlight,

@@ -8,13 +8,15 @@
 //! typed, a picture, a rule. What wraps others (a section, a quotation, a
 //! list) is not one, but words loose in it are. Its *letters* are its text
 //! with runs of space as one, a line break as one, and the numbers of its
-//! footnotes left out; they are counted as the renderer counts (UTF-16).
+//! footnotes left out; they are counted as the renderer counts (UTF-16). A
+//! formula's are those of its tokens (`epub_math.rs`).
 //!
 //! The book's own styles are left out but for what means something: italics,
 //! bold, small capitals, raised and lowered letters, a centred or right-hand
 //! line, and what is not shown, from tags and from the few rules of its style
 //! sheets that say so of a tag or a class.
 
+use crate::epub_math::Formula;
 use crate::epub::{attr, dir_of, push_text, reader, resolve, target};
 use quick_xml::events::{BytesStart, Event};
 use serde::{Serialize, Serializer};
@@ -26,11 +28,11 @@ pub struct Span {
     pub from: usize,
     pub to_letter: usize,
     /// `i` italic, `b` bold, `c` small capitals, `u` raised, `d` lowered, `m` as code, `a` a link, `n` a footnote's
-    /// number, `g` a small picture in the line.
+    /// number, `g` a small picture in the line, `f` a formula.
     pub kind: &'static str,
-    /// Where a link goes: a place (`3:12`), or an address outside the book; a footnote's paragraphs (`3:12-14`); a picture's name.
+    /// Where a link goes: a place (`3:12`), or an address outside the book; a footnote's paragraphs (`3:12-14`); a picture's name; a formula's markup (`epub_math.rs`).
     pub to: Option<String>,
-    /// A footnote's number as printed; a picture's `<w>x<h>`.
+    /// A footnote's number as printed; a picture's `<w>x<h>`; a formula's TeX, when the book has it.
     pub label: Option<String>,
 }
 
@@ -261,6 +263,8 @@ struct Reader<'a> {
     table: Vec<(usize, usize, usize)>,
     /// A link into the book that may be a footnote's number: its target, where its text begins, whether it says it is one, whether its look or its target does.
     noteref: Option<(String, usize, bool, bool)>,
+    /// The formula being read.
+    formula: Option<Formula>,
 }
 
 /// A chapter's XHTML at the zip path `path`, read; `file` gives another of the book's files (a style sheet, a picture's first bytes).
@@ -271,9 +275,16 @@ pub fn read(html: &str, path: &str, styles: &mut Styles, file: &mut dyn FnMut(&s
     let mut own = Sheet::new();
     let mut style: Option<String> = None;
     let mut skip = 0usize;
-    let mut b = Reader { path, open: Vec::new(), blocks: Vec::new(), anchors: HashMap::new(), text: String::new(), letters: 0, runs: Vec::new(), between: Vec::new(), ids: Vec::new(), gap: false, tables: 0, table: Vec::new(), noteref: None };
+    let mut b = Reader { path, open: Vec::new(), blocks: Vec::new(), anchors: HashMap::new(), text: String::new(), letters: 0, runs: Vec::new(), between: Vec::new(), ids: Vec::new(), gap: false, tables: 0, table: Vec::new(), noteref: None, formula: None };
     loop {
         let ev = r.read_event();
+        // a formula is read whole, and is letters of the paragraph it stands in
+        if let (Some(f), Ok(ev)) = (b.formula.as_mut(), &ev) {
+            if *ev != Event::Eof {
+                if f.take(ev) { b.formula_read(); }
+                continue;
+            }
+        }
         let (e, empty) = match &ev {
             Ok(Event::Start(e)) => (e, false),
             Ok(Event::Empty(e)) => (e, true),
@@ -325,6 +336,10 @@ pub fn read(html: &str, path: &str, styles: &mut Styles, file: &mut dyn FnMut(&s
             }
         }
         match name.as_str() {
+            "math" => if !empty && !b.hidden() {
+                b.ids.extend(attr(e, "id"));
+                b.formula = Some(Formula::new(e));
+            },
             "br" => b.line(),
             "hr" => b.rule(),
             "img" | "image" => b.picture(e, &dir, file),
@@ -335,6 +350,7 @@ pub fn read(html: &str, path: &str, styles: &mut Styles, file: &mut dyn FnMut(&s
             }
         }
     }
+    if let Some(f) = b.formula.as_mut() { f.close(); b.formula_read(); }
     while let Some(o) = b.open.last() {
         let name = o.name.clone();
         b.end(&name);
@@ -449,6 +465,7 @@ impl Reader<'_> {
             self.text.truncate(at);
             self.letters = from;
             self.runs.retain(|r| r.0 < from);
+            self.between.retain(|s| s.to_letter <= from);
             if !back { self.between.push(Span { from, to_letter: from, kind: "n", to: Some(to), label: Some(label.trim_matches(|c| "[](){}".contains(c)).to_string()) }); }
         } else if first && number {
             for r in self.runs.iter_mut().filter(|r| r.0 >= from) { r.1.link = None; r.1.raise = 0; }
@@ -465,6 +482,18 @@ impl Reader<'_> {
             self.text.push(c);
             self.letters += c.len_utf16();
         }
+    }
+
+    /// The formula just read put among the letters.
+    fn formula_read(&mut self) {
+        let Some(f) = self.formula.take() else { return };
+        if f.text.is_empty() { return; }
+        let look = self.look();
+        if self.runs.last().is_none_or(|r| r.1 != look) { self.runs.push((self.letters, look)); }
+        let from = self.letters;
+        self.text.push_str(&f.text);
+        self.letters += f.text.encode_utf16().count();
+        self.between.push(Span { from, to_letter: self.letters, kind: "f", to: Some(f.markup), label: f.tex });
     }
 
     fn line(&mut self) {
@@ -506,7 +535,7 @@ impl Reader<'_> {
                 _ => spans.push(Span { from: *from, to_letter: to, kind: "a", to: Some(link.clone()), label: None }),
             }
         }
-        for s in &mut between { s.from = s.from.min(letters); s.to_letter = s.from; }
+        for s in &mut between { s.from = s.from.min(letters); s.to_letter = s.to_letter.min(letters); }
         spans.append(&mut between);
         spans.sort_by_key(|s| s.from);
         self.put(Block { kind: "p", text, spans, ..Block::default() });
@@ -701,6 +730,28 @@ mod tests {
     fn a_list_s_marks_and_what_follows_in_an_item() {
         let c = chapter("<ol start='3'><li><p>a</p><p>b</p></li><li>c<ul><li>d</li></ul></li></ol><ol type='i'><li>e</li><li value='9'>f</li></ol>", "");
         assert_eq!(c.blocks.iter().map(|b| (b.text.as_str(), b.level, b.marker.as_deref())).collect::<Vec<_>>(), [("a", 1, Some("3.")), ("b", 1, None), ("c", 1, Some("4.")), ("d", 2, Some("•")), ("e", 1, Some("i.")), ("f", 1, Some("ix."))]);
+    }
+
+    #[test]
+    fn a_formula_is_its_tokens_letters_and_its_markup() {
+        let c = chapter("<p>so <m:math xmlns:m='x' onclick='no()'><m:semantics>\n <m:mrow><m:mi> x </m:mi><m:mo>&#x2062;</m:mo><m:msup class='a'><m:mi mathvariant='bold'>y</m:mi><m:mn>2</m:mn></m:msup></m:mrow><m:annotation encoding='application/x-tex'>x\n y^2</m:annotation><m:annotation-xml><m:ci>q</m:ci></m:annotation-xml></m:semantics></m:math> is <i>it</i>.</p>", "");
+        assert_eq!(texts(&c), ["so xy2 is it."]);
+        assert_eq!(spans(&c.blocks[0]), [(3, 6, "f"), (10, 12, "i")]);
+        let f = &c.blocks[0].spans[0];
+        assert_eq!(f.label.as_deref(), Some("x y^2"));
+        assert_eq!(f.to.as_deref(), Some(r#"<math><mrow><mi>x</mi><mo></mo><msup><mi mathvariant="bold">y</mi><mn>2</mn></msup></mrow></math>"#));
+    }
+
+    #[test]
+    fn a_formula_s_fences_and_what_should_not_be_in_one() {
+        let of = |s: &str| { let c = chapter(&format!("<p>{s}</p>"), ""); (c.blocks[0].text.clone(), c.blocks[0].spans[0].to.clone().unwrap()) };
+        let is = |s: &str, text: &str, markup: &str| assert_eq!(of(s), (text.to_string(), markup.to_string()));
+        is("<math><mfenced open='['><mi>a</mi><mi>b</mi></mfenced></math>", "[a,b)", "<math><mrow><mo>[</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo>)</mo></mrow></math>");
+        // loose letters, an element of none of it, a script, one never closed
+        is("<math display='block'>a &lt; <foo><mi>b<span>c</span></mi></foo><script>x()</script><mrow><mn>1</mn></math>", "a <bc1", r#"<math display="block"><mtext>a &lt;</mtext><mi>bc</mi><mrow><mn>1</mn></mrow></math>"#);
+        is("<math alttext='a sum'><mspace width='1em'/></math>", "a sum", r#"<math><mspace width="1em"></mspace><mtext>a sum</mtext></math>"#);
+        assert_eq!(texts(&chapter("<p>a <math><mi>b</mi></math></p><p>c</p>", "")), ["a b", "c"]);
+        assert_eq!(texts(&chapter("<p>a<math/> b <math><mi>c", "")), ["a b c"]);
     }
 
     #[test]

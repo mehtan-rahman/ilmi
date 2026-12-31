@@ -12,7 +12,7 @@ An `.epub` is one document, read in its own lens, turned or scrolled, left to ri
 highlights and bookmarks are by chapter, paragraph and letter. The splitter into chapters is gone. PLAN 99–101 have the
 decisions. 100 and 101 are one component and were built together.
 
-**Checks.** The suite in two shards and the Rust tests. `ILMI_SMOKE=epub` (`ILMI_READ` two books, `ILMI_PART` `read`, `words`
+**Checks.** The suite in two shards and the Rust tests. `ILMI_SMOKE=epub` (`ILMI_READ` two books, `ILMI_PART` `read`, `words`,
 `shapes` or `notes`) in the Mac's window with a Gutenberg novel and an Arabic one, its shots looked at. It found what the tests had
 not: the pages with no height under a PDF's own rule, a scroll that went back when a chapter above was let go, a bookmark
 that began a letter late after a word broken over two pages, a session opening the book at its tab's page.
@@ -20,8 +20,13 @@ that began a letter late after a word broken over two pages, a session opening t
 The four parts (`read`, `words`, `shapes`, `notes`) pass on the Mac and on an iPad Air simulator (iOS 27.3); all but
 `notes` on an iPhone 18 Pro one, the shelf (98) looked at in both. A new simulator's first boot hung on its address book's migration: shut down and booted twice, it was well.
 
-**Not checked.** A real iPad or iPhone. The first chapter after a start is over 100 ms in the simulators (PLAN 100). A
-highlight's ink is chosen by a right click, so not yet on a device.
+**The gaps left, the same day.** MathML drawn, a highlight's inks under a finger, the first chapter's time measured again
+(PLAN 99, 100). *A First Course in Linear Algebra* (IDPF's EPUB samples, 10,281 formulas, 33 MB of XHTML): every formula drawn
+with its paragraph's letters and its TeX read by KaTeX; the book read in 0.37 s optimised, 6 s in debug. The fourth book of
+`ILMI_READ` and the part `math`, on the Mac and both simulators. They found: WebKit paints no `::highlight` on a formula's
+letters, padding on one carries its box over a page's edge, and the shots of every run had been without their first.
+
+**Not checked.** A real iPad or iPhone.
 
 ## 2026-12-30 — the shelf (milestone 98); the reader planned (99–101)
 

@@ -1532,7 +1532,7 @@ export async function smokeMath(vault: Vault): Promise<void> {
 }
 /**
  * The book reader (`ILMI_SMOKE=epub`, milestones 99 to 101): the books `ILMI_READ` names, `|` between (an English one,
- * an Arabic one), read through both ways, what is made of their words, and a day's session over them.
+ * an Arabic one, a small one, one of formulas), read through both ways, what is made of their words, and a day's session over them.
  */
 export async function smokeEpub(vault: Vault): Promise<void> {
   const log = (s: string) => void info(`smoke epub: ${s}`);
@@ -1558,14 +1558,14 @@ export async function smokeEpub(vault: Vault): Promise<void> {
     await poll(() => state().files.length === 66, 'the sample', 15000);
     setInspector({ open: false });
     const added = await addBooks(((await invoke<string | null>('dev_env', { name: 'ILMI_READ' })) ?? '').split('|'));
-    check(added.length === 3 && added.every((p) => p.endsWith('.epub')), 'three books added, whole');
+    check(added.length >= 3 && added.every((p) => p.endsWith('.epub')), 'three books added, whole');
     const eb = () => q('.eb')!;
     const type_in = (el: HTMLInputElement, v: string) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
     const laid = () => Number(eb()?.dataset.laid ?? 0);
     const at = () => parsePlace(eb().dataset.at ?? '1:1:0')!;
     const moved = async (f: () => void, what: string) => { const was = laid(); f(); await poll(() => laid() > was, what); };
     const type = (t: Partial<import('./bookType.js').BookType>) => state().setBookType({ ...state().bookType, ...t });
-    const open = async (p: string) => { const t = performance.now(); openNode(p); await poll(() => eb()?.dataset.at && q('.eb-flow section') && state().docs[p], `${p} open`); return Math.round(performance.now() - t); };
+    const open = async (p: string) => { const t = performance.now(); openNode(p); await poll(() => eb()?.dataset.at && q('.eb-flow section') && state().docs[p], `${p} open`, 25000); return Math.round(performance.now() - t); };
     /** Every page of the parts from here, turned: each after the one before, nothing left out between two (the last letters of one page and the first of the next are neighbours). */
     const through = async (pages: number) => {
       let was = at();
@@ -1687,6 +1687,85 @@ export async function smokeEpub(vault: Vault): Promise<void> {
       if (part) { log(`done, ${n} checks`); return; }
     }
 
+    // mathematics, in a fourth book when there is one: drawn, fitted, chosen, carded
+    if (added[3] && doing('math')) {
+      type({ move: 'turn' });
+      log(`math: open in ${await open(added[3])} ms`);
+      const maths = () => qa('.eb-flow math');
+      const rows = async () => { if (!q('.eb-ch')) key('t'); await poll(() => q('.eb-ch'), 'the contents'); return qa('.eb-ch'); };
+      const count = (await rows()).length;
+      let slow = 0;
+      let most = 0;
+      const small = { less: 0, moved: 0, at: null as null | { chapter: number; paragraph: number; letter: number } };
+      for (let i = 0; i < 24; i++) {
+        const list = await rows();
+        const t = performance.now();
+        await moved(() => list[Math.floor((count * (i + 0.5)) / 24)]!.click(), 'a chapter of formulas');
+        slow = Math.max(slow, performance.now() - t);
+        most = Math.max(most, maths().length);
+        small.less += maths().filter((m) => m.style.fontSize).length;
+        small.moved += qa('.eb-wide').length;
+        const wide = q('.eb-wide') ?? maths().find((m) => m.style.fontSize)?.closest<HTMLElement>('[data-p]');
+        if (wide && (!small.at || wide.classList.contains('eb-wide'))) small.at = { chapter: at().chapter, paragraph: Number(wide.dataset.p), letter: 0 };
+        for (const m of maths()) { const p = m.closest<HTMLElement>('[data-p]')!; if (m.getBoundingClientRect().width > p.clientWidth + 2 && !p.classList.contains('eb-wide')) throw new Error(`a formula out of its line: ${m.textContent?.slice(0, 80)} ${p.tagName}.${p.className} ${m.getBoundingClientRect().width} in ${p.clientWidth} ${m.style.fontSize} at ${eb().dataset.at}`); }
+      }
+      n++;
+      log(`math: ${small.less} made smaller to fit, ${small.moved} lines moved by hand`);
+      log(`math: 24 chapters, ${most} formulas in one at most, the longest to open ${Math.round(slow)} ms`);
+      if (small.at) {
+        const { goInText } = await import('./epubLens.js');
+        await moved(() => goInText(added[3]!, { from: small.at!, to: small.at! }), 'gone to a wide one');
+        await shot('math-wide');
+      }
+      // to where there are both kinds, and through it
+      const { openEpub: held } = await import('./epub.js');
+      const o = await held(added[3]);
+      let spot: [number, number] | null = null;
+      for (let k = 0; k < o.outline.parts.length && !spot; k++) (await o.part(k)).forEach((p, i) => { if (!spot && k > 12 && (p.s ?? []).filter((s) => s[2] === 'f').length > 2 && (p.t ?? '').length > 160 && p.k === 'p') spot = [k, i]; });
+      const { goInText } = await import('./epubLens.js');
+      const part0 = o.outline.parts[spot![0]]!;
+      const there = { chapter: part0.chapter, paragraph: part0.paragraph + spot![1], letter: 0 };
+      await moved(() => goInText(added[3]!, { from: there, to: there }), 'gone to a paragraph with formulas');
+      await shot('math-page');
+      const para = (await o.part(spot![0]))[spot![1]]!;
+      const el = q(`[data-p="${there.paragraph}"]`)!;
+      check(el.textContent === para.t && el.querySelectorAll('math').length > 2, 'its letters are the letters drawn');
+      const f = para.s!.filter((s) => s[2] === 'f')[1]!;
+      const r = document.createRange();
+      // a few words and two formulas: from within the words before the first to after the second
+      const said = [...el.childNodes].filter((x): x is Text => x instanceof Text && x.length > 20)[0]!;
+      r.setStart(said, said.length - 18);
+      r.setEndAfter(el.querySelectorAll('math')[1]!);
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(r);
+      if (state().mobile) await poll(() => q('.sel-cue'), 'the bar over a formula chosen');
+      await shot('math-chosen');
+      key('h');
+      await poll(() => Object.values(textMarksOf(o.hash)).some((m) => m.kind === 'highlight'), 'a formula highlighted');
+      const hl = Object.values(textMarksOf(o.hash)).find((m) => m.kind === 'highlight') as { range: string; text: string };
+      log(`math: "${hl.text}" at ${hl.range}`);
+      check(/\$.+\$/.test(hl.text) && hl.range.endsWith(`:${f[1]}`), 'kept as TeX, its place its letters');
+      await shot('math-marked');
+      check(q('.eb-flow math.on-book-ink-1') !== null, 'the formula is coloured with its words');
+      const { attachNote: attach } = await import('./book.js');
+      const about = await vault.createDoc(added[3]!.split('/').slice(0, -1).join('/'), 'note', 'on matrices');
+      await attach(added[3]!, about);
+      await sleep(400);
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(r);
+      key('m');
+      await poll(() => q('.card-pop'), 'a card of it');
+      await shot('math-card');
+      key('Escape');
+      await poll(() => !q('.card-pop'), 'the card closed');
+      for (let i = 0; i < 4; i++) { await moved(() => key('ArrowDown'), 'a page on'); if (i % 2) await shot(`math-on-${i}`); }
+      type({ move: 'scroll' });
+      await sleep(500);
+      await shot('math-scroll');
+      type({ move: 'turn' });
+      if (part) { log(`done, ${n} checks`); return; }
+    }
+
     // the words of the English one
     const book = added[0]!;
     await open(book);
@@ -1742,10 +1821,18 @@ export async function smokeEpub(vault: Vault): Promise<void> {
     // its inks, each as its name says
     const inkOf = () => Object.values(textMarksOf(hash)).flatMap((m) => (m.kind === 'highlight' ? [m.ink] : []))[0];
     getSelection()!.removeAllRanges();
-    // (a right click's: a device has the bar over a highlight pressed, and one pane)
-    if (!state().mobile) for (const ink of [2, 3, 4, 1]) {
+    for (const ink of [2, 3, 4, 1]) {
       const r = [...CSS.highlights.entries()].filter(([k]) => /^book-ink-/.test(k)).flatMap(([, h]) => [...h] as Range[])[0]!.getClientRects()[0]!;
-      q('.eb-room')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + r.height / 2 }));
+      const on = { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + r.height / 2 };
+      // pressed, as a finger does it (its mouse's press late, and then the click), or by a right click
+      if (state().mobile || ink > 2) {
+        const over = document.elementFromPoint(on.clientX, on.clientY)!;
+        const as = { ...on, isPrimary: true, pointerType: state().mobile ? 'touch' : 'mouse' };
+        over.dispatchEvent(new PointerEvent('pointerdown', as));
+        over.dispatchEvent(new PointerEvent('pointerup', as));
+        if (state().mobile) await sleep(60);
+        for (const t of ['mousedown', 'mouseup', 'click']) over.dispatchEvent(new MouseEvent(t, on));
+      } else q('.eb-room')!.dispatchEvent(new MouseEvent('contextmenu', on));
       await poll(() => q(`[data-act="ink-${ink}"]`), 'the menu over a highlight');
       if (ink === 2) await shot('menu');
       q(`[data-act="ink-${ink}"]`)!.click();

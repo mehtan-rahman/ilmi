@@ -182,13 +182,16 @@ Arabic letters, or which alef was typed. A footnote opens where its number is.
 
 What you do to a PDF you do here: select words, then `e` keeps them to come
 back, `m` makes a card (into the book's notes), `h` highlights; a right click has these and
-looks the words up. `[` and `]` go between the passages, ⌘\ has the notes beside. In a session a passage opens
+looks the words up. Press a highlight, with the pointer or a finger, for its
+four styles and to clear it. `[` and `]` go between the passages, ⌘\ has the notes beside. In a session a passage opens
 the book at its words, and the book itself where you stopped; `done for today`
 leaves it at the page you are on. The inspector lists what you have kept.
 
 The book's own styling is left out but for what means something: headings,
-emphasis, lists, verse, tables, pictures. Mathematics written as MathML shows
-as its text. A book locked by its seller does not open, and says so. A book
+emphasis, lists, verse, tables, pictures. Mathematics written as MathML is
+drawn, and goes into a card or a passage as `$…$`; a formula too wide for its
+line is made smaller, and one still too wide then is moved with a finger or
+the trackpad. A book locked by its seller does not open, and says so. A book
 that an earlier ilmi split into chapters stays as it is; add its file again to
 have it whole.
 

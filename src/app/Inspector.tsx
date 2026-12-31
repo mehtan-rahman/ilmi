@@ -771,7 +771,7 @@ function TextMarksBlock({ id }: { id: string }) {
                 const label = m.kind === 'bookmark' ? m.name : m.text;
                 return (
                   <li key={key} data-mark={key} data-due={when === 'due today' ? '1' : '0'} data-dismissed={when === 'dismissed' ? '1' : '0'} onClick={() => go(m)}>
-                    <span className="cl-t" dir="auto">{label}</span>
+                    <MathText className="cl-t" dir="auto" text={label} title={false} />
                     {when !== null && <span className="cl-due" data-st={dueTone(when)}>{when === 'due today' ? 'today' : when.replace(/^back /, '')}</span>}
                     <button type="button" className="cl-x" aria-label={`remove the ${kind}`} title="remove" onClick={(e) => { e.stopPropagation(); void setMark(hash, key, null).catch(failed('remove')); notify(`${kind} removed`, null, () => setMark(hash, key, m)); }}>×</button>
                   </li>

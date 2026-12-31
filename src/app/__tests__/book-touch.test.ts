@@ -132,6 +132,37 @@ describe('a book\'s pages under a pointer', () => {
     expect(pending()).toBe(0);
   });
 
+  it('a double tap is no selection: only a mouse\'s second press selects its word', async () => {
+    const layer = document.createElement('div');
+    layer.className = 'textLayer';
+    layer.innerHTML = '<span>words</span>';
+    p41().prepend(layer);
+    // (jsdom lays nothing out, and has neither of a range's)
+    const range = Range.prototype as unknown as { getBoundingClientRect?: () => DOMRect; getClientRects?: () => DOMRect[] };
+    const was = { one: range.getBoundingClientRect, all: range.getClientRects };
+    range.getClientRects = () => [];
+    layer.firstElementChild!.getBoundingClientRect = () => new DOMRect(50, 70, 60, 20);
+    range.getBoundingClientRect = () => new DOMRect(50, 70, 12, 20);
+    try {
+      const twice = async (type: string) => {
+        window.getSelection()!.removeAllRanges();
+        await fire(p41(), ptr('pointerdown', type, 60, 80));
+        await fire(p41(), new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, detail: 2, clientX: 60, clientY: 80 }));
+        await fire(window, ptr('pointerup', type, 60, 80));
+        return window.getSelection()!.toString();
+      };
+      expect(await twice('mouse')).toBe('words');
+      expect(await twice('touch')).toBe('');
+      expect(await twice('pen')).toBe('');
+    } finally {
+      window.getSelection()!.removeAllRanges();
+      await wait(20);
+      layer.remove();
+      if (was.one) range.getBoundingClientRect = was.one; else delete range.getBoundingClientRect;
+      if (was.all) range.getClientRects = was.all; else delete range.getClientRects;
+    }
+  });
+
   it('a finger\'s drag is the scroll until it has rested, then a box', async () => {
     const pages = q<HTMLElement>('.pdf-pages')!;
     const scrolls = () => { const e = new Event('touchmove', { bubbles: true, cancelable: true }); pages.dispatchEvent(e); return !e.defaultPrevented; };

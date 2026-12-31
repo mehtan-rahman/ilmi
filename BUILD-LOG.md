@@ -21,6 +21,9 @@ line. Formulas as LaTeX were left: a card from a PDF is a picture of the page.
 after and by textglide. Of 284 hyphens at lines' ends one broken word kept its own, some fifteen compounds lost theirs.
 `ILMI_SMOKE=sioyek` in the Mac's window, the drag in it now (it had stopped at the palette's bookmarks since the command
 was renamed: put right).
+Then on the shelf's two simulators, which had not had this change: `sioyek` and the parts of `epub` (`notes` on the iPad and
+`shapes` on the phone from the day's earlier run), all through on both. A tap twice had come to select a word on a page, where a finger
+selects nothing: only a mouse's press does now.
 
 ## 2026-12-30 — a book in EPUB, whole, read and in the queue (milestones 99–101)
 

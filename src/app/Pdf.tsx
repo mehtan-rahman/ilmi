@@ -2790,11 +2790,12 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
     window.addEventListener('pointercancel', cancel);
   };
   // the press's own default, a selection begun, is the mouse event's to stop. ⌥ and a double click select words, by
-  // the page's lines (`pageSelect.ts`); a third click is left to the web view (its run of text)
+  // the page's lines (`pageSelect.ts`); a third click is left to the web view (its run of text). A tap twice is no
+  // selection: under a finger or the Pencil a page's text is never selected
   const pressId = useRef(0);
   const onMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     const b = boxing.current;
-    if (e.button === 0 && !e.metaKey && !e.ctrlKey && (e.detail === 2 || (e.altKey && e.detail < 2)) && (e.target as Element).closest('.pdf-page')) {
+    if (e.button === 0 && pressAt.current?.type === 'mouse' && !e.metaKey && !e.ctrlKey && (e.detail === 2 || (e.altKey && e.detail < 2)) && (e.target as Element).closest('.pdf-page')) {
       b?.abort();
       if (e.detail < 2) settle();
       if (selectFrom({ clientX: e.clientX, clientY: e.clientY, pointerId: pressId.current }, e.detail === 2, textLayers, scroller())) e.preventDefault();

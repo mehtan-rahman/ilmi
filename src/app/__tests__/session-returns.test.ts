@@ -48,6 +48,18 @@ vi.mock('../../plugins/index.js', async (orig) => ({
   ...await orig<typeof import('../../plugins/index.js')>(),
   schedulerSlot: () => ({ active: () => (slot.dateless ? { id: 'r', name: 'r', recall: () => [] } : null) }),
 }));
+/** The grades being written: a step of a test is over when they are, however slow the machine. */
+const writing = new Set<Promise<unknown>>();
+vi.mock('../grading.js', async (orig) => {
+  const real = await orig<typeof import('../grading.js')>();
+  const gradeCard: typeof real.gradeCard = (...a) => {
+    const p = real.gradeCard(...a);
+    const done = p.catch(() => {}).finally(() => { writing.delete(done); });
+    writing.add(done);
+    return p;
+  };
+  return { ...real, gradeCard };
+});
 const { Session } = await import('../Session.js');
 const { inSteps } = await import('../grading.js');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -82,7 +94,10 @@ beforeEach(() => { logged.length = 0; });
 afterEach(() => { unmount(); });
 
 const key = (k: string) => act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); });
-const settle = (ms = 40) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+const settle = (ms = 40) => act(async () => {
+  await new Promise((r) => setTimeout(r, ms));
+  while (writing.size) { await Promise.all(writing); await new Promise((r) => setTimeout(r)); }
+});
 /** The question up, answered and graded `g`, and its write landed. */
 const grade = async (g: 1 | 2 | 3 | 4) => { await key(' '); await key(String(g)); await settle(); };
 const count = () => host.querySelector('.sess-count')?.textContent;
@@ -372,8 +387,6 @@ describe('what does not bring a card back', () => {
       await grade(3);
       await grade(3);
       expect(host.querySelector('.pe-line')?.textContent).toBe('1 solid, 1 shaky');
-      // (the last line is written after the card's own: a slow machine is given the time)
-      for (let i = 0; i < 50 && logged.length < 4; i++) await settle();
       expect(logged.map((r) => [r.card, r.g, r.by])).toEqual([[a!.id, 1, 'r'], [fresh.id, 4, 'r'], [a!.id, 3, 'r'], [a!.id, 3, 'r']]);
       expect((await line(a!))!.reps).toBe(reps + 3);
       expect(inSteps(await line(a!))).toBe(false);

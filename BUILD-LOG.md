@@ -95,10 +95,10 @@ writing and erasing, keeps, scrolls, zooms, leaving and coming back) against a p
 - a touch the system lets go of without a word lost its stroke, and left it being written.
 And in `ink.ts`, a page filled anew while a refused keep waited lost that stroke from view until the next fill.
 
-**Not checked:** the app itself since those (`annotate` whole, its `touch` group, `surfaceink`, `surfacemarks`): UIKit's
-own scroll and pinch beside the Pencil, and the page's menus over the surface. No real Pencil.
-
-**Next.** On the branch `ipad-ink`: those in a simulator once the Mac has been restarted, look at the shots, then main.
+**The app itself**, once the simulators ran again (an iPad Pro 13, touches put in by the rig): `annotate` whole and
+its `touch` group (a stroke on the glass in every frame from its first; scrolled right after the lift; the lasso's menu
+after a scroll; a stroke begun on moving pages; a pinch after the Pencil), `surfaceink`, `surfacemarks`, `inksharp` and
+`inkstill` (a book's page and a notebook's sheet; `inksharp` was stopped by its time before a notebook's 0.3 pt at 400%). **Not checked:** a real Pencil and a real palm.
 
 ## 2026-11-23 — practice: reps for an exam, nothing scheduled (milestone 92)
 

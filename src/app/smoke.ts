@@ -22988,7 +22988,7 @@ export async function smokePdfInk(path: string | null): Promise<void> {
         ask('drag', ...(await on(T, 0.2, 0.3)), ...(await on(T, 0.8, 0.3)), 0.05);
         say(await until(async () => (await leafOf(T))?.strokes === 1, 12000), 'a touch writes a stroke');
         const film = await seen7;
-        const shown = ((film.frames as { lines?: number[][][]; l?: number[][][] }[]) ?? []).map((f) => chroma((f.lines ?? f.l ?? [])[0] ?? []));
+        const shown = ((film.frames as { c: number[][][] }[]) ?? []).map((f) => { const c = f.c[0] ?? []; return c.length ? chroma(c) : 0; });
         const from = shown.findIndex((v) => v > 60);
         say(from >= 0 && shown.slice(from).every((v) => v > 60), `once on the glass it never leaves it (${shown.length} frames, first in ${from}, missing in ${shown.slice(Math.max(from, 0)).filter((v) => v <= 60).length} after)`);
 

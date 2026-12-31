@@ -103,6 +103,12 @@ its `touch` group (a stroke on the glass in every frame from its first; scrolled
 after a scroll; a stroke begun on moving pages; a pinch after the Pencil), `surfaceink`, `surfacemarks`, `inksharp` and
 `inkstill` (a book's page and a notebook's sheet; `inksharp` was stopped by its time before a notebook's 0.3 pt at 400%). **Not checked:** a real Pencil and a real palm.
 
+**Found while 0.3.11 was checked.** A stroke erased up close could stay drawn when zoomed out, and never go. The coarser
+pictures of a page are drawn again after the finest, and one the ink had changed under since was let go of, that change
+having its own. Only the last 64 changes are remembered, so after more than that every such picture was let go of, and none
+asked for again: a long, quick stroke of the eraser is enough. It is drawn again now (`inkDraw`). The app's `annotate`
+failed about one run in two on it; `scripts/ink-check.sh` has a check that failed every time.
+
 ## 2026-11-23 — practice: reps for an exam, nothing scheduled (milestone 92)
 
 The user: "Can you add an exam / cram review mode where i cna just get my reps in withs ome cards for the practrice?"

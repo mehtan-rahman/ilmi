@@ -940,7 +940,17 @@ final class PdfSurface: NSObject, UIScrollViewDelegate {
       painter.ask(j.key, priority: 20, draw: j.draw) { [weak self] img in
         guard let self = self else { return }
         self.inkJobs.remove(j.key)
-        guard let img = img, fresh(j) else { return }
+        guard let img = img, self.dark == dark else { return }
+        if !fresh(j) {
+          // (so many changes since that this one is off the list: whether any of them touched this is not known, so
+          // none may have a job for it. Drawn again as the page is now, or what was erased would stay on it)
+          if let r = j.rect, gen < self.inkFloor[n] ?? 0 {
+            self.inkLog.append("p\(n) g\(gen) again")
+            if let was = self.inkPending[n] { self.inkPending[n] = .some(was.map { $0.union(r) }) } else { self.inkPending[n] = .some(r) }
+            self.inkDraw(n)
+          }
+          return
+        }
         PageMemory.shared.put(j.cache, img)
         CATransaction.begin(); CATransaction.setDisableActions(true)
         j.show(img)

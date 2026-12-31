@@ -86,6 +86,25 @@ func run() {
   s.go((1, 0.2, nil), animated: false); spin(0.3)
   say(isRed(s, at(s, 1, want.midX / s.sizes[0].width, want.midY / s.sizes[0].height)), "and at fit after")
 
+  // erased up close, and then more changes at once than are remembered (64): a coarser picture under the glass, drawn
+  // again after them all, is not to be let go of with the erased stroke still on it
+  s.zoom(to: 3, animated: false)
+  s.go((1, 0.4, 0.5), animated: false)
+  until(6) { s.views[1]?.tiles[2]?.isEmpty == false && s.views[1]?.tiles[1]?.isEmpty == false && s.inkJobs.isEmpty }
+  let leaf1 = plugin.leaf(sheet(1))!.1
+  s.ink!.wipe(leaf1)
+  for i in 0..<80 {
+    let q = PKStrokePath(controlPoints: (0..<2).map { PKStrokePoint(location: CGPoint(x: 60 + CGFloat(i), y: 60 + CGFloat($0) * 4), timeOffset: Double($0) * 0.1, size: CGSize(width: 1, height: 1), opacity: 1, force: 1, azimuth: 0, altitude: 1.5) }, creationDate: Date())
+    s.ink!.write(leaf1, PKStroke(ink: PKInk(.pen, color: .blue), path: q), rest: false)
+  }
+  spin(0.3)
+  until(6) { s.inkJobs.isEmpty }
+  s.zoom(to: 1, animated: false)
+  s.go((1, 0.2, nil), animated: false); spin(1)
+  say(strokes(1) == 80 && !isRed(s, at(s, 1, want.midX / s.sizes[0].width, want.midY / s.sizes[0].height)), "erased at 300%, and eighty changes after, it is gone at fit too (\(strokes(1)) strokes)")
+  fill(1, nil)
+  _ = take(1)
+
   // a palm beside the Pencil, a second finger beside a writing one
   let c0 = strokes(1)
   let w = PenWatch(target: nil, action: nil); w.ears = s.ink

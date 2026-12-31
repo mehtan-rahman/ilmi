@@ -372,6 +372,8 @@ describe('what does not bring a card back', () => {
       await grade(3);
       await grade(3);
       expect(host.querySelector('.pe-line')?.textContent).toBe('1 solid, 1 shaky');
+      // (the last line is written after the card's own: a slow machine is given the time)
+      for (let i = 0; i < 50 && logged.length < 4; i++) await settle();
       expect(logged.map((r) => [r.card, r.g, r.by])).toEqual([[a!.id, 1, 'r'], [fresh.id, 4, 'r'], [a!.id, 3, 'r'], [a!.id, 3, 'r']]);
       expect((await line(a!))!.reps).toBe(reps + 3);
       expect(inSteps(await line(a!))).toBe(false);

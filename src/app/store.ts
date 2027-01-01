@@ -338,6 +338,8 @@ export interface AppState {
   lastDeck: string | null;
   /** The sidebar drawn as a sheet over the page (an iPad in portrait), open. Not saved. */
   sideSheet: boolean;
+  /** A book in epub has the whole screen: its words alone. */
+  full: boolean;
   /** A new collection is being named, on the welcome. */
   namingVault: boolean;
   /** Absolute path of the open vault, or null before one is picked. */
@@ -510,6 +512,7 @@ export const useApp = create<AppState>((set, get) => ({
   quickCard: null,
   lastDeck: null,
   sideSheet: false,
+  full: false,
   namingVault: false,
   vault: null,
   files: [],

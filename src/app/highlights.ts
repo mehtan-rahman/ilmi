@@ -3,6 +3,7 @@
 // is the document's and two panes may each show a book.
 
 import type { PopItem } from './popMenu.js';
+import { useApp } from './store.js';
 
 const ranges = new Map<string, Range[]>();
 
@@ -25,5 +26,5 @@ export const highlightRows = (ink: number, act: { passage(): void; card(): void;
   { label: 'card', act: 'hl-card', run: act.card },
   { label: 'clear', act: 'hl-clear', run: act.clear },
   { label: '-' },
-  ...INK_NAMES.map((name, i): PopItem => ({ label: `${i + 1} ${name}${ink === i + 1 ? ' ✓' : ''}`, act: `ink-${i + 1}`, run: () => act.ink(i + 1) })),
+  ...INK_NAMES.map((name, i): PopItem => ({ label: `${useApp.getState().mobile ? '' : `${i + 1} `}${name}${ink === i + 1 ? ' ✓' : ''}`, act: `ink-${i + 1}`, run: () => act.ink(i + 1) })),
 ];

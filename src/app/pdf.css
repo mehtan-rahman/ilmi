@@ -419,7 +419,7 @@ html[data-mobile="1"] .pgut { padding: 8px 8px; margin: -6px -5px; }
   white-space: nowrap;
 }
 .pend button { padding: 3px 8px; color: var(--fg-2); border-radius: var(--radius); background: none; border: 0; font: inherit; cursor: pointer; }
-.pend button:hover { background: color-mix(in oklab, var(--accent) 9%, transparent); color: var(--fg-1); }
+.pend button:hover { background: var(--line-2); color: var(--fg-1); }
 .pend kbd { margin-right: 6px; }
 .pend .pe-l { display: inline-block; }
 .book .pdf-page { cursor: crosshair; }

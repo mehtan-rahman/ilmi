@@ -174,6 +174,11 @@ long page instead. `Aa` has the face, the size, the spacing and the margins as
 well, and ⌘= ⌘− ⌘0 the size. A book that reads right to left turns the other
 way, and has a face and a size of its own.
 
+Tap the page and the words have the whole screen: the bars, the foot and the
+device's clock go, and another tap brings them back. (Turned a page at a time,
+that is a tap in the middle; the sides turn.) On a Mac it is `f`, or the
+corners in the book's bar, and `f`, esc or a click to leave.
+
 How far you are is a percent, since a page number would change with the type.
 Only reading moves it: go somewhere from the contents (`t`), a search (`/`), a
 link or a bookmark (`b`), and the foot says `back to 34%` until you have read a
@@ -182,7 +187,8 @@ Arabic letters, or which alef was typed. A footnote opens where its number is.
 
 What you do to a PDF you do here: select words, then `e` keeps them to come
 back, `m` makes a card (into the book's notes), `h` highlights; a right click has these and
-looks the words up. Press a highlight, with the pointer or a finger, for its
+looks the words up, and under a finger they are first in the system's own menu over
+the words. Press a highlight, with the pointer or a finger, for its
 four styles and to clear it. `[` and `]` go between the passages, ⌘\ has the notes beside. In a session a passage opens
 the book at its words, and the book itself where you stopped; `done for today`
 leaves it at the page you are on. The inspector lists what you have kept.
@@ -412,7 +418,7 @@ collection` until then.
   bar has `highlight` beside `passage` and `card`. That is how a finger
   highlights, since a page's text is not selected under one: hold, drag a
   box around the words, and press `highlight` (or `look up`, which
-  searches the web for them). A right-click on a
+  opens the device's own panel over the page). A right-click on a
   highlight (a long press under a finger) offers `passage` and `card`, as
   a selection does, `clear`, and the four inks. `highlights in <book>` in
   the palette lists them by their words; type to search them, ⏎ goes. The
@@ -714,7 +720,8 @@ written back as it was. They are made as they are typed: `- `, `* `,
 `$$` and then ⏎; a Backspace right after puts the typed text back. The
 formatting keys write the markers (`**`, `*`, a backtick, `~~`, `[…](…)`)
 and take them out again, and a selection shows a small bar above it with
-b, i, code, link, card, and extract. A table, a rule, or indented code is drawn as that
+b, i, code, link, card, and extract (on an iPad and a phone they are in the
+system's own menu over the words, the first four under `format`). A table, a rule, or indented code is drawn as that
 element inside its block, and a click on it shows the source. An
 `![alt](src)` alone in a paragraph is the picture with its
 alt as the caption, read from the vault when the path is relative and from

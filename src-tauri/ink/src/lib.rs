@@ -440,6 +440,18 @@ impl<R: Runtime> Ink<R> {
     pub async fn redo(&self) -> Result<serde_json::Value, String> {
         self.call("redo", serde_json::json!({})).await
     }
+    /// A book has the whole screen: the clock's row and the home bar stand aside.
+    pub async fn full(&self, on: bool) -> Result<(), String> {
+        self.call::<_, serde_json::Value>("full", serde_json::json!({ "on": on })).await.map(|_| ())
+    }
+    /// Words looked up in the system's panel, over the page.
+    pub async fn look_up(&self, text: String) -> Result<(), String> {
+        self.call::<_, serde_json::Value>("look_up", serde_json::json!({ "text": text })).await.map(|_| ())
+    }
+    /// The page's own actions in the system's menu over its selection (`[{ id, title, acts? }]`): `{ held }`, whether it has them.
+    pub async fn selection_menu(&self, acts: serde_json::Value, typed: bool) -> Result<serde_json::Value, String> {
+        self.call("selection_menu", serde_json::json!({ "acts": acts, "typed": typed })).await
+    }
     /// A finger writes as the Pencil does and two scroll (`on`), or the Pencil writes and a finger scrolls.
     pub async fn finger(&self, on: bool) -> Result<(), String> {
         #[derive(Serialize)]

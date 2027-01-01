@@ -743,7 +743,7 @@ html[data-mobile="1"]:not([data-shape="phone"]) .canvas:has(.pane + .pane) .pane
 /* what comes up at a selection or the caret, under a finger (the audit after the cloze row): the cue's letters and
    its `card` and `extract` a finger's size, the cue no wider than the glass (it scrolls along if it must); the `/`
    menu's rows, a table's `···` and `+`, a task's box and the find bar's buttons pressed from a finger's size */
-html[data-mobile="1"] .sel-cue { max-width: calc(100vw - 12px); overflow-x: auto; gap: 4px; padding: 3px 4px; }
+html[data-mobile="1"] .sel-cue { width: max-content; max-width: calc(100vw - 12px); overflow-x: auto; }
 html[data-mobile="1"] .sel-cue .cue-fmt { min-width: 40px; height: 40px; font-size: 17px; line-height: 1; flex-shrink: 0; }
 html[data-mobile="1"] .sel-cue .cue-fmt:is([data-fmt='code'], [data-fmt='link']) { font-size: 13px; }
 html[data-mobile="1"] .sel-cue .cue-act { height: 40px; padding: 0 14px; flex-shrink: 0; font-size: 15px; }

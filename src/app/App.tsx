@@ -131,6 +131,7 @@ export function App() {
   // a phone's session is the whole screen, over the bar (`Canvas.tsx`), which stays under it: nothing of the shell
   // changes as it comes and goes. Where nothing moves the bar is gone under it, as it was
   const whole = phone && activeId === SESSION && quiet();
+  const full = useApp((s) => s.full);
   // where things move the sheet stays in the page, shut off its edge, so opening it is only moving it (`edge.ts`)
   const kept = sheet && vault !== null && !quiet();
   useLayoutEffect(() => { if (kept) sheetTo(sideSheet); }, [kept, sideSheet, shape]);
@@ -338,16 +339,16 @@ export function App() {
   }
 
   // the sidebar is a column beside the page, or in portrait a sheet over it that takes no room
-  const sideOn = sheet ? sideSheet : sidebarShown({ sidebar });
+  const sideOn = sheet ? sideSheet : !full && sidebarShown({ sidebar });
   const sideW = sideOn && !sheet ? sidebar.width : 0;
-  const inspOn = !phone && inspectorShown({ sidebar: sheet ? { ...sidebar, hidden: true } : sidebar, inspector, inspForced, bookInsp, sessionEl, panes, docs, railFolded, railWidth }, win);
+  const inspOn = !phone && !full && inspectorShown({ sidebar: sheet ? { ...sidebar, hidden: true } : sidebar, inspector, inspForced, bookInsp, sessionEl, panes, docs, railFolded, railWidth }, win);
   const inspW = inspOn ? inspector.width : 0;
   const active = activeId;
   // on a phone a tree row tapped goes to the page, the one in front too
   const onTreeOpen: typeof openNode = (path, opts) => { openNode(path, opts); if (phone) { openedFromTree(); useApp.setState({ sideSheet: false }); } };
   return (
     <>
-      <div className="shell" data-session={whole ? '1' : undefined} style={{ '--side-w': `${sideW}px`, '--insp-w': `${inspW}px` } as React.CSSProperties}>
+      <div className="shell" data-session={whole ? '1' : undefined} data-full={full ? '1' : undefined} style={{ '--side-w': `${sideW}px`, '--insp-w': `${inspW}px` } as React.CSSProperties}>
         {/* a phone has no strip: its page starts under the clock, and what the strip held is in the sheet */}
         {!phone && <TopStrip />}
         {sheet && (sideOn || kept) && <div className="side-scrim" data-kept={kept ? '1' : undefined} onClick={() => useApp.setState({ sideSheet: false })} />}

@@ -1584,6 +1584,8 @@ export async function smokeEpub(vault: Vault): Promise<void> {
     // a part of it at a time (`ILMI_PART`), each about a minute; with none, all of it
     const part = await invoke<string | null>('dev_env', { name: 'ILMI_PART' });
     const doing = (what: string) => !part || part === what;
+    const { selectionActs } = await import('./selectionMenu.js');
+    const offered = () => q('.sel-cue') ?? selectionActs().includes('passage');
     if (doing('read')) for (const [i, p] of added.slice(0, 2).entries()) {
       const name = i === 0 ? 'en' : 'ar';
       type({ move: 'turn' });
@@ -1738,7 +1740,7 @@ export async function smokeEpub(vault: Vault): Promise<void> {
       r.setEndAfter(el.querySelectorAll('math')[1]!);
       getSelection()!.removeAllRanges();
       getSelection()!.addRange(r);
-      if (state().mobile) await poll(() => q('.sel-cue'), 'the bar over a formula chosen');
+      if (state().mobile) await poll(offered, 'what can be done with a formula chosen');
       await shot('math-chosen');
       key('h');
       await poll(() => Object.values(textMarksOf(o.hash)).some((m) => m.kind === 'highlight'), 'a formula highlighted');
@@ -1778,6 +1780,205 @@ export async function smokeEpub(vault: Vault): Promise<void> {
       await through(8);
       await poll(() => state().docs[book]?.place, 'the place is written', 5000);
     }
+    // the whole screen, by a finger: a tap puts away what stands round the words and another brings it back, no line
+    // moving when they are scrolled; a word tapped twice is chosen, and that is not a tap
+    if (part === 'full') {
+      const line = () => {
+        const w = document.createTreeWalker(q('.eb-flow')!, NodeFilter.SHOW_TEXT);
+        for (let t = w.nextNode() as Text | null; t; t = w.nextNode() as Text | null) {
+          if (t.data.length < 60) continue;
+          const r = document.createRange();
+          for (let i = 0; i < t.data.length; i += 20) {
+            r.setStart(t, i); r.setEnd(t, i + 1);
+            const b = r.getBoundingClientRect();
+            if (b.left > 0 && b.right < innerWidth && b.top > innerHeight * 0.4 && b.top < innerHeight * 0.6) { const n = t; return () => { r.setStart(n, i); r.setEnd(n, i + 1); return r.getBoundingClientRect().top; }; }
+          }
+        }
+        throw new Error('no line in the middle of the page');
+      };
+      const seen = (s: string) => !!q(s) && q(s)!.getClientRects().length > 0;
+      const around = state().mobile ? ['.eb-bar', '.eb-foot', document.documentElement.dataset.shape === 'phone' ? '.phone-bar' : '.tabbar'] : ['.eb-bar', '.eb-foot', '.tabbar'];
+      for (const move of ['scroll', 'turn'] as const) {
+        type({ move });
+        await sleep(1500);
+        if (move === 'scroll') { q('.eb-clip')!.scrollTop += 700; await sleep(700); }
+        const at = q('.eb')!.dataset.at;
+        const y = line();
+        const was = y();
+        await shot(`full-${move}-before`);
+        log('do: tap 0.5 0.45');
+        await poll(() => state().full, `${move}: the whole screen by a tap`, 20000);
+        await sleep(900);
+        await shot(`full-${move}`);
+        check(!around.some(seen), `${move}: nothing round the words`);
+        const box = q('.eb-room')!.getBoundingClientRect();
+        log(`${move}: the words have ${Math.round(box.top)} to ${Math.round(box.bottom)} of ${innerHeight}; the line moved ${(y() - was).toFixed(1)}`);
+        if (move === 'scroll') check(Math.abs(y() - was) < 1.5, 'no line moved as it all went');
+        else check(y() > box.top && y() < box.bottom, 'the line read is still on the page');
+        if (move === 'scroll' && state().mobile) check(box.top <= 0 && box.bottom >= innerHeight, 'scrolled, the words go from edge to edge of the glass');
+        log('do: press 0.5 0.45 0.9');
+        await poll(() => getSelection()?.isCollapsed === false, `${move}: a word held is chosen`, 20000);
+        await sleep(700);
+        check(state().full, `${move}: and a word chosen is not a tap`);
+        log('do: tap 0.5 0.7');
+        await poll(() => getSelection()?.isCollapsed !== false, `${move}: the word let go of`, 20000);
+        await sleep(700);
+        check(state().full, `${move}: a tap that lets go of a word does that alone`);
+        log('do: tap 0.5 0.45');
+        await poll(() => !state().full, `${move}: and back by a tap`, 20000);
+        await sleep(900);
+        check(around.every(seen), `${move}: all of it back`);
+        check(move === 'turn' ? q('.eb')!.dataset.at === at : Math.abs(y() - was) < 1.5, `${move}: where it was`);
+        await shot(`full-${move}-after`);
+      }
+      log(`done, ${n} checks`);
+      return;
+    }
+    // a book's first pages (a cover, a title, a line or two each) flicked through by a finger: what is seen moves as the
+    // finger sent it, no line jumping as pictures come and parts are put in and taken out around it
+    if (part === 'skip') {
+      type({ move: 'scroll' });
+      await sleep(1200);
+      if (!q('.eb-ch')) key('t');
+      await poll(() => q('.eb-ch'), 'the contents');
+      qa('.eb-ch')[0]!.click();
+      await sleep(1200);
+      for (let i = 0; i < 6; i++) { q('.eb-clip')!.scrollTop = 0; await sleep(500); }
+      if (q('.eb-drawer')) key('t');
+      await sleep(800);
+      const clip = q('.eb-clip')!;
+      const say = () => `parts ${qa('.eb-flow > section').map((x) => `${x.dataset.part}:${Math.round(x.getBoundingClientRect().height)}`).join(' ')}; pictures ${(qa('.eb-flow img') as HTMLImageElement[]).map((x) => `${x.hasAttribute('width') ? 'sized' : 'unsized'} ${x.naturalWidth}x${x.naturalHeight}`).join(', ') || 'none'}`;
+      log(say());
+      let run = true;
+      let was = new Map<Element, number>();
+      let t0 = performance.now();
+      let v = 0;
+      let most = 0;
+      const jumps: string[] = [];
+      const frame = () => {
+        const t = performance.now();
+        const now = new Map<Element, number>();
+        const top = clip.getBoundingClientRect().top;
+        for (const el of qa('.eb-flow [data-p]')) { const r = el.getBoundingClientRect(); if (r.bottom > top - 900 && r.top < innerHeight + 900) now.set(el, r.top); }
+        const ds = [...now].flatMap(([el, y]) => (was.has(el) ? [y - was.get(el)!] : [])).sort((x, y) => x - y);
+        const dt = Math.max(8, t - t0);
+        if (ds.length) {
+          const d = ds[ds.length >> 1]!;
+          most = Math.max(most, Math.abs(d));
+          // (faster than it was going by far, or the other way: no finger did that. A flick is let to begin: at 2,000
+          // points a second, two frames of it at once are 70)
+          if (dt < 60 && v !== 0 && (Math.abs(d) > Math.abs(v) * dt * 2.2 + 80 || (d * v < 0 && Math.abs(d) > 24))) jumps.push(`${Math.round(d)} px in ${Math.round(dt)} ms at ${q('.eb')!.dataset.at} (going ${Math.round(v * dt)})`);
+          v = d / dt;
+        } else if (was.size) jumps.push(`nothing seen before is there at ${q('.eb')!.dataset.at}`);
+        was = now;
+        t0 = t;
+        if (run) requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+      const at: string[] = [];
+      for (const [from, to, k] of [[0.8, 0.3, 7], [0.3, 0.8, 9]] as const) {
+        for (let i = 0; i < k; i++) {
+          v = 0;
+          log(`do: flick 0.5 ${from} 0.5 ${to}`);
+          const y = clip.scrollTop;
+          await sleep(900);
+          for (let j = 0, last = y; j < 40; j++) { await sleep(150); if (clip.scrollTop === last && last !== y) break; last = clip.scrollTop; }
+          at.push(q('.eb')!.dataset.at!);
+        }
+        log(say());
+      }
+      run = false;
+      log(`stood at ${at.join(', ')}; the most in a frame ${Math.round(most)} px`);
+      for (const j of jumps.slice(0, 20)) log(`jump: ${j}`);
+      check(jumps.length === 0, `no line jumped (${jumps.length} did)`);
+      log(`done, ${n} checks`);
+      return;
+    }
+    // by a finger (the touch rig's, `scripts/touch-rig`): a word held in a book, in an article and in a note has one
+    // menu, the system's, with what ilmi does in it, and no bar of the page's; each done from there
+    if (part === 'finger') {
+      let spot = '';
+      const hold = async (scope: string, what: string, wants: string[]) => {
+        getSelection()?.removeAllRanges();
+        await sleep(600);
+        const box = (scope.startsWith('.eb') ? q('.eb-clip') : q('.pane-body'))!.getBoundingClientRect();
+        const find = (): DOMRect => { for (const el of qa(scope)) {
+          for (const c of el.childNodes) if (c instanceof Text && c.data.length > 90) for (let from = 60; from < c.data.length - 20; from += 40) {
+            const r = document.createRange();
+            const i = c.data.indexOf(' ', from) + 1;
+            if (!i || i > c.data.length - 4) break;
+            r.setStart(c, i); r.setEnd(c, i + 3);
+            const b = r.getBoundingClientRect();
+            if (b.width > 6 && b.left > box.left + 8 && b.right < box.right - 8 && b.top > innerHeight * 0.15 && b.bottom < innerHeight * (what === 'a note' ? 0.5 : 0.75)) return b;
+          }
+        } throw new Error(`no words to hold in ${what}`); };
+        const where = () => { const at = find(); return `${((at.left + at.width / 2) / innerWidth).toFixed(4)} ${((at.top + at.height / 2) / innerHeight).toFixed(4)}`; };
+        // (in a note a press held is the page's own menu, and a word is chosen by two taps, once the caret is there)
+        if (what === 'a note') {
+          log(`do: tap ${where()}`);
+          await sleep(3500);
+          log(`do: tap2 ${where()}`);
+        } else { spot = where(); log(`do: press ${spot} 0.9000`); }
+        await poll(() => getSelection()?.isCollapsed === false, `a word of ${what} chosen`, 30000);
+        await sleep(1200);
+        log(`${what}: "${getSelection()!.toString()}" chosen, the menu has ${selectionActs().join(' ')}; ${qa('.sel-cue').length} bars`);
+        await shot(`finger-${what.replace(/ /g, '-')}`);
+        check(wants.every((w) => selectionActs().includes(w)), `${what}: the system's menu has ${wants.join(', ')}`);
+        check(!q('.sel-cue'), `${what}: and no bar lies under it`);
+      };
+      const kinds = () => Object.values(textMarksOf(hash)).map((m) => m.kind);
+      // (the first touch of all after a launch gives the page the keys: a word held then has no menu, the system's own
+      // neither. It is spent here)
+      log('do: press 0.5 0.6 0.9');
+      await sleep(3500);
+      await hold('.eb-flow p', 'a book', ['passage', 'card', 'highlight']);
+      log('do: choose highlight');
+      await poll(() => kinds().includes('highlight'), 'highlighted from the menu', 25000);
+      const pressed = async (sel: string, what: string, name: string) => {
+        getSelection()?.removeAllRanges();
+        await sleep(900);
+        log(`do: tap ${spot}`);
+        await poll(() => q(sel), what, 15000);
+        check(!state().full, `${what}, and that tap is not the whole screen's`);
+        await shot(name);
+        key('Escape');
+        await poll(() => !q(sel), `${what}: put away`, 5000);
+      };
+      await pressed('.ctx-menu', 'a highlight pressed has its menu', 'finger-highlight');
+      for (const [k, m] of Object.entries(textMarksOf(hash))) if (m.kind === 'highlight') await (await import('./book.js')).setMark(hash, k, null);
+      await hold('.eb-flow p', 'a book', ['passage']);
+      log('do: choose passage');
+      await poll(() => kinds().includes('passage'), 'a passage from the menu', 25000);
+      await pressed('.sel-cue', 'a passage pressed has its bar', 'finger-passage');
+      // looked up over the page, which stays where it is
+      await hold('.eb-flow p', 'a book', ['passage']);
+      log('do: choose Look Up');
+      await sleep(5000);
+      await shot('finger-look');
+      check(document.visibilityState === 'visible' && !!q('.eb-flow'), 'looked up over the page, nothing opened elsewhere');
+      // (a phone's is a sheet, pulled down; an iPad's a window by the word, put away by a tap beside it)
+      log(document.documentElement.dataset.shape === 'phone' ? 'do: flick 0.5 0.53 0.5 0.98' : 'do: tap 0.5 0.95');
+      await sleep(2500);
+      const types = Object.entries(state().docs);
+      const article = types.find(([, d]) => d.frozen && d.type === 'source' && !d.pdf)?.[0];
+      for (const [what, path] of [['an article', article], ['a note', types.find(([k, d]) => d.type === 'note' && !d.frozen && k !== article)?.[0]]] as const) {
+        if (!path) { log(`no ${what} in the sample`); continue; }
+        openNode(path);
+        await poll(() => q('.doc-mount p'), `${what} open: ${path}`);
+        await sleep(800);
+        await hold('.doc-mount p', what, what === 'a note' ? ['card', 'strong', 'link'] : ['card']);
+      }
+      log('do: choose card');
+      await poll(() => q('.card-pop'), 'a card from the menu', 25000);
+      await shot('finger-card');
+      // what `look up` over a box on a PDF's page opens: the same panel
+      key('Escape');
+      await sleep(800);
+      await invoke('look_up', { text: 'candle' });
+      await shot('finger-panel');
+      log(`done, ${n} checks`);
+      return;
+    }
     if (doing('words')) {
     key('/');
     await poll(() => q('.eb-drawer input'), 'the search');
@@ -1801,7 +2002,7 @@ export async function smokeEpub(vault: Vault): Promise<void> {
     const said = await pick();
     const pr = getSelection()!.getRangeAt(0).getBoundingClientRect();
     for (const e of ['pointerdown', 'pointerup']) q('.eb-room')!.dispatchEvent(new PointerEvent(e, { bubbles: true, isPrimary: true, button: 0, pointerType: 'mouse', clientX: pr.right, clientY: pr.bottom - 4 }));
-    await poll(() => q('.sel-cue'), 'the bar over what is chosen');
+    await poll(offered, 'what can be done with what is chosen');
     await shot('cue');
     key('e');
     await poll(() => Object.values(textMarksOf(hash)).some((m) => m.kind === 'passage'), 'a passage kept');

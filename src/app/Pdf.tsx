@@ -121,7 +121,7 @@ import { highlightRows, setHighlight } from './highlights.js';
 import { notesOf, notesTabsOf, pdfForNotes, titleOf } from './names.js';
 import { besideAt } from './panes.js';
 import {
-  addLens, addNote, ensureNote, findCollectionMark, followTo, followed, goToMark, lensChanged, openContents, openNotes, togglePortalsBeside, openWeb, portalPending, setCollectionMark, setMark, setPortalPending, setTrail,
+  addLens, addNote, ensureNote, findCollectionMark, followTo, followed, goToMark, lensChanged, openContents, openNotes, togglePortalsBeside, lookUpHere, openWeb, portalPending, setCollectionMark, setMark, setPortalPending, setTrail,
   setNoNotes, takeBesidePlace, takePlace, toggleNotes, trailOf, useFollowed, useFollower, followingAt, useBesidePlace, useMarks, usePlaceWanted, usePortalPending, useTrail, type BookContents, type BookLens,
 } from './book.js';
 import { popMenu, popMenuOpen, type PopItem } from './popMenu.js';
@@ -3227,11 +3227,11 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
     clear: () => clearHighlight(key),
     ink: (n) => inkHighlight(key, n),
   });
-  /** The words under the boxes drawn, searched for on the web (a finger's look-up: the desk's is a selection's right-click). */
+  /** The words under the boxes drawn, looked up over the page (a finger's look-up: the desk's is a selection's right-click). */
   const lookUnder = () => {
     const { text } = wordsUnder(st.current.pending);
     if (!text) { notify('no words under the box to look up'); return; }
-    openWeb(lookupUrl('web', text));
+    lookUpHere(text);
     clearBoxes();
   };
   const doHighlight = () => {

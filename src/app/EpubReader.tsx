@@ -8,7 +8,8 @@
 // highlight (`.ilmi/marks`, by place).
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
+import { invoke } from '@tauri-apps/api/core';
 import { PRI_DEFAULT, comparePlaces, formatPlace, formatRange, parse, parsePlace, parseRange, setField, type Place, type PlaceRange } from '../format/index.js';
 import { passageId, type TextMark } from '../vault/index.js';
 import { CueActions } from '../plugins/CueActions.js';
@@ -17,7 +18,7 @@ import { FACES, LEADS, MARGINS, MOVES, sized, type BookType, type Script, type T
 import { Composer } from './Composer.js';
 import { ExamTag } from './ExamTag.js';
 import { appNow } from './clock.js';
-import { ensureNote, notesOpen, openWeb, passageWhen, setMark, toggleNotes, useTextMarks } from './book.js';
+import { ensureNote, lookUpHere, notesOpen, openWeb, passageWhen, setMark, toggleNotes, useTextMarks } from './book.js';
 import { dayOf } from '../schedule/index.js';
 import { addTextLens } from './epubLens.js';
 import { entryAt, lettersBefore, lettersIn, minutesLeft, openEpub, partAtLetter, partOf, placeIn, placeOfLink, readOn, type Found, type Hits, type OpenEpub, type Paragraph, type ReadPoint } from './epub.js';
@@ -32,6 +33,7 @@ import { notesOf, titleOf } from './names.js';
 import { changePassage, keepWords, putPassage } from './passages.js';
 import { press } from './platform.js';
 import { writeDoc, placeAtCaret } from './sections.js';
+import { usePluginActs, useSelectionMenu } from './selectionMenu.js';
 import { useApp } from './store.js';
 import { currentVault, enrolReading } from './vault.js';
 import { keepInView } from './viewport.js';
@@ -183,8 +185,9 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
       await pg.open();
     })().catch((e: unknown) => setFail(e instanceof Error ? e.message : String(e)));
     let raf = 0;
-    const again = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => pg.layout()); };
-    const seen = new ResizeObserver(again);
+    const again = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => pg.came(() => {})); };
+    let sized = 0;
+    const seen = new ResizeObserver(() => { cancelAnimationFrame(sized); sized = requestAnimationFrame(() => pg.resized()); });
     seen.observe(room.current);
     document.fonts?.addEventListener('loadingdone', again);
     const hidden = () => { if (document.hidden) void saveRef.current().catch(console.error); };
@@ -192,6 +195,7 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
     return () => {
       live = false;
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(sized);
       seen.disconnect();
       document.fonts?.removeEventListener('loadingdone', again);
       document.removeEventListener('visibilitychange', hidden);
@@ -366,6 +370,22 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
     if (it) m.actWithNotice(it, pages.current?.end ? 'done' : 'on');
   }).catch(failed('done for today'));
 
+  // ── the whole screen: the words alone, until a tap or `f` brings the rest back ──
+  const full = useApp((s) => s.full) && active;
+  const setFull = (on: boolean) => {
+    const put = () => flushSync(() => useApp.setState({ full: on }));
+    if (pages.current) pages.current.still(put); else put();
+  };
+  useEffect(() => (active ? () => useApp.setState({ full: false }) : undefined), [active]);
+  // (a device's clock and home bar with them; a desktop has neither)
+  useEffect(() => { if (mobile && full) { const say = (on: boolean) => void invoke('full_screen', { on }).catch(() => {}); say(true); return () => say(false); } return undefined; }, [mobile, full]);
+  /** A tap that may be the first of two (which choose a word) is waited on. */
+  const tapped = useRef(0);
+  const stirred = useRef(0);
+  /** When a finger last came up. */
+  const lifted = useRef(0);
+  useEffect(() => () => clearTimeout(tapped.current), []);
+
   // ── the keys ──
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
@@ -379,7 +399,8 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
       if (card) { take(); setCard(null); return; }
       if (cue || onMark || note || typing) { take(); letGo(); close(); return; }
       if (drawer) { take(); setDrawer(null); return; }
-      if (lit) { take(); setLit(null); }
+      if (lit) { take(); setLit(null); return; }
+      if (full) { take(); setFull(false); }
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey || inField(e.target)) return;
@@ -397,6 +418,7 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
       case '/': return on(() => setDrawer('search'));
       case '[': return on(() => step(-1));
       case ']': return on(() => step(1));
+      case 'f': return on(() => setFull(!full));
       case 't': return on(() => setDrawer((d) => (d === 'contents' ? null : 'contents')));
       case 'b': return on(bookmark);
       case 'r': if (!info?.read) on(enrol); return;
@@ -415,7 +437,7 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
   }, [active]);
 
   // ── by hand: a finger takes the page with it, a press on a side turns it, a swipe of a trackpad is one page ──
-  const down = useRef<{ x: number; y: number; t: number; touch: boolean; drag: number; open: boolean } | null>(null);
+  const down = useRef<{ x: number; y: number; t: number; touch: boolean; drag: number; open: boolean; still: boolean } | null>(null);
   /** The press now over was one in place, with nothing open to put away. */
   const tap = useRef(false);
   const wheel = useRef({ sum: 0, spent: false, t: 0 });
@@ -430,13 +452,20 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
     return null;
   };
   const onDown = (e: React.PointerEvent) => {
+    // (a tap that also gives the page the keys is pressed again as a mouse's: the same tap)
+    if (mobile && e.pointerType === 'mouse' && performance.now() - lifted.current < 600) return;
     const floats = !!(cue || onMark || note || typing || card);
     const open = floats || !!popMenuOpen();
+    // (a press that puts a selection away, stops the words scrolling or is the second of two is that and no more)
+    const second = tapped.current !== 0;
+    clearTimeout(tapped.current);
+    tapped.current = 0;
+    const still = !second && getSelection()?.isCollapsed !== false && performance.now() - stirred.current > 120;
     tap.current = false;
     if (floats) close();
     // (a formula too wide for its line is moved, not the page)
     if (!e.isPrimary || e.button !== 0 || (e.target as Element).closest('button, a, .eb-wide')) { down.current = null; return; }
-    down.current = { x: e.clientX, y: e.clientY, t: performance.now(), touch: e.pointerType === 'touch', drag: 0, open };
+    down.current = { x: e.clientX, y: e.clientY, t: performance.now(), touch: e.pointerType === 'touch', drag: 0, open, still };
   };
   const onMove = (e: React.PointerEvent) => {
     const d = down.current;
@@ -449,6 +478,7 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
   const onUp = (e: React.PointerEvent) => {
     const d = down.current;
     down.current = null;
+    if (d?.touch) lifted.current = performance.now();
     const pg = pages.current;
     if (!d || !pg) return;
     if (d.drag) {
@@ -466,13 +496,18 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
       if (Math.hypot(x - d.x, y - d.y) > 6 || d.open) return;
       const m = markAt(x, y);
       if (m) { if (marks[m.key]?.kind === 'passage') setOnMark(m); return; }
-      if (!d.touch || type.move === 'scroll') return;
+      // (a pointer has the button and `f` for it; a click brings back what they put away)
+      if (!d.touch && !useApp.getState().full) return;
       const box = room.current!.getBoundingClientRect();
       const share = (x - box.left) / box.width;
+      if (!d.touch || type.move === 'scroll' || (share >= 0.3 && share <= 0.7)) {
+        if (d.still && performance.now() - d.t < 400) tapped.current = window.setTimeout(() => { tapped.current = 0; if (getSelection()?.isCollapsed !== false) setFull(!useApp.getState().full); }, 260);
+        return;
+      }
       if (share < 0.3 || share > 0.7) void pg.turn(((share < 0.5 ? -1 : 1) * pg.ahead) as 1 | -1);
     }, 0);
   };
-  const lookUp = (text: string): PopItem[] => (['web', 'scholar'] as const).map((k) => ({ label: `search ${k === 'web' ? 'the web' : k}`, act: k, run: () => openWeb(lookupUrl(k, plainMath(text))) }));
+  const lookUp = (text: string): PopItem[] => (['web', 'scholar'] as const).map((k) => (k === 'web' && mobile ? { label: 'look up', act: k, run: () => lookUpHere(plainMath(text)) } : { label: `search ${k === 'web' ? 'the web' : k}`, act: k, run: () => openWeb(lookupUrl(k, plainMath(text))) }));
   /** A highlight pressed, by a pointer or a finger: what a PDF's offers. */
   const highlightMenu = (key: string, at: { left: number; top: number; bottom: number }) => {
     const was = marks[key];
@@ -519,6 +554,14 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
     w.sum += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX * pages.current.ahead : e.deltaY;
     if (Math.abs(w.sum) > 40) { void pages.current.turn(w.sum > 0 ? 1 : -1); w.spent = true; }
   };
+  // under a finger what is chosen has the system's menu, and these are in it (its own `Look Up` is there already)
+  const onChosen = (f: (p: Picked) => void) => () => { const p = chosen() ?? cue; if (p) f(p); };
+  const inMenu = useSelectionMenu(flow, [
+    { id: 'passage', title: 'passage', run: onChosen(keepPassage) },
+    { id: 'card', title: 'card', run: onChosen((p) => { letGo(); makeCard(p.text, p.last); }) },
+    { id: 'highlight', title: 'highlight', run: onChosen(highlight) },
+    ...usePluginActs(plug, () => setCue(null)),
+  ]);
   // chosen under a finger: the bar once the handles rest
   useEffect(() => {
     if (!mobile || !active) return;
@@ -584,11 +627,12 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
         {view && <span className="eb-pct">{view.pct}%</span>}
         {tool('bookmark', 'mark', 'b', bookmark, view?.marked != null)}
         {tool('aa', 'type', '', (e) => { const r = e.currentTarget.getBoundingClientRect(); setTyping((t) => (t ? null : r)); }, !!typing)}
+        {!phone && tool('full screen', 'full', 'f', () => setFull(true))}
         {tool('search', 'search', '/', () => setDrawer((d) => (d === 'search' ? null : 'search')), drawer === 'search')}
       </div>
       <div className="eb-pages">
         {fail !== null && <div className="empty center" role="alert">{fail}</div>}
-        <div className="eb-room" ref={room} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onWheel={onWheel} onClick={onPress} onContextMenu={mobile ? undefined : onMenu}>
+        <div className="eb-room" ref={room} onScrollCapture={() => { stirred.current = performance.now(); }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onWheel={onWheel} onClick={onPress} onContextMenu={mobile ? undefined : onMenu}>
           <div className="eb-in-room"><div className="eb-clip" ref={clip}><div className="eb-flow" ref={flow} lang={book?.outline.language || undefined} dir={script} /></div></div>
           {type.move === 'turn' && !mobile && view && <>
             <button type="button" className="eb-side l" aria-label={rtl ? 'next page' : 'previous page'} tabIndex={-1} onClick={() => void pages.current?.turn(rtl ? 1 : -1)}><Icon name="chevron" /></button>
@@ -605,12 +649,12 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
       </div>
       {drawer && book && <Drawer kind={drawer} book={book} at={view?.at ?? FIRST} onGo={(p, r) => jump(p, r ?? null)} onClose={() => setDrawer(null)} />}
       {typing && <Float at={{ left: typing.right - 264, bottom: typing.bottom - 2 }} cls="eb-type"><TypePop type={type} script={script} phone={phone} onSet={setType} /></Float>}
-      {cue && (
+      {cue && !inMenu && (
         <Float at={cue.last} cls="sel-cue">
           <button type="button" className="cue-act" {...press(() => keepPassage(cue))}>passage {words('e')}</button>
           <button type="button" className="cue-act" {...press(() => { letGo(); makeCard(cue.text, cue.last); })}>card {words('m')}</button>
           <button type="button" className="cue-act plug" {...press(() => highlight(cue))}>highlight {words('h')}</button>
-          {mobile && <button type="button" className="cue-act plug" {...press(() => { letGo(); openWeb(lookupUrl('web', plainMath(cue.text))); })}>look up</button>}
+          {mobile && <button type="button" className="cue-act plug" {...press(() => { letGo(); lookUpHere(plainMath(cue.text)); })}>look up</button>}
           {plug && <CueActions sel={plug} onRun={() => setCue(null)} />}
         </Float>
       )}

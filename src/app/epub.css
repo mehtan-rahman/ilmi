@@ -28,10 +28,14 @@
 .eb-in-room { min-width: 0; min-height: 0; }
 .eb[data-move="turn"] .eb-in-room { margin-top: 44px; }
 .eb-clip { position: relative; margin: 0 auto; overflow: hidden; }
+/* a page turned is cut out by a path, not by its overflow: WebKit takes a paragraph begun a page back to be out of sight
+   when a box cuts it off, and then draws neither what is chosen in it nor the menu */
+.eb[data-move="turn"] .eb-clip { overflow: visible; clip-path: inset(0); }
 .eb[data-move="scroll"] .eb-clip { width: 100%; height: 100%; overflow: hidden auto; overflow-anchor: none; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--fg-4) transparent; }
 .eb-flow { column-fill: auto; color: var(--fg); overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; font-weight: 400; font-kerning: normal; -webkit-user-select: text; user-select: text; cursor: auto; }
 .eb[data-move="turn"] .eb-flow { height: 100%; will-change: transform; touch-action: pan-y pinch-zoom; }
 .eb[data-move="scroll"] .eb-flow { margin: 0 auto; padding: 44px 0 30vh; }
+.shell[data-full="1"] .eb[data-move="scroll"] .eb-flow { padding-top: calc(44px + var(--eb-over, 0px)); }
 .eb[data-move="scroll"] .eb-flow > section + section { padding-top: 5em; }
 .eb-flow.slide { transition: transform .26s cubic-bezier(.3, .7, .2, 1); }
 .eb-flow[dir="rtl"] { hyphens: none; -webkit-hyphens: none; }
@@ -186,3 +190,18 @@ html[data-shape="phone"] .eb-drawer { width: 100%; border: 0; box-shadow: none; 
 html[data-shape="phone"] .pane:has(.eb) { background: var(--paper); }
 [data-theme="eink"] .eb-flow.slide { transition: none; }
 @media (prefers-reduced-motion: reduce) { .eb-flow.slide, .eb-side { transition: none; } }
+
+/* the whole screen (a tap on the words, or f): the words alone. What stood round them takes no room, and a tap brings it back */
+.shell[data-full="1"] :is(.eb-bar, .eb-foot, .eb-line, .eb-ribbon, .session-bar, .bot, .phone-bar) { display: none; }
+.shell[data-full="1"] .book.eb { grid-template-rows: 0 minmax(0, 1fr); }
+.shell[data-full="1"] .eb-pages { grid-row: 2; grid-template-rows: minmax(0, 1fr); }
+.shell[data-full="1"] .eb[data-move="turn"] .eb-pages { padding-bottom: max(24px, env(safe-area-inset-bottom, 0px)); }
+.shell[data-full="1"] .pane:has(.eb) { background: var(--paper); }
+html:not([data-mobile="1"]) .shell[data-full="1"] { grid-template-rows: 30px 1fr 0; }
+html[data-mobile="1"] .shell[data-full="1"] { grid-template-rows: 0 1fr 0 !important; }
+.shell[data-full="1"] .pane:has(.eb) > .tabbar, html[data-mobile="1"] .shell[data-full="1"] .top { display: none; }
+html[data-mobile="1"] .shell[data-full="1"] .pane { padding-top: env(safe-area-inset-top, 0px); }
+/* scrolled, the words go on up to the edge of the glass, past the camera; a page turned stands still, and stands clear of it */
+html[data-mobile="1"] .shell[data-full="1"] .pane:has(.eb[data-move="scroll"]) { padding-top: 0; }
+html[data-mobile="1"] .shell[data-full="1"] .eb[data-move="scroll"] .eb-clip { scroll-padding-top: env(safe-area-inset-top, 0px); }
+html[data-mobile="1"] .shell[data-full="1"] .eb[data-move="turn"] .eb-in-room { margin-top: max(16px, calc(44px - env(safe-area-inset-top, 0px))); }

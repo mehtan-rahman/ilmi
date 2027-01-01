@@ -1193,6 +1193,19 @@ its text and lines), `pdfact` (`copy`, `passage`, `card` from its menu) and
 `pdftap` (the page follows a link there by pdf.js's annotations). Text is
 PDFKit's (`PdfText.swift`: a held finger selects a word and carries the
 selection on; a search's hits found on a document of its own and drawn).
+
+Words chosen under a finger in a book in EPUB, an article or a note have the
+system's menu, and what the app does with them is in it: a reader names its
+actions with `useSelectionMenu` (`selectionMenu.ts`), the device is told as a
+finger comes down on that reader's words (`selection_menu`), and the web
+view's `buildMenu` puts them first, or after paste where the words are being
+typed (`SelectionMenu.swift`). What is pressed comes back by
+`window.__selact`. Where the menu cannot take them (a desktop, iOS 15) the
+reader's bar (`.sel-cue`) is drawn instead: never both. `epub`'s `"part":
+"finger"` holds a word in each under the rig, and chooses from the menu. `full` is the
+whole screen by taps, and `skip` flicks through a book's first pages and fails
+if a line jumps between two frames; both want the rig too.
+
 `pdfink`'s `"part": "surface"` (with `"books"`, `"pinch": "1"` under the
 rig) weighs each frame natively: how many levels coarser than the zoom asks
 any point over the pages in view shows. Hard checks: none two levels coarser

@@ -192,6 +192,8 @@ const SMALLEST = 0.6;
 
 const SKIP = /[\u064B-\u0655\u0670\n]/;
 
+const TOUCHES = ['touchstart', 'touchend', 'touchcancel'] as const;
+
 export class EpubPages {
   /** The place in view: the first letter of the page, or of the first line seen. */
   at: Place;
@@ -221,6 +223,8 @@ export class EpubPages {
   ) {
     this.at = this.within(at);
     clip.addEventListener('scroll', this.onScroll, { passive: true });
+    clip.addEventListener('wheel', this.onWheel, { passive: true });
+    for (const e of TOUCHES) clip.addEventListener(e, this.onTouch, { passive: true });
   }
 
   get rtl(): boolean { return this.book.outline.rtl; }
@@ -235,6 +239,9 @@ export class EpubPages {
     this.seq++;
     cancelAnimationFrame(this.raf);
     this.clip.removeEventListener('scroll', this.onScroll);
+    clearTimeout(this.resting);
+    this.clip.removeEventListener('wheel', this.onWheel);
+    for (const e of TOUCHES) this.clip.removeEventListener(e, this.onTouch);
     for (const n of [...this.held.keys()]) this.drop(n);
   }
 
@@ -274,17 +281,31 @@ export class EpubPages {
   private async pictures(h: Held): Promise<void> {
     for (const img of h.el.querySelectorAll<HTMLImageElement>('img[data-src]')) {
       // one that is not there or does not draw is what the book says of it, or nothing
-      const none = () => { const said = document.createElement('span'); said.className = 'eb-nopic'; said.textContent = img.alt; img.replaceWith(said); if (!this.gone) this.layout(); };
+      const none = () => { const said = document.createElement('span'); said.className = 'eb-nopic'; said.textContent = img.alt; this.came(() => img.replaceWith(said)); };
       img.onerror = none;
       const name = img.dataset.src!;
       try {
         const url = URL.createObjectURL(new Blob([(await this.book.picture(name)) as BlobPart], { type: /\.svg$/i.test(name) ? 'image/svg+xml' : '' }));
         h.urls.push(url);
         if (this.gone || !this.held.has(Number(h.el.dataset.part))) { URL.revokeObjectURL(url); return; }
-        img.src = url;
-        if (!img.hasAttribute('width')) { await img.decode().catch(() => {}); if (!this.gone) this.layout(); }
+        if (img.hasAttribute('width')) { img.src = url; continue; }
+        // its size is known before it is put in, so that the room it takes comes at once
+        const seen = new Image();
+        seen.src = url;
+        await seen.decode().catch(() => {});
+        while (this.moving && !this.gone && img.getBoundingClientRect().top < this.clip.getBoundingClientRect().top) await new Promise((r) => { setTimeout(r, 100); });
+        if (this.gone) return;
+        if (seen.naturalWidth) { img.width = seen.naturalWidth; img.height = seen.naturalHeight; this.came(() => { img.src = url; }); } else { img.src = url; await img.decode().catch(() => {}); this.came(() => {}); }
       } catch { none(); }
     }
+  }
+
+  /** What was waited for (a picture, a face of the type) is put in by `f`: the pages are counted again, or scrolled, what is read stays where it is. */
+  came(f: () => void): void {
+    if (this.gone) return;
+    if (!this.scrolls) { f(); this.layout(); return; }
+    this.same(() => { f(); this.fit(); });
+    this.ended();
   }
 
   private drop(n: number): void {
@@ -336,27 +357,51 @@ export class EpubPages {
     void this.load(this.part - 1, this.part + 1).catch(() => {});
   }
 
+  /** The room is another size. Scrolled, and as wide as it was, every line stays where it is on the glass. */
+  resized(): void {
+    if (this.scrolls && this.wide > 0 && this.wide === this.box.clientWidth) this.stay(); else this.layout();
+  }
+  /** How wide the room was and where its top stood when the words were last laid down or held still. */
+  private wide = 0;
+  private edge = 0;
+  private stay(top = this.clip.scrollTop): void {
+    const edge = this.clip.getBoundingClientRect().top;
+    const { anchor } = this;
+    if (anchor?.el.isConnected) this.clip.scrollTop = top + this.down(anchor.el) - anchor.y + edge - this.edge;
+    this.edge = edge;
+    this.mark();
+    this.scrolled();
+  }
+  /** How much of the top of the view the device's clock and camera lie over: words scroll there, none are put there to be read. */
+  private get under(): number { return parseFloat(getComputedStyle(this.clip).scrollPaddingTop) || 0; }
+
   layout(down = 0): void {
     if (this.gone || !this.around().every((n) => this.texts.has(n))) return;
     const { size, lead, family, measure, own, phone } = this.look();
     const { width, height } = this.box.getBoundingClientRect();
     if (width < 80 || height < 80) return;
     const side = phone ? 28 : 56;
-    const gap = phone ? 56 : 64;
     const lh = Math.round(size * lead);
     this.line = lh;
     const room = width - side * 2;
-    const per = !this.scrolls && !phone && room >= 2 * 380 + gap ? 2 : 1;
-    const col = Math.floor(Math.min(measure * Math.sqrt(size / own), (room - gap * (per - 1)) / per));
+    const most = measure * Math.sqrt(size / own);
+    const per = !this.scrolls && !phone && room >= 2 * 380 + 64 ? 2 : 1;
+    // (less than the margin, always: the page before then reaches into the pane, unseen, and a paragraph begun on it is
+    // not out of sight to WebKit, which draws nothing chosen in one that is: `epub.css`)
+    const gap = per === 1 ? 20 : room >= 2 * most + 96 ? 64 : 48;
+    const col = Math.floor(Math.min(most, (room - gap * (per - 1)) / per));
     const wide = col * per + gap * (per - 1);
     // (the foot under the pages keeps to the same edges)
     this.box.parentElement!.style.setProperty('--eb-side', `${Math.max(side, Math.round((width - wide) / 2))}px`);
     const type = `font-family:${family};font-size:${size}px;line-height:${lh}px;text-align:${col < size * 24 ? 'start' : 'justify'};`;
+    this.wide = this.scrolls ? this.box.clientWidth : 0;
+    this.edge = this.clip.getBoundingClientRect().top;
     if (this.scrolls) {
       this.clip.style.cssText = '';
       this.flow.classList.remove('slide');
       this.css = '';
-      this.flow.style.cssText = `${type}width:${col}px;--eb-h:${Math.floor(this.clip.clientHeight * 0.9)}px;`;
+      const over = this.flow.style.getPropertyValue('--eb-over') || '0px';
+      this.flow.style.cssText = `${type}width:${col}px;--eb-over:${over};--eb-h:${Math.floor(this.clip.clientHeight * 0.9)}px;`;
       this.stand(down);
       return;
     }
@@ -548,6 +593,19 @@ export class EpubPages {
 
   // ── scrolled ──
 
+  /** What stands round the words goes or comes, by `change`, in one drawing. */
+  still(change: () => void): void {
+    if (!this.scrolls) { change(); return; }
+    this.edge = this.clip.getBoundingClientRect().top;
+    this.mark();
+    const top = this.clip.scrollTop;
+    change();
+    // (what the view gained over its words it has as white at the book's start, so that a page at its top stays too)
+    const over = Math.max(0, this.edge - this.clip.getBoundingClientRect().top);
+    this.flow.style.setProperty('--eb-over', `${over}px`);
+    if (this.wide === this.box.clientWidth) this.stay(top); else this.layout();
+  }
+
   /** The view set so that the place stands `down` of the way down it. */
   private stand(down: number): void {
     this.hold(this.around());
@@ -555,11 +613,14 @@ export class EpubPages {
     const n = this.part;
     const r = this.rectOf(this.at);
     const y = this.begins(this.at) || !r
-      ? this.held.get(n)!.el.getBoundingClientRect().top - (n ? 0 : 44)
+      ? (n ? this.held.get(n)!.el : this.flow).getBoundingClientRect().top + (n ? 0 : this.under)
       : r.top - (this.line - r.height) / 2;
-    this.clip.scrollTop += y - this.clip.getBoundingClientRect().top - Math.round((this.clip.clientHeight * down) / this.line) * this.line;
+    this.clip.scrollTop += y - this.clip.getBoundingClientRect().top - this.under - Math.round((this.clip.clientHeight * down) / this.line) * this.line;
     this.top = this.clip.scrollTop;
     this.ended();
+    this.mark();
+    clearTimeout(this.resting);
+    this.resting = window.setTimeout(this.rest, 140);
     this.moved(false);
   }
   private ended(): void {
@@ -567,7 +628,7 @@ export class EpubPages {
   }
   /** The first line seen. */
   private firstSeen(): Place {
-    const y = this.clip.getBoundingClientRect().top + this.line * 0.5;
+    const y = this.clip.getBoundingClientRect().top + this.under + this.line * 0.5;
     for (const n of [...this.held.keys()].sort((a, b) => a - b)) {
       const r = this.held.get(n)!.el.getBoundingClientRect();
       if (r.bottom <= y) continue;
@@ -581,38 +642,81 @@ export class EpubPages {
     if (this.gone || !this.scrolls || !this.held.size) return;
     // our own setting of it is no reading
     if (Math.abs(this.clip.scrollTop - this.top) < 1) return;
+    this.moving = true;
+    clearTimeout(this.resting);
+    this.resting = window.setTimeout(this.rest, 140);
+    // under what is seen a part is put in or taken out at any time
     const h = this.clip.clientHeight;
-    const ns = [...this.held.keys()].sort((a, b) => a - b);
-    const first = ns[0]!;
-    const last = ns[ns.length - 1]!;
-    if (this.clip.scrollHeight - this.clip.scrollTop - h < h * 1.5 && last < this.parts.length - 1) {
+    const last = Math.max(...this.held.keys());
+    if (this.clip.scrollHeight - this.clip.scrollTop - h < h * 2 && last < this.parts.length - 1) {
       if (this.texts.has(last + 1)) { this.flow.append(this.build(last + 1).el); this.fit(); }
       else void this.load(last + 1).then(() => this.onScroll2()).catch(() => {});
-    }
-    if (this.clip.scrollTop < h && first > 0) {
-      if (this.texts.has(first - 1)) this.keeping(() => { this.flow.prepend(this.build(first - 1).el); this.fit(); });
-      else void this.load(first - 1).then(() => this.onScroll2()).catch(() => {});
-    }
-    // no more than the few around are kept
-    if (this.held.size > 5) {
-      if ((this.held.get(first)?.el.getBoundingClientRect().bottom ?? 0) < -h * 2) this.keeping(() => this.drop(first));
-      else if ((this.held.get(last)?.el.getBoundingClientRect().top ?? 0) > h * 4) this.drop(last);
-    }
+    } else if (this.held.size > 3 && this.held.get(last)!.el.getBoundingClientRect().top > h * 6) this.drop(last);
     this.top = this.clip.scrollTop;
     this.at = this.firstSeen();
     this.ended();
+    this.mark();
+    if (!this.coasts) this.settle();
     this.moved(true);
     void this.load(this.part - 1, this.part + 1).catch(() => {});
   };
+  /** Over what is seen, under a finger, only once nothing moves: a scroller that still coasts takes no correction, and
+      what is read would jump by as much as came or went. So there is always room to go back into, a cover and a title's
+      few lines too. (A wheel's scroll takes it at any time.) */
+  private moving = false;
+  private touched = false;
+  private coasts = false;
+  private resting = 0;
+  private readonly rest = (): void => {
+    if (this.gone || !this.scrolls || !this.held.size) { this.moving = false; return; }
+    if (!this.touched) this.settle();
+  };
+  private settle(): void {
+    this.moving = false;
+    const h = this.clip.clientHeight;
+    this.same(() => {
+      let room = this.clip.scrollTop;
+      for (let n = Math.min(...this.held.keys()) - 1; n >= 0 && room < h * 3; n--) {
+        if (!this.texts.has(n)) { void this.load(n).then(() => { if (!this.moving || !this.coasts) this.rest(); }).catch(() => {}); break; }
+        const { el } = this.build(n);
+        this.flow.prepend(el);
+        this.fit();
+        room += el.offsetHeight;
+      }
+      const gone: number[] = [];
+      for (const n of [...this.held.keys()].sort((a, b) => a - b)) {
+        room -= this.held.get(n)!.el.offsetHeight;
+        if (room < h * 5 || this.held.size - gone.length <= 3) break;
+        gone.push(n);
+      }
+      for (const n of gone) this.drop(n);
+    });
+  }
+  private readonly onTouch = (e: TouchEvent): void => {
+    this.touched = e.touches.length > 0;
+    this.coasts = true;
+    clearTimeout(this.resting);
+    if (!this.touched) this.resting = window.setTimeout(this.rest, 140);
+  };
+  private readonly onWheel = (): void => { this.coasts = false; };
   /** A part came that the scroll was waiting for. */
   private onScroll2(): void { this.top = -1; this.onScroll(); }
-  /** Something above the view put in or taken out, what is seen staying where it is. */
-  private keeping(f: () => void): void {
-    // where it stood is read first: with less in it, the scroller is moved to its new end before it can be asked
-    const was = this.clip.scrollHeight;
+  /** The paragraph at the top of the view, and where in the scroll it begins. */
+  private anchor: { el: Element; y: number } | null = null;
+  private mark(): void {
+    const el = this.held.get(this.part)?.els[this.at.paragraph - this.parts[this.part]!.paragraph];
+    this.anchor = el ? { el, y: this.down(el) } : null;
+  }
+  private down(el: Element): number { return el.getBoundingClientRect().top - this.clip.getBoundingClientRect().top + this.clip.scrollTop; }
+  /** Something put in or taken out by `f`, or changed since (a face of the type came), what is read staying where it is. */
+  private same(f: () => void): void {
     const top = this.clip.scrollTop;
     f();
-    this.clip.scrollTop = top + this.clip.scrollHeight - was;
+    if (this.moving || !this.anchor?.el.isConnected) return;
+    const to = top + this.down(this.anchor.el) - this.anchor.y;
+    if (Math.abs(this.clip.scrollTop - to) >= 0.5) this.clip.scrollTop = to;
+    this.top = this.clip.scrollTop;
+    this.mark();
   }
 
   // ── what is selected, and what is under a press ──

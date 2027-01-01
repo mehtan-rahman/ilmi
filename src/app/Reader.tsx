@@ -59,6 +59,7 @@ import { StudyButton } from './StudyButton.js';
 import { ExamTag } from './ExamTag.js';
 import { appNow } from './clock.js';
 import { press } from './platform.js';
+import { usePluginActs, useSelectionMenu } from './selectionMenu.js';
 import { Writer, type Heard } from './writer.js';
 
 // ── writing ──────────────────────────────────────────────────────
@@ -2185,6 +2186,21 @@ export function Reader({ id, active = true, onPages, notes = false }: ReaderProp
     view.focus();
   };
 
+  // under a finger the system's menu has all of the bar
+  const shut = !notes && (info?.frozen ?? false);
+  const plugActs = usePluginActs(plugSel, () => setSel(null));
+  const inMenu = useSelectionMenu(mountRef, composer || link ? [] : [
+    { id: 'card', title: 'card', run: openComposer },
+    ...(canExtract ? [{ id: 'extract', title: marks ? 'section' : 'extract', run: doExtract }] : []),
+    ...plugActs,
+    ...(shut ? [] : [{ id: 'format', title: 'format', acts: [
+      { id: 'strong', title: 'bold', run: () => format('strong') },
+      { id: 'em', title: 'italic', run: () => format('em') },
+      { id: 'code', title: 'code', run: () => format('code') },
+      { id: 'link', title: 'link', run: linkFromCue },
+    ] }]),
+  ], !shut);
+
   // ── images put in: pasted, dropped, or picked from the slash menu ──
   landRef.current = (files, at) => {
     const vault = currentVault();
@@ -2575,7 +2591,7 @@ export function Reader({ id, active = true, onPages, notes = false }: ReaderProp
             </>
           )}
           <div className="doc-mount" ref={mountRef} />
-          {sel && !composer && !link && (
+          {sel && !composer && !link && !inMenu && (
             <div className="sel-cue" data-place={cueBelow ? 'below' : 'above'} style={{ top: cueBelow ? sel.rect.bottom + (touch ? CUE_TOUCH_GAP : 8) : sel.rect.top - 8, left: sel.rect.left }}>
               {!frozen && (
                 <>

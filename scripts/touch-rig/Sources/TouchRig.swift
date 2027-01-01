@@ -11,6 +11,7 @@ import ObjectiveC
 // to start the app with instead of a smoke, WAIT seconds to start it before.
 //   tap x y · tap2 x y (twice, as one double tap) · press x y seconds · drag x1 y1 x2 y2 hold · flick x1 y1 x2 y2 · turn portrait|landscape
 //   · type <text> (into what has the caret) · open <link> (as a Shortcut's "open URL" arrives)
+//   · choose <name> (a row of the system's menu that is up, by its name)
 //   · away <seconds> (the app sent home, and brought back after that long)
 //   · loop x1 y1 x2 y2 x3 y3 … (one finger through every point in turn, slowly, and lifted: a lasso's loop,
 //     which no public call of XCUITest draws; `through` below)
@@ -218,6 +219,11 @@ final class TouchRig: XCTestCase {
           // (a field a tap has just given the caret, its keyboard still coming up, lost what was typed at once)
           Thread.sleep(forTimeInterval: 0.6)
           app.typeText(String(ask.dropFirst(9)))
+        case "choose":
+          // (the menu's row by its name: a phone's menu is a bar of a few, and the rest behind its arrow)
+          let name = String(ask.dropFirst(11))
+          let row = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d)", name, XCUIElement.ElementType.menuItem.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch
+          if row.waitForExistence(timeout: 6) { row.tap() } else { print("rig: nothing called \(name) to choose") }
         case "open": XCUIDevice.shared.system.open(URL(string: String(ask.dropFirst(9)))!)
         case "away" where n.count >= 1: XCUIDevice.shared.press(.home); Thread.sleep(forTimeInterval: n[0]); app.activate()
         case "loop" where n.count >= 6 && n.count % 2 == 0:

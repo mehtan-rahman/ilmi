@@ -12,7 +12,7 @@ import type { ReactNode } from 'react';
 export type IconName =
   | 'folder' | 'note' | 'book' | 'extract' | 'deck' | 'draft' | 'add' | 'query' | 'card' | 'search'
   | 'chevron' | 'split' | 'panel' | 'panel-left' | 'close' | 'more' | 'vault' | 'arrow' | 'back'
-  | 'tabs' | 'tree' | 'fold' | 'unfold' | 'menu' | 'settings' | 'trash' | 'copy' | 'download' | 'pages' | 'sort' | 'caret' | 'pause' | 'written' | 'shelf' | 'mark' | 'type' | 'check';
+  | 'tabs' | 'tree' | 'fold' | 'unfold' | 'menu' | 'settings' | 'trash' | 'copy' | 'download' | 'pages' | 'sort' | 'caret' | 'pause' | 'written' | 'shelf' | 'mark' | 'full' | 'type' | 'check';
 
 /** The writing tools' icons (`InkBar.tsx`, milestone 82). */
 export type InkIconName = 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'undo' | 'redo' | 'finger' | 'tuck' | 'grid' | 'share' | 'shapes';
@@ -56,6 +56,7 @@ const P: Record<IconName | InkIconName, ReactNode> = {
   mark: <path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z" />,
   type: <><path d="M1.8 12.5L5.2 4h.6l3.4 8.5M3 9.7h5" /><circle cx="12" cy="10.4" r="2" /><path d="M14 8.2v4.3" /></>,
   check: <path d="M3.5 8.5l3 3 6-7" />,
+  full: <path d="M6 2.5H2.5V6M10 2.5h3.5V6M6 13.5H2.5V10M10 13.5h3.5V10" />,
   // a written notebook (milestone 82): a sheet with a line of handwriting on it
   written: <><rect x="3" y="2.5" width="10" height="11" rx="1" /><path d="M5.2 9.8c.8-2.9 1.7-2.9 2 0 .2 1.6.9 1.6 1.5 0 .4-1.1 1.1-1.4 2.1-1" /></>,
 

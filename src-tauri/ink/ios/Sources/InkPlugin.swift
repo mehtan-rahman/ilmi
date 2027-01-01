@@ -168,6 +168,8 @@ struct Haptics: Encodable {
   var can: Bool
 }
 
+struct LookUpArgs: Decodable { let text: String }
+
 struct PenArgs: Decodable {
   var on: Bool
   /// A dev run's stand-in for one stroke only: when the finger that wrote it lifts, a finger is a finger again
@@ -1059,6 +1061,19 @@ class InkPlugin: Plugin, PenEars {
           return item
         }
         class_addMethod(made, items, imp_implementationWithBlock(plain), method_getTypeEncoding(theirs))
+      }
+      // the system's menu over what is selected has the page's own actions in it, first (`SelectionMenu`)
+      if view is WKWebView {
+        let build = #selector(UIResponder.buildMenu(with:))
+        if let theirs = class_getInstanceMethod(was, build) {
+          typealias Build = @convention(c) (AnyObject, Selector, AnyObject) -> Void
+          let ask = unsafeBitCast(method_getImplementation(theirs), to: Build.self)
+          let ours: @convention(block) (AnyObject, AnyObject) -> Void = { me, builder in
+            ask(me, build, builder)
+            if let b = builder as? UIMenuBuilder, let w = me as? WKWebView { SelectionMenu.shared.put(in: b, of: w) }
+          }
+          class_addMethod(made, build, imp_implementationWithBlock(ours), method_getTypeEncoding(theirs))
+        }
       }
       objc_registerClassPair(made)
       bare = made
@@ -3137,6 +3152,42 @@ class InkPlugin: Plugin, PenEars {
     DispatchQueue.main.async {
       self.turn(back: false)
       invoke.resolve(History(undo: self.history.canUndo, redo: self.history.canRedo))
+    }
+  }
+
+  /// A book has the whole screen (`on`): the clock's row and the home bar stand aside, by the window's own controller (tao's).
+  @objc public func full(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(PenArgs.self)
+    DispatchQueue.main.async { [weak self] in
+      if let c = self?.web?.window?.rootViewController {
+        for (key, set) in [("prefersStatusBarHidden", "setPrefersStatusBarHidden:"), ("prefersHomeIndicatorAutoHidden", "setPrefersHomeIndicatorAutoHidden:")] where c.responds(to: NSSelectorFromString(set)) { c.setValue(args.on, forKey: key) }
+      }
+      invoke.resolve()
+    }
+  }
+
+  /// Words looked up in the system's panel, over the page: a sheet on a phone, a window of its own on an iPad.
+  @objc public func look_up(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(LookUpArgs.self)
+    DispatchQueue.main.async { [weak self] in
+      guard var top = self?.web?.window?.rootViewController else { invoke.reject("no web view yet"); return }
+      while let over = top.presentedViewController, !over.isBeingDismissed { top = over }
+      let panel = UIReferenceLibraryViewController(term: args.text)
+      panel.modalPresentationStyle = top.traitCollection.userInterfaceIdiom == .pad ? .formSheet : .pageSheet
+      if #available(iOS 15.0, *) { panel.sheetPresentationController?.detents = [.medium(), .large()] }
+      top.present(panel, animated: true) { invoke.resolve() }
+    }
+  }
+
+  /// What the page would have in the system's menu over its selection (`SelectionMenu`; none: nothing of its own).
+  /// `{ held }`: whether this system's menu takes them (from iOS 16), or the page is to show its own bar.
+  @objc public func selection_menu(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(SelectionMenu.Args.self)
+    DispatchQueue.main.async { [weak self] in
+      if #available(iOS 16.0, *) {
+        SelectionMenu.shared.take(args, on: self?.web)
+        invoke.resolve(["held": true])
+      } else { invoke.resolve(["held": false]) }
     }
   }
 

@@ -6,6 +6,30 @@ was verified, what was not, and the prompt to resume with.
 
 ---
 
+## 2026-12-31 — the book reader on a phone: one menu, the whole screen, no skips (0.4.1)
+
+From the user's phone, on 0.4.0. Words chosen had iOS's menu on top of the reader's own bar: there is one menu now, the
+system's, with what the app does in it (`SelectionMenu.swift`, `selectionMenu.ts`), in a book, an article and a note. `look
+up` opened a web page: it is the system's panel over the page, from a box on a PDF too. A tap gives a book the whole
+screen (`f` on a Mac), and scrolled, its words go up to the edge of the glass, no line moving as the rest goes.
+
+"Sometimes scrolling on title page it skips a bit": parts put in and taken out above what is read, the scroll corrected
+for them while it still coasted, which iOS overrides. Measured by frames under a flick: 896 px in one, the height of the
+title page let go of. Under a finger, what is above changes only once nothing moves. (A wheel's scroll takes it at once.)
+
+Found on the way: in pages turned, a word in a paragraph begun on the page before was chosen with nothing drawn, no
+highlight and no menu. WebKit takes such a paragraph to be out of sight when a box cuts it off: the page is cut by
+`clip-path`, and the gap between pages is less than the margin.
+
+The bar over a passage or a selection has plain buttons, no gold.
+
+**Checks.** On an iPhone's and an iPad's simulator, by the touch rig: `epub`'s `finger` (15), `full` (15) and `skip` (3);
+without it `read`, `words`, `shapes`, `notes`, `math`, and `sioyek`. The suite, its timed tests again on a quiet machine;
+Rust 101; `scripts/ink-check.sh` 41. Not on a device, nor in the Mac's window.
+
+**Left.** The first touch of all after a launch gives the page the keys, and a word held with it has no menu (the system's
+own neither, with ours off). A paragraph over three pages or more was not tried on its third.
+
 ## 2026-12-30 — words selected in a PDF
 
 The user came upon textglide (a selection for PDF.js) and asked for a trial, then: "it's a vibe coded project and i have

@@ -148,7 +148,8 @@ in an epub       ← → a page (the way the book reads), space ⇧space on and
                  search the web, search scholar; on a highlight, or
                  a press on it: passage, card, clear, its ink;
                  t the contents, / search the book, ⌫ back to where you had
-                 read to; r start reading, ⌘\ the notes
+                 read to; f the whole screen for the words (esc or a click
+                 puts back the rest; on a device, a tap on the page); r start reading, ⌘\ the notes
 in the palette   over a book: contents ·, passages ·, bookmarks ·,
                  highlights · (its own), portals beside · (the book again in the pane
                  beside, following the portals of the page being read, into

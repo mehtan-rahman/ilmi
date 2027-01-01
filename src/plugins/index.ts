@@ -411,6 +411,8 @@ export interface LensSelection {
   rect: A.Rect;
   block: number | null;
   blockText?: string;
+  /** The letter of it the selection starts at, or about. */
+  near?: number;
   page?: number;
 }
 
@@ -422,7 +424,7 @@ export function toPluginSelection(s: LensSelection): A.Selection {
     path: s.path,
     block: s.block,
     rect: { top: r.top, left: r.left, bottom: r.bottom, right: r.right, width: r.width, height: r.height },
-    context: contextOf(s.blockText ?? '', s.text),
+    context: contextOf(s.blockText ?? '', s.text, s.near),
   };
   if (s.page !== undefined) out.page = s.page;
   return out;

@@ -252,7 +252,8 @@ collection in memory and a bridge that remembers its notices and fetches.
   the collection, so it does not sync, export, or reach a git remote.
 - `recall-sample`: a sample scheduler, a few lines (the ones above, and the
   buttons' outcomes): a demo of the slot, not a memory model.
-- `dictionary`: `look up` on the selection cue (key `d`) normalizes the
+- `dictionary` (ilmi looks words up itself since 0.4.2, `src/lookup/`; this
+  one is for another dictionary, and an example): `look up` on the selection cue (key `d`) normalizes the
   word (Arabic: tashkeel and tatweel stripped, then the clitics `و` `ف` `ب`
   `ك` `ل` `ال` `لل` `س` tried off the front, one at a time and in that
   order, and a second one after a conjunction), asks Wiktionary's REST

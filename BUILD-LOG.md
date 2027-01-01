@@ -6,6 +6,40 @@ was verified, what was not, and the prompt to resume with.
 
 ---
 
+## 2026-12-31 — words looked up in ilmi itself, and their cards (0.4.2)
+
+"I kinda wish we had a built in lookup feature … nice to add vocab cards automatically … should also work for arabic / other
+languages as well." There was one, as a plugin, off by default and asking Wiktionary's short endpoint, which has no
+vowels, no plural, and leaves a form of a word at "inflection of". Now it is the app's (`src/lookup/`, `app/lookup.ts`,
+`LookUpPanel.tsx`): `look up` in a book, a PDF, an article and a note, `d`, and in the system's menu under a finger, where
+the system's own `Look Up` makes room for it.
+
+Wiktionary's page is read as it is drawn, since only there are a word's vowels, its transliteration, gender and plural beside
+the senses. A form goes to its word (يكتبون is كَتَبَ, `gegangen` is `gehen`), and says which form it was. What is joined to an
+Arabic word is taken off: every form worth asking for goes out in one question of titles, then a page is read, so two or
+three requests a word. Vowels that are written choose between words spelt alike.
+
+Wikimedia limits requests since 2026: ten a minute for a client that says nothing of itself (the http plugin is one), two
+hundred for a browser. The web view asks, as the browser it is, and waits when told to. Only the word goes out.
+
+A card has the word in front, and behind it the sense ticked, its forms and the sentence. It goes to `vocab`, tagged by its
+language. `card for every word looked up` (off) makes each by itself.
+
+Found on the way: the sentence round a selection was that of the first place its letters were in the paragraph: `some` had
+the sentence of `sometimes`. It is found by where the selection is (`contextOf`), for the plugins too, and a PDF's is its
+sentence and not its line.
+
+In a Mac's window `f` left ilmi's top row over the page: what is in it goes, and the row stays for the window's own buttons.
+A click did not leave full screen in the check, though a hand's would: how long the press was is read before anything
+else is done with it, so a slow moment of the page is not taken for a long press.
+
+Checked: in the simulators, by a finger, on an iPhone and an iPad, with the real dictionary (`epub` part `look`: an English
+word, an Arabic one, an article with its card made by itself, no connection, the system's dictionary, the deck; 21 each),
+and the word under a PDF's box; `finger`, `full`, `skip`, `read`, `words`, `shapes`, `notes`, `math` and `pdf` again on both;
+`annotate,touch`, `surfaceink` and `surfacemarks` on the iPad. In a Mac's window, part `desk` (8): the whole screen by `f`,
+esc, its button and a click, `d` and `a`. 2873 tests, 101 in Rust, 41 of the ink engine. German, French, Russian, Hebrew,
+Persian, Japanese and Chinese words were asked for outside the app. Not on a device in the hand.
+
 ## 2026-12-31 — the book reader on a phone: one menu, the whole screen, no skips (0.4.1)
 
 From the user's phone, on 0.4.0. Words chosen had iOS's menu on top of the reader's own bar: there is one menu now, the

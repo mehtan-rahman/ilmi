@@ -1,0 +1,39 @@
+/* a word looked up, over the page (`LookUpPanel.tsx`) */
+.look { position: fixed; z-index: 45; display: flex; flex-direction: column; box-sizing: border-box; width: 380px; max-width: calc(100vw - 16px); background: var(--paper); border: 1px solid var(--line-1); border-radius: var(--radius); box-shadow: var(--shadow-float); font-family: var(--sans); font-size: var(--t-sm); color: var(--fg-2); --ic: 14px; }
+.look button { appearance: none; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: default; }
+.lk-head { flex: none; display: flex; align-items: baseline; gap: 10px; padding: 12px 14px 8px; }
+.lk-word { font-family: var(--serif); font-size: 22px; line-height: 1.35; color: var(--fg-1); overflow-wrap: anywhere; }
+.lk-read { color: var(--fg-3); overflow-wrap: anywhere; }
+.look .lk-lang { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; color: var(--fg-3); white-space: nowrap; }
+.look button.lk-lang:hover, .look .lk-deck:hover, .look .lk-src:hover, .look .lk-more:hover { color: var(--fg-1); }
+.lk-body { flex: 1 1 auto; min-height: 44px; max-height: 360px; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; scrollbar-width: thin; scrollbar-color: var(--fg-4) transparent; }
+.lk-form { margin: 0; padding: 0 14px 6px; color: var(--fg-3); }
+.lk-form bdi { font-family: var(--serif); font-size: 1.1em; color: var(--fg-2); }
+.look section + section { margin-top: 10px; }
+.look h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0; padding: 2px 14px; font: inherit; color: var(--fg-3); }
+.lk-also { font-family: var(--serif); font-size: 17px; color: var(--fg-1); }
+.look .lk-sense { display: flex; align-items: start; gap: 10px; width: 100%; padding: 4px 14px; font-family: var(--serif); font-size: 15px; line-height: 1.4; color: var(--fg-1); }
+.lk-sense > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lk-sense .ic { flex: none; margin-top: 4px; color: var(--fg-2); }
+.look .lk-sense:hover { background: var(--line-3); }
+.lk-ex { display: block; color: var(--fg-3); font-size: .93em; }
+.look .lk-more { padding: 3px 14px; color: var(--fg-3); }
+.lk-none { margin: 0; padding: 4px 14px 6px; }
+.lk-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--line-2); }
+.look .lk-add { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--line-1); border-radius: var(--radius); color: var(--fg-1); white-space: nowrap; }
+.look .lk-add:hover, .look .lk-add:active { background: var(--line-2); }
+.lk-has { display: inline-flex; align-items: center; gap: 6px; height: 26px; color: var(--fg-1); }
+.look .lk-deck { display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: 26px; white-space: pre; }
+.lk-deck bdi { overflow: hidden; text-overflow: ellipsis; }
+.look .lk-undo { color: var(--fg-2); text-decoration: underline; text-underline-offset: 3px; }
+.look .lk-src { margin-inline-start: auto; color: var(--fg-3); }
+html[data-mobile="1"] .look { font-size: 15px; }
+html[data-mobile="1"] .lk-foot { padding-block: 4px; }
+html[data-mobile="1"] .look :is(.lk-add, .lk-deck, .lk-src, .lk-has, .lk-undo) { height: 36px; margin-block: 4px; }
+html[data-mobile="1"] .look .lk-sense { padding-block: 7px; font-size: 16px; }
+html[data-mobile="1"] .look :is(.lk-more, .lk-lang) { padding-block: 8px; }
+/* (over the phone's own bar, whose place it takes) */
+html[data-shape="phone"] .look { z-index: 60; left: 0; right: 0; width: auto; max-width: none; max-height: 46vh; border-inline: 0; }
+html[data-shape="phone"] .look[data-at="below"] { bottom: 0; border-bottom: 0; padding-bottom: var(--safe-b); }
+html[data-shape="phone"] .look[data-at="above"] { top: 0; border-top: 0; padding-top: var(--safe-t); }
+html[data-shape="phone"] .lk-body { max-height: none; }

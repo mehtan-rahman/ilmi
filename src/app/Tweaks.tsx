@@ -308,6 +308,7 @@ export function Tweaks() {
   const focusBudget = useApp((s) => s.focusBudget);
   const backlog = useApp((s) => s.backlog);
   const learnNew = useApp((s) => s.learnNew);
+  const vocabAuto = useApp((s) => s.vocabAuto);
   const haptics = useApp((s) => s.haptics);
   const canHaptics = useApp((s) => s.canHaptics);
   const vault = useApp((s) => s.vault);
@@ -432,6 +433,13 @@ export function Tweaks() {
         <div className="tw-seg">
           <button type="button" data-active={learnNew ? '1' : '0'} onClick={() => useApp.getState().setLearnNew(true)}>learn</button>
           <button type="button" data-active={learnNew ? '0' : '1'} onClick={() => useApp.getState().setLearnNew(false)}>test</button>
+        </div>
+      </div>
+      <div className="tw-row" data-tw="vocab-auto">
+        <span className="tw-lbl" title="a word looked up goes into the vocab deck by itself, or when you press add card">card for every word looked up</span>
+        <div className="tw-seg">
+          <button type="button" data-active={vocabAuto ? '1' : '0'} onClick={() => useApp.getState().setVocabAuto(true)}>on</button>
+          <button type="button" data-active={vocabAuto ? '0' : '1'} onClick={() => useApp.getState().setVocabAuto(false)}>off</button>
         </div>
       </div>
       {vault !== null && <SchedulerRow />}

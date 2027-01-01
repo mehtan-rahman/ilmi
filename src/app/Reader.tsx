@@ -60,6 +60,7 @@ import { ExamTag } from './ExamTag.js';
 import { appNow } from './clock.js';
 import { press } from './platform.js';
 import { usePluginActs, useSelectionMenu } from './selectionMenu.js';
+import { useLookUp } from './lookup.js';
 import { Writer, type Heard } from './writer.js';
 
 // ── writing ──────────────────────────────────────────────────────
@@ -2097,7 +2098,9 @@ export function Reader({ id, active = true, onPages, notes = false }: ReaderProp
     if (!sel || !view || composer) return null;
     const block = blockAt(view.state.doc, sel.end);
     const node = view.state.doc.maybeChild(block);
-    return toPluginSelection({ path: id, text: sel.text, rect: sel.rect, block, blockText: node?.textContent ?? '' });
+    let start = 0;
+    for (let i = 0; i < block; i++) start += view.state.doc.child(i).nodeSize;
+    return toPluginSelection({ path: id, text: sel.text, rect: sel.rect, block, blockText: node?.textContent ?? '', near: Math.max(0, view.state.selection.from - start - 1) });
   }, [sel, composer, id]);
   useEffect(() => {
     publishPluginSelection(plugSel);
@@ -2189,9 +2192,11 @@ export function Reader({ id, active = true, onPages, notes = false }: ReaderProp
   // under a finger the system's menu has all of the bar
   const shut = !notes && (info?.frozen ?? false);
   const plugActs = usePluginActs(plugSel, () => setSel(null));
+  const look = useLookUp(plugSel, () => { setSel(null); if (shut) window.getSelection()?.removeAllRanges(); });
   const inMenu = useSelectionMenu(mountRef, composer || link ? [] : [
     { id: 'card', title: 'card', run: openComposer },
     ...(canExtract ? [{ id: 'extract', title: marks ? 'section' : 'extract', run: doExtract }] : []),
+    ...(look ? [look] : []),
     ...plugActs,
     ...(shut ? [] : [{ id: 'format', title: 'format', acts: [
       { id: 'strong', title: 'bold', run: () => format('strong') },
@@ -2610,6 +2615,7 @@ export function Reader({ id, active = true, onPages, notes = false }: ReaderProp
                   {marks ? 'section' : 'extract'} <span className="kbd">{frozen ? 'e' : '⌘⇧E'}</span>
                 </button>
               )}
+              {look && <button type="button" className="cue-act plug" {...press(look.run!)}>look up{frozen && <span className="kbd">d</span>}</button>}
               {plugSel && <CueActions sel={plugSel} onRun={() => setSel(null)} />}
             </div>
           )}

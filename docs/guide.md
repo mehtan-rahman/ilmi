@@ -187,7 +187,7 @@ Arabic letters, or which alef was typed. A footnote opens where its number is.
 
 What you do to a PDF you do here: select words, then `e` keeps them to come
 back, `m` makes a card (into the book's notes), `h` highlights; a right click has these and
-looks the words up, and under a finger they are first in the system's own menu over
+looks the words up (`d`), and under a finger they are first in the system's own menu over
 the words. Press a highlight, with the pointer or a finger, for its
 four styles and to clear it. `[` and `]` go between the passages, ⌘\ has the notes beside. In a session a passage opens
 the book at its words, and the book itself where you stopped; `done for today`
@@ -378,8 +378,8 @@ back to. So does the word `back` among the words over the pages, which
 goes back when pressed: under a finger it is the way. The trail is the book's own and is kept while the app is open.
 
 A right-click on a selection offers `passage` and `card` as the two buttons
-under it do, and `search the web` and `search scholar`, which open your
-browser on the selected words; ilmi itself fetches nothing.
+under it do, `look up` (see *Looking a word up*), and `search the web` and
+`search scholar`, which open your browser on the selected words.
 
 What you leave on the pages is kept with the book, not in it: nothing is
 written into the PDF. It is kept by the file's contents, so a renamed book
@@ -417,8 +417,7 @@ collection` until then.
   `h` highlights the words under the boxes you have drawn, and the box's
   bar has `highlight` beside `passage` and `card`. That is how a finger
   highlights, since a page's text is not selected under one: hold, drag a
-  box around the words, and press `highlight` (or `look up`, which
-  opens the device's own panel over the page). A right-click on a
+  box around the words, and press `highlight` (or `look up`). A right-click on a
   highlight (a long press under a finger) offers `passage` and `card`, as
   a selection does, `clear`, and the four inks. `highlights in <book>` in
   the palette lists them by their words; type to search them, ⏎ goes. The
@@ -692,6 +691,30 @@ pass, and `dismiss` ends its reading: it is no longer enrolled (its `read`
 line goes, as the format has it) and does not come back; its notes, its
 passages and its cards stay, and `r` on its page (`revisit` in the tree,
 for a note) enrolls it again from today. The notice takes either back.
+
+### Looking a word up
+
+Select a word, or a few, in a book, a PDF, an article or a note, and `look up`
+(`d`, or in the menu over the words on a phone or an iPad) opens the dictionary
+over the page: the word as a dictionary writes it, how it is said, its plural
+or its parts, and its senses. A form of a word is looked up as the word:
+`appreciated` opens `appreciate`, and يكتبون opens كَتَبَ and says which form
+it was. Arabic is found with what is joined to it (والكتاب, مدرسته) and with
+or without its vowels; vowels that are written choose between words spelt
+alike. The dictionary is Wiktionary, which has most languages and explains
+them in English. The language is the book's own, or goes by the script; press
+its name to read the word as another.
+
+`add card` (`a`) makes a card of the sense ticked, and a press on another
+ticks that one. The word is in front; behind it are the sense, its forms, and
+the sentence you met it in. It goes into a deck called `vocab`, made the first
+time, tagged with its language; press the deck's name to use another. A word
+with a card there already says so. With `card for every word looked up` on,
+under *study* in the settings, each makes its card by itself, and `undo` in
+the panel takes it back.
+
+It needs a connection. Only the word goes out, not the sentence, nor anything
+about you. Without one, a phone or an iPad offers the device's own dictionary.
 
 ## Writing
 

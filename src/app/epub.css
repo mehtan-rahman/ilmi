@@ -198,6 +198,9 @@ html[data-shape="phone"] .pane:has(.eb) { background: var(--paper); }
 .shell[data-full="1"] .eb[data-move="turn"] .eb-pages { padding-bottom: max(24px, env(safe-area-inset-bottom, 0px)); }
 .shell[data-full="1"] .pane:has(.eb) { background: var(--paper); }
 html:not([data-mobile="1"]) .shell[data-full="1"] { grid-template-rows: 30px 1fr 0; }
+/* a desktop's top row keeps the window's own buttons and is held to move it: what ilmi has there goes */
+html:not([data-mobile="1"]) .shell[data-full="1"] .top { background: var(--paper); border-color: transparent; }
+html:not([data-mobile="1"]) .shell[data-full="1"] .top > * { visibility: hidden; }
 html[data-mobile="1"] .shell[data-full="1"] { grid-template-rows: 0 1fr 0 !important; }
 .shell[data-full="1"] .pane:has(.eb) > .tabbar, html[data-mobile="1"] .shell[data-full="1"] .top { display: none; }
 html[data-mobile="1"] .shell[data-full="1"] .pane { padding-top: env(safe-area-inset-top, 0px); }

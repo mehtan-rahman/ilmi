@@ -9,6 +9,7 @@ import { Notice } from './Notice.js';
 import { Palette } from './Palette.js';
 import { PhoneBar } from './PhoneBar.js';
 import { QuickCard } from './QuickCard.js';
+import { LookUpPanel } from './LookUpPanel.js';
 import { SavedQueries } from './Queue.js';
 import { SettingsButton, SyncWord, TopStrip } from './TopStrip.js';
 import { baseOf } from '../vault/index.js';
@@ -394,6 +395,7 @@ export function App() {
       {paletteOpen && <Palette />}
       {tweaksOpen && <Tweaks />}
       {phone && <QuickCard />}
+      <LookUpPanel />
     </>
   );
 }

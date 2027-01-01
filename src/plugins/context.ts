@@ -9,12 +9,19 @@ const END = /[.!?؟۔\n]/;
  * The sentence of `text` that holds `sel`: from the sentence end before it
  * to the one after it, trimmed. When `sel` is not in `text`, or `text` is
  * empty, the result is `sel` itself. A selection spanning sentences gets
- * them all.
+ * them all. Words that are there more than once are those nearest `near`,
+ * the letter the selection starts at; with none, the first that stand as
+ * words (`some`, and not `sometimes`).
  */
-export function contextOf(text: string, sel: string): string {
+export function contextOf(text: string, sel: string, near?: number): string {
   const needle = sel.trim();
   if (!needle) return '';
-  const at = text.indexOf(needle);
+  let at = -1, best = Infinity;
+  for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + 1)) {
+    const whole = !/[\p{L}\p{N}]/u.test(text[i - 1] ?? '') && !/[\p{L}\p{N}]/u.test(text[i + needle.length] ?? '');
+    const far = (near === undefined ? 0 : Math.abs(i - near)) + (whole ? 0 : near === undefined ? 1 : 0.5);
+    if (far < best) { best = far; at = i; }
+  }
   if (at < 0) return needle;
   let start = at;
   while (start > 0 && !END.test(text[start - 1]!)) start--;

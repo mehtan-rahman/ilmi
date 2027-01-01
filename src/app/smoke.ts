@@ -1782,6 +1782,56 @@ export async function smokeEpub(vault: Vault): Promise<void> {
     }
     // the whole screen, by a finger: a tap puts away what stands round the words and another brings it back, no line
     // moving when they are scrolled; a word tapped twice is chosen, and that is not a tap
+    // on a desktop: the whole screen by its key and its button, and a word looked up by `d`, its card by `a`
+    if (part === 'desk') {
+      const { useLook } = await import('./lookup.js');
+      const { docsOf } = await import('./vault.js');
+      const chrome = () => ['.side', '.top-strip', '.eb-bar', '.eb-foot'].filter((x) => { const r = q(x)?.getBoundingClientRect(); return !!r && r.width > 1 && r.height > 1 && getComputedStyle(q(x)!).visibility !== 'hidden'; });
+      for (const move of ['turn', 'scroll'] as const) {
+        type({ move });
+        await open(added[0]!);
+        await sleep(600);
+        await moved(() => key('PageDown'), 'a page on');
+        const was = at(), had = chrome();
+        key('f');
+        await poll(() => state().full, `${move}: f gives the words the whole window`);
+        await sleep(400);
+        log(`${move}: about the words before ${had.join(' ')}; after ${chrome().join(' ') || 'nothing'}`);
+        check(!chrome().includes('.eb-bar') && !chrome().includes('.side'), `${move}: the bars are gone`);
+        check(getComputedStyle(q('.top .palette')!).visibility === 'hidden', `${move}: and what is in the top row`);
+        check(comparePlaces(at(), was) === 0, `${move}: at the same place`);
+        await shot(`desk-full-${move}`);
+        key('Escape');
+        await poll(() => !state().full, `${move}: esc leaves it`);
+        q('[data-tool="full screen"]')!.click();
+        await poll(() => state().full, `${move}: and its button enters`);
+        await sleep(500);
+        const c = q('.eb-room')!.getBoundingClientRect();
+        for (const e of ['pointerdown', 'pointerup']) q('.eb-room')!.dispatchEvent(new PointerEvent(e, { bubbles: true, isPrimary: true, button: 0, pointerType: 'mouse', clientX: c.left + c.width / 2, clientY: c.top + 30 }));
+        await poll(() => !state().full, `${move}: a click leaves it`);
+        await sleep(300);
+      }
+      const words = qa('.eb-flow p').find((x) => { const r = x.getBoundingClientRect(); return r.top > 120 && r.bottom < innerHeight - 120 && (x.firstChild as Text)?.data?.length > 60; })!;
+      const t = words.firstChild as Text;
+      const i = t.data.search(/\s\p{Ll}{4,}\s/u) + 1;
+      getSelection()!.setBaseAndExtent(t, i, t, t.data.indexOf(' ', i));
+      const r = getSelection()!.getRangeAt(0).getBoundingClientRect();
+      for (const e of ['pointerdown', 'pointerup']) q('.eb-room')!.dispatchEvent(new PointerEvent(e, { bubbles: true, isPrimary: true, button: 0, pointerType: 'mouse', clientX: r.right, clientY: r.bottom - 4 }));
+      await poll(() => q('.sel-cue'), 'the bar under it');
+      await shot('desk-cue');
+      key('d');
+      await poll(() => q('.look[data-status="found"]'), 'd looks it up', 20000);
+      log(`looked up: ${q('.look')!.innerText.replace(/\s*\n\s*/g, ' / ').slice(0, 160)}; in "${useLook.getState().words?.context}"`);
+      await shot('desk-look');
+      key('a');
+      await poll(() => docsOf(['vocab.md'])[0]?.[1].blocks.some((b) => b.kind === 'card'), 'a makes its card');
+      await sleep(400);
+      await shot('desk-added');
+      key('Escape');
+      await poll(() => !q('.look'), 'esc closes it');
+      log(`done, ${n} checks`);
+      return;
+    }
     if (part === 'full') {
       const line = () => {
         const w = document.createTreeWalker(q('.eb-flow')!, NodeFilter.SHOW_TEXT);
@@ -1896,7 +1946,7 @@ export async function smokeEpub(vault: Vault): Promise<void> {
     }
     // by a finger (the touch rig's, `scripts/touch-rig`): a word held in a book, in an article and in a note has one
     // menu, the system's, with what ilmi does in it, and no bar of the page's; each done from there
-    if (part === 'finger') {
+    if (part === 'finger' || part === 'look') {
       let spot = '';
       const hold = async (scope: string, what: string, wants: string[]) => {
         getSelection()?.removeAllRanges();
@@ -1931,6 +1981,79 @@ export async function smokeEpub(vault: Vault): Promise<void> {
       // neither. It is spent here)
       log('do: press 0.5 0.6 0.9');
       await sleep(3500);
+      // a word looked up from the menu, in an English book, an Arabic one and an article: the panel, its card, and out again
+      if (part === 'look') {
+        const { dictionary, useLook } = await import('./lookup.js');
+        const { docsOf } = await import('./vault.js');
+        const cards = () => docsOf(['vocab.md'])[0]?.[1].blocks.flatMap((b) => (b.kind === 'card' ? [{ text: b.text, tags: b.sched?.tags }] : [])) ?? [];
+        const fingerOn = (el: Element | null) => { const r = el!.getBoundingClientRect(); log(`do: tap ${((r.left + r.width / 2) / innerWidth).toFixed(4)} ${((r.top + r.height / 2) / innerHeight).toFixed(4)}`); };
+        const found = async (what: string) => {
+          log('do: choose look up');
+          await poll(() => q('.look'), `${what}: the panel`, 25000);
+          const t = performance.now();
+          await poll(() => q('.look[data-status]:not([data-status="asking"])'), `${what}: an answer`, 30000);
+          const lk = q('.look')!;
+          log(`${what}: ${lk.dataset.status} in ${Math.round(performance.now() - t)} ms: ${lk.innerText.replace(/\s*\n\s*/g, ' / ').slice(0, 300)}`);
+          const r = lk.getBoundingClientRect();
+          const w = useLook.getState().words!.rect;
+          check(r.top >= 0 && r.bottom <= innerHeight + 1 && r.left >= 0 && r.right <= innerWidth + 1, `${what}: the panel is all on the screen`);
+          check(r.top >= w.bottom - 1 || r.bottom <= w.top + 1, `${what}: and the word is not under it`);
+          await sleep(300);
+        };
+        const away = async () => { log('do: tap 0.5 ' + (q('.look')!.getBoundingClientRect().top > innerHeight * 0.3 ? '0.2' : '0.9')); await poll(() => !q('.look'), 'a tap beside it puts it away', 15000); await sleep(700); check(!state().full, 'and is not the whole screen\'s tap'); };
+        await hold('.eb-flow p', 'a book', ['lookup', 'passage']);
+        await found('a book');
+        check(q('.look')!.dataset.status === 'found', 'the word is in the dictionary');
+        await shot('look-en');
+        fingerOn(q('.lk-add'));
+        await poll(() => cards().length === 1, 'its card in vocab', 20000);
+        log(`the card: ${JSON.stringify(cards()[0])}`);
+        check(!!q('.lk-has') && !q('.look .lk-add'), 'the panel says it is there');
+        await shot('look-en-added');
+        await away();
+        state().setTheme('dark');
+        openNode(added[1]!);
+        await poll(() => q('.eb-flow[dir="rtl"] section'), 'the Arabic book');
+        await sleep(1500);
+        await hold('.eb-flow p', 'an Arabic book', ['lookup', 'passage']);
+        await found('an Arabic book');
+        await shot('look-ar');
+        if (q('.look')!.dataset.status === 'found') {
+          check(/arabic/.test(q('.lk-lang')!.textContent ?? ''), 'read as Arabic');
+          fingerOn(q('.lk-add'));
+          await poll(() => cards().length === 2, 'its card beside the other', 20000);
+          log(`the card: ${JSON.stringify(cards()[1])}`);
+          check(cards()[1]!.tags?.[0] === 'arabic', 'tagged arabic');
+        }
+        await away();
+        // every word a card of itself, when that is asked for
+        state().setVocabAuto(true);
+        const had = cards().length;
+        openNode(Object.entries(state().docs).find(([, d]) => d.frozen && d.type === 'source' && !d.pdf)![0]);
+        await poll(() => q('.doc-mount p'), 'an article');
+        await sleep(900);
+        await hold('.doc-mount p', 'an article', ['lookup', 'card']);
+        await found('an article');
+        await poll(() => cards().length === had + 1, 'the card made by itself', 15000);
+        await shot('look-auto');
+        await away();
+        state().setVocabAuto(false);
+        dictionary.get = () => Promise.reject(new Error('offline'));
+        (await import('./lookup.js')).openLookUp({ text: 'zymurgy', path: '', rect: { left: 60, right: 120, top: 200, bottom: 224 } });
+        await poll(() => q('.look[data-status="offline"]'), 'with no connection it says so', 8000);
+        await shot('look-offline');
+        fingerOn(q('.look [data-act="system"]'));
+        await sleep(3000);
+        await shot('look-system');
+        dictionary.get = null;
+        log(document.documentElement.dataset.shape === 'phone' ? 'do: flick 0.5 0.53 0.5 0.98' : 'do: tap 0.5 0.95');
+        await sleep(2000);
+        openNode('vocab.md');
+        await sleep(1500);
+        await shot('look-deck');
+        log(`done, ${n} checks`);
+        return;
+      }
       await hold('.eb-flow p', 'a book', ['passage', 'card', 'highlight']);
       log('do: choose highlight');
       await poll(() => kinds().includes('highlight'), 'highlighted from the menu', 25000);
@@ -1950,15 +2073,6 @@ export async function smokeEpub(vault: Vault): Promise<void> {
       log('do: choose passage');
       await poll(() => kinds().includes('passage'), 'a passage from the menu', 25000);
       await pressed('.sel-cue', 'a passage pressed has its bar', 'finger-passage');
-      // looked up over the page, which stays where it is
-      await hold('.eb-flow p', 'a book', ['passage']);
-      log('do: choose Look Up');
-      await sleep(5000);
-      await shot('finger-look');
-      check(document.visibilityState === 'visible' && !!q('.eb-flow'), 'looked up over the page, nothing opened elsewhere');
-      // (a phone's is a sheet, pulled down; an iPad's a window by the word, put away by a tap beside it)
-      log(document.documentElement.dataset.shape === 'phone' ? 'do: flick 0.5 0.53 0.5 0.98' : 'do: tap 0.5 0.95');
-      await sleep(2500);
       const types = Object.entries(state().docs);
       const article = types.find(([, d]) => d.frozen && d.type === 'source' && !d.pdf)?.[0];
       for (const [what, path] of [['an article', article], ['a note', types.find(([k, d]) => d.type === 'note' && !d.frozen && k !== article)?.[0]]] as const) {
@@ -1971,11 +2085,6 @@ export async function smokeEpub(vault: Vault): Promise<void> {
       log('do: choose card');
       await poll(() => q('.card-pop'), 'a card from the menu', 25000);
       await shot('finger-card');
-      // what `look up` over a box on a PDF's page opens: the same panel
-      key('Escape');
-      await sleep(800);
-      await invoke('look_up', { text: 'candle' });
-      await shot('finger-panel');
       log(`done, ${n} checks`);
       return;
     }
@@ -16265,10 +16374,18 @@ export async function smokeSioyek(vault: Vault): Promise<void> {
       const menu = await poll(() => q<HTMLElement>('.ctx-menu'), 'a right-click on a selection opens its menu');
       const acts = qa<HTMLElement>('[data-act]', menu).map((e) => e.dataset.act);
       log(`the selection's menu: ${acts.join(' ')}`);
-      must(acts.includes('web') && acts.includes('scholar') && acts.includes('card') && acts.includes('section'), 'section, card, search the web, search scholar');
+      must(acts.includes('lookup') && acts.includes('web') && acts.includes('scholar') && acts.includes('card') && acts.includes('section'), 'section, card, search the web, search scholar');
       await shot('sioyek-lookup');
       (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       await poll(() => !q('.ctx-menu'), 'esc closes it; nothing was opened');
+      // `d` over the words chosen, and the sentence they stand in kept whole though it runs over lines
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', bubbles: true, cancelable: true }));
+      await poll(() => q('.look[data-status="found"]') ?? q('.look[data-status="offline"]'), 'd looks the word up', 20000);
+      log(`its sentence: ${(await import('./lookup.js')).useLook.getState().words?.context}`);
+      await shot('sioyek-look');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await poll(() => !q('.look'), 'esc closes it');
       selection.removeAllRanges();
     }
 
@@ -16434,6 +16551,17 @@ export async function smokeSioyek(vault: Vault): Promise<void> {
         must(r.left >= 0 && r.right <= window.innerWidth + 1, `the bar is inside the window (${Math.round(r.left)}–${Math.round(r.right)} of ${window.innerWidth})`);
       }
       await shot('sioyek-box-bar');
+      if (touch) {
+        // the word under the box, in the dictionary over the page
+        q<HTMLElement>('.pend [data-k="web"]')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+        await poll(() => q('.look[data-status="found"]') ?? q('.look[data-status="offline"]'), 'look up on the bar opens the dictionary over the page', 20000);
+        log(`looked up: ${q<HTMLElement>('.look')!.innerText.replace(/\s*\n\s*/g, ' / ').slice(0, 120)}`);
+        must(/reservoir/i.test(q('.lk-word')!.textContent ?? ''), 'of the word boxed');
+        await shot('sioyek-look');
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        await poll(() => !q('.look'), 'esc closes it');
+        await drawBox();
+      }
       q<HTMLElement>('.pend [data-k="h"]')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
       await poll(() => qa('.pdf-hls .hl').length === before + 1 && !q('.pend') && !q('.pbox.pending'), 'highlight on the bar highlights the words under the box, the box gone');
       const over2 = (a: DOMRect, c: DOMRect) => Math.abs(a.left - c.left) < 6 && Math.abs(a.right - c.right) < 6 && a.top <= c.top + 4 && a.bottom >= c.bottom - 4;

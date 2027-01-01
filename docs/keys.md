@@ -105,8 +105,8 @@ in a book        a document with pages: a PDF, a chapter of one, a written
                  more than a screen away), ⇧⌫ forward again;
                  ⌥-drag selects words, a double click a word and a drag
                  after it whole words, ⌘C copies them in paragraphs;
-                 right-click on a selection: passage, card, search the web,
-                 search scholar (in the browser);
+                 right-click on a selection: passage, card, look up (d),
+                 search the web, search scholar (in the browser);
                  ⌘= ⌘− zoom the pages in and out (fit, 125%, 150%, 200%,
                  250%, 300%, 400%), ⌘0 back to fit, a pinch on a trackpad
                  steps once; two fingers on the glass zoom to wherever they
@@ -142,10 +142,11 @@ in an epub       ← → a page (the way the book reads), space ⇧space on and
                  back, ↓ ↑ a page, or a few lines when it scrolls; ⌘= ⌘− ⌘0
                  the size of the type;
                  on a selection: e a passage that comes back, m a card, h a
-                 highlight (again on one clears it); b a bookmark at the
+                 highlight (again on one clears it), d looks it up (a adds its
+                 card, esc closes); b a bookmark at the
                  page, again takes it away; [ ] the passage before and the
                  next; right-click on a selection: passage, card, highlight,
-                 search the web, search scholar; on a highlight, or
+                 look up, search the web, search scholar; on a highlight, or
                  a press on it: passage, card, clear, its ink;
                  t the contents, / search the book, ⌫ back to where you had
                  read to; f the whole screen for the words (esc or a click

@@ -79,6 +79,10 @@ export interface Tweaks {
   learnNew: boolean;
   /** A tap under the finger for a session's reveal, grades and the like (`haptics.ts`). On by default; shown only where the device can. */
   haptics: boolean;
+  /** The deck a word looked up is put in (`lookup.ts`). */
+  vocabDeck: string;
+  /** Every word looked up is made a card at once. Off by default. */
+  vocabAuto: boolean;
   /** An accent of one's own (`#rrggbb`), over the presets; null, and the preset in `accent` is used. */
   accentHex: string | null;
   /** How books in EPUB are set (milestone 100): one setting for every book of a script. */
@@ -90,7 +94,7 @@ export const ZOOM_MIN = 0.7;
 export const ZOOM_MAX = 1.8;
 export const ZOOM_STEP = 0.1;
 const TWEAKS_KEY = 'ilmi.tweaks';
-const DEFAULT_TWEAKS: Tweaks = { accentHex: null, theme: 'light', accent: 'gold', density: 1, zoom: 1, reopen: true, clipImages: true, remoteImages: true, queueTitles: false, backlog: false, focusBudget: false, learnNew: true, haptics: true, bookType: DEFAULT_BOOK_TYPE };
+const DEFAULT_TWEAKS: Tweaks = { accentHex: null, theme: 'light', accent: 'gold', density: 1, zoom: 1, reopen: true, clipImages: true, remoteImages: true, queueTitles: false, backlog: false, focusBudget: false, learnNew: true, haptics: true, vocabDeck: 'vocab.md', vocabAuto: false, bookType: DEFAULT_BOOK_TYPE };
 
 function loadTweaks(): Tweaks {
   try {
@@ -110,6 +114,8 @@ function loadTweaks(): Tweaks {
       focusBudget: typeof t.focusBudget === 'boolean' ? t.focusBudget : DEFAULT_TWEAKS.focusBudget,
       learnNew: typeof t.learnNew === 'boolean' ? t.learnNew : DEFAULT_TWEAKS.learnNew,
       haptics: typeof t.haptics === 'boolean' ? t.haptics : DEFAULT_TWEAKS.haptics,
+      vocabDeck: typeof t.vocabDeck === 'string' && t.vocabDeck ? t.vocabDeck : DEFAULT_TWEAKS.vocabDeck,
+      vocabAuto: typeof t.vocabAuto === 'boolean' ? t.vocabAuto : DEFAULT_TWEAKS.vocabAuto,
       bookType: cleanBookType(t.bookType),
       accentHex: typeof t.accentHex === 'string' && /^#[0-9a-f]{6}$/i.test(t.accentHex) ? t.accentHex.toLowerCase() : null,
     };
@@ -317,6 +323,9 @@ export interface AppState {
   learnNew: boolean;
   /** A tap under the finger for what a session does (`haptics.ts`). A tweak, kept with the others, on by default. */
   haptics: boolean;
+  /** Tweaks, kept with the others: where a word looked up goes, and whether it goes by itself. */
+  vocabDeck: string;
+  vocabAuto: boolean;
   /** An accent of one's own (`#rrggbb`), over the presets; null, and the preset is used. A tweak, kept with the others. */
   bookType: BookType;
   accentHex: string | null;
@@ -471,6 +480,8 @@ export interface AppState {
   setFocusBudget(on: boolean): void;
   setLearnNew(on: boolean): void;
   setHaptics(on: boolean): void;
+  setVocabDeck(path: string): void;
+  setVocabAuto(on: boolean): void;
   setBookType(t: BookType): void;
   /** Replace the recents list; it is saved as the tweaks are. */
   setRecents(list: Recent[]): void;
@@ -501,6 +512,8 @@ export const useApp = create<AppState>((set, get) => ({
   focusBudget: tweaks.focusBudget,
   learnNew: tweaks.learnNew,
   haptics: tweaks.haptics,
+  vocabDeck: tweaks.vocabDeck,
+  vocabAuto: tweaks.vocabAuto,
   bookType: tweaks.bookType,
   accentHex: tweaks.accentHex,
   canHaptics: false,
@@ -594,6 +607,8 @@ export const useApp = create<AppState>((set, get) => ({
   setBacklog: (backlog) => { set({ backlog }); persist(get()); },
   setFocusBudget: (focusBudget) => { set({ focusBudget }); persist(get()); },
   setLearnNew: (learnNew) => { set({ learnNew }); persist(get()); },
+  setVocabDeck: (vocabDeck) => { set({ vocabDeck }); persist(get()); },
+  setVocabAuto: (vocabAuto) => { set({ vocabAuto }); persist(get()); },
   setHaptics: (haptics) => { set({ haptics }); persist(get()); },
   setBookType: (bookType) => { set({ bookType }); persist(get()); },
   setRecents: (recents) => { set({ recents }); saveRecents(recents); },
@@ -608,7 +623,7 @@ useApp.subscribe((s) => {
   if (panes !== s.panes) useApp.setState({ panes });
 });
 
-const persist = (s: AppState) => saveTweaks({ accentHex: s.accentHex, theme: s.theme, accent: s.accent, density: s.density, zoom: s.zoom, reopen: s.reopen, clipImages: s.clipImages, remoteImages: s.remoteImages, queueTitles: s.queueTitles, backlog: s.backlog, focusBudget: s.focusBudget, learnNew: s.learnNew, haptics: s.haptics, bookType: s.bookType });
+const persist = (s: AppState) => saveTweaks({ accentHex: s.accentHex, theme: s.theme, accent: s.accent, density: s.density, zoom: s.zoom, reopen: s.reopen, clipImages: s.clipImages, remoteImages: s.remoteImages, queueTitles: s.queueTitles, backlog: s.backlog, focusBudget: s.focusBudget, learnNew: s.learnNew, haptics: s.haptics, vocabDeck: s.vocabDeck, vocabAuto: s.vocabAuto, bookType: s.bookType });
 
 declare global {
   interface Window {

@@ -18,7 +18,7 @@ import { FACES, LEADS, MARGINS, MOVES, sized, type BookType, type Script, type T
 import { Composer } from './Composer.js';
 import { ExamTag } from './ExamTag.js';
 import { appNow } from './clock.js';
-import { ensureNote, lookUpHere, notesOpen, openWeb, passageWhen, setMark, toggleNotes, useTextMarks } from './book.js';
+import { ensureNote, notesOpen, openWeb, passageWhen, setMark, toggleNotes, useTextMarks } from './book.js';
 import { dayOf } from '../schedule/index.js';
 import { addTextLens } from './epubLens.js';
 import { entryAt, lettersBefore, lettersIn, minutesLeft, openEpub, partAtLetter, partOf, placeIn, placeOfLink, readOn, type Found, type Hits, type OpenEpub, type Paragraph, type ReadPoint } from './epub.js';
@@ -34,6 +34,7 @@ import { changePassage, keepWords, putPassage } from './passages.js';
 import { press } from './platform.js';
 import { writeDoc, placeAtCaret } from './sections.js';
 import { usePluginActs, useSelectionMenu } from './selectionMenu.js';
+import { lookUpRows, useLook, useLookUp } from './lookup.js';
 import { useApp } from './store.js';
 import { currentVault, enrolReading } from './vault.js';
 import { keepInView } from './viewport.js';
@@ -278,7 +279,7 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
 
   // ── what is chosen, and what is made of it ──
   const chosen = (): Picked | null => pages.current?.picked() ?? null;
-  const plug = useMemo(() => (cue ? toPluginSelection({ text: cue.text, path: id, block: -1, rect: cue.last, blockText: cue.paragraph }) : null), [cue, id]);
+  const plug = useMemo(() => (cue ? toPluginSelection({ text: cue.text, path: id, block: -1, rect: cue.last, blockText: cue.paragraph, near: cue.range.from.letter }) : null), [cue, id]);
   useEffect(() => {
     if (!active) return;
     publishSelection(plug);
@@ -286,6 +287,7 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
   }, [active, plug]);
   useEffect(() => (active ? onPluginAction(() => setCue(null)) : undefined), [active]);
   const letGo = () => { getSelection()?.removeAllRanges(); setCue(null); };
+  const look = useLookUp(plug, letGo, book?.outline.language || undefined);
 
   const keepPassage = (p: Picked | null) => {
     if (!p) return;
@@ -454,7 +456,7 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
   const onDown = (e: React.PointerEvent) => {
     // (a tap that also gives the page the keys is pressed again as a mouse's: the same tap)
     if (mobile && e.pointerType === 'mouse' && performance.now() - lifted.current < 600) return;
-    const floats = !!(cue || onMark || note || typing || card);
+    const floats = !!(cue || onMark || note || typing || card || useLook.getState().words);
     const open = floats || !!popMenuOpen();
     // (a press that puts a selection away, stops the words scrolling or is the second of two is that and no more)
     const second = tapped.current !== 0;
@@ -489,6 +491,7 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
     if (e.type !== 'pointerup') return;
     const { clientX: x, clientY: y } = e;
     tap.current = !d.open && Math.hypot(x - d.x, y - d.y) <= 6;
+    const brief = performance.now() - d.t < 400;
     // the selection is settled once the press is over
     setTimeout(() => {
       const p = pages.current?.picked();
@@ -501,13 +504,13 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
       const box = room.current!.getBoundingClientRect();
       const share = (x - box.left) / box.width;
       if (!d.touch || type.move === 'scroll' || (share >= 0.3 && share <= 0.7)) {
-        if (d.still && performance.now() - d.t < 400) tapped.current = window.setTimeout(() => { tapped.current = 0; if (getSelection()?.isCollapsed !== false) setFull(!useApp.getState().full); }, 260);
+        if (d.still && brief) tapped.current = window.setTimeout(() => { tapped.current = 0; if (getSelection()?.isCollapsed !== false) setFull(!useApp.getState().full); }, 260);
         return;
       }
       if (share < 0.3 || share > 0.7) void pg.turn(((share < 0.5 ? -1 : 1) * pg.ahead) as 1 | -1);
     }, 0);
   };
-  const lookUp = (text: string): PopItem[] => (['web', 'scholar'] as const).map((k) => (k === 'web' && mobile ? { label: 'look up', act: k, run: () => lookUpHere(plainMath(text)) } : { label: `search ${k === 'web' ? 'the web' : k}`, act: k, run: () => openWeb(lookupUrl(k, plainMath(text))) }));
+  const lookUp = (text: string, rect: { left: number; top: number; bottom: number }, context?: string): PopItem[] => lookUpRows({ text: plainMath(text), path: id, context, book: book?.outline.language, rect: { right: rect.left, ...rect } });
   /** A highlight pressed, by a pointer or a finger: what a PDF's offers. */
   const highlightMenu = (key: string, at: { left: number; top: number; bottom: number }) => {
     const was = marks[key];
@@ -526,7 +529,7 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
         },
         ink: (n) => void setMark(hash, key, { ...was, ink: n }).catch(failed('highlight')),
       }),
-      { label: '-' }, ...lookUp(was.text),
+      { label: '-' }, ...lookUp(was.text, at),
     ], 'book-menu');
   };
   /** A right-click, as on a PDF's page: what the words chosen offer, or the highlight under it, and looking them up. */
@@ -542,7 +545,7 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
     setCue(null);
     popMenu(at, [
       ...(p ? [{ label: 'passage', act: 'passage', run: () => keepPassage(p) }, { label: 'card', act: 'card', run: () => { letGo(); makeCard(p.text, p.last); } }, { label: 'highlight', act: 'highlight', run: () => highlight(p) }, { label: '-' }] : []),
-      ...lookUp(text),
+      ...lookUp(text, p?.last ?? at, plug?.context),
     ], 'book-menu');
   };
   const onWheel = (e: React.WheelEvent) => {
@@ -554,12 +557,13 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
     w.sum += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX * pages.current.ahead : e.deltaY;
     if (Math.abs(w.sum) > 40) { void pages.current.turn(w.sum > 0 ? 1 : -1); w.spent = true; }
   };
-  // under a finger what is chosen has the system's menu, and these are in it (its own `Look Up` is there already)
+  // under a finger what is chosen has the system's menu, and these are in it
   const onChosen = (f: (p: Picked) => void) => () => { const p = chosen() ?? cue; if (p) f(p); };
   const inMenu = useSelectionMenu(flow, [
     { id: 'passage', title: 'passage', run: onChosen(keepPassage) },
     { id: 'card', title: 'card', run: onChosen((p) => { letGo(); makeCard(p.text, p.last); }) },
     { id: 'highlight', title: 'highlight', run: onChosen(highlight) },
+    ...(look ? [look] : []),
     ...usePluginActs(plug, () => setCue(null)),
   ]);
   // chosen under a finger: the bar once the handles rest
@@ -654,7 +658,7 @@ export function EpubReader({ id, active, session, onEnd }: Props) {
           <button type="button" className="cue-act" {...press(() => keepPassage(cue))}>passage {words('e')}</button>
           <button type="button" className="cue-act" {...press(() => { letGo(); makeCard(cue.text, cue.last); })}>card {words('m')}</button>
           <button type="button" className="cue-act plug" {...press(() => highlight(cue))}>highlight {words('h')}</button>
-          {mobile && <button type="button" className="cue-act plug" {...press(() => { letGo(); lookUpHere(plainMath(cue.text)); })}>look up</button>}
+          {look && <button type="button" className="cue-act plug" {...press(look.run!)}>look up {words('d')}</button>}
           {plug && <CueActions sel={plug} onRun={() => setCue(null)} />}
         </Float>
       )}

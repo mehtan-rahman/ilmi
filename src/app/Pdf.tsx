@@ -116,12 +116,14 @@ import { paperLook, paperOf, runLength, sheetSize, type PaperSpec } from './pape
 import { InkBar, InkToggle } from './InkBar.js';
 import { redo as inkRedo, undo as inkUndo, useInkTools } from './inkTools.js';
 import { CueActions } from '../plugins/CueActions.js';
+import { lookUpRows, openLookUp, useLookUp } from './lookup.js';
+import { isLookable } from '../lookup/index.js';
 import { onPluginAction, publishSelection, toPluginSelection, type PluginSelection } from '../plugins/index.js';
 import { highlightRows, setHighlight } from './highlights.js';
 import { notesOf, notesTabsOf, pdfForNotes, titleOf } from './names.js';
 import { besideAt } from './panes.js';
 import {
-  addLens, addNote, ensureNote, findCollectionMark, followTo, followed, goToMark, lensChanged, openContents, openNotes, togglePortalsBeside, lookUpHere, openWeb, portalPending, setCollectionMark, setMark, setPortalPending, setTrail,
+  addLens, addNote, ensureNote, findCollectionMark, followTo, followed, goToMark, lensChanged, openContents, openNotes, togglePortalsBeside, openWeb, portalPending, setCollectionMark, setMark, setPortalPending, setTrail,
   setNoNotes, takeBesidePlace, takePlace, toggleNotes, trailOf, useFollowed, useFollower, followingAt, useBesidePlace, useMarks, usePlaceWanted, usePortalPending, useTrail, type BookContents, type BookLens,
 } from './book.js';
 import { popMenu, popMenuOpen, type PopItem } from './popMenu.js';
@@ -248,6 +250,8 @@ interface Sel {
   page: number;
   rect: DOMRect;
   line: string;
+  /** Where in `line` it starts. */
+  near: number;
   boxes: Box[];
   /** Its lines, a quad each: what a highlight keeps. */
   quads: Quad[];
@@ -2490,6 +2494,20 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
   /** The text layers of the pages drawn, in the pages' order. */
   const textLayers = (): Element[] => [...pageEls.current].sort((a, b) => a[0] - b[0]).map(([, el]) => el.querySelector(':scope > .textLayer')).filter((l): l is Element => l !== null);
 
+  /** The lines about a selection, as they read: its sentence is found in them. */
+  const around = (range: Range): { line: string; near: number } => {
+    const runOf = (n: Node): Element | null => (n instanceof Element ? n : n.parentElement)?.closest('.textLayer > *') ?? null;
+    let [a, b] = [runOf(range.startContainer), runOf(range.endContainer)];
+    if (!a || !b) return { line: range.toString(), near: 0 };
+    for (let i = 0; i < 12; i++) { a = a.previousElementSibling ?? a; b = b.nextElementSibling ?? b; }
+    const wide = range.cloneRange();
+    wide.setStartBefore(a);
+    const before = wide.cloneRange();
+    before.setEnd(range.startContainer, range.startOffset);
+    wide.setEndAfter(b);
+    return { line: selectedText(wide, textLayers()), near: selectedText(before, textLayers()).length };
+  };
+
   // ── the selection, read from the DOM: a text selection on a page boxes its lines ──
   useEffect(() => {
     const capture = () => {
@@ -2517,7 +2535,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
             }
             const boxes = [...byPage].sort((a, b) => a[0] - b[0]).map(([n, rs]) => boxAround(n, rs)).filter((b): b is Box => b !== null);
             const quads = [...byPage].sort((a, b) => a[0] - b[0]).flatMap(([n, rs]) => lineQuads(n, rs));
-            next = { text, said, page: Number(pageEl.dataset.page), rect: range.getBoundingClientRect(), line: range.startContainer.parentElement?.textContent ?? '', boxes, quads };
+            next = { text, said, page: Number(pageEl.dataset.page), rect: range.getBoundingClientRect(), ...around(range), boxes, quads };
           }
         }
       }
@@ -2537,12 +2555,13 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
   }, []);
 
   // the selection as plugins see it: the text-layer line gives the context
-  const plugSel = useMemo((): PluginSelection | null => (sel ? toPluginSelection({ path: id, text: sel.text, rect: sel.rect, block: null, blockText: sel.line, page: sel.page }) : null), [sel, id]);
+  const plugSel = useMemo((): PluginSelection | null => (sel ? toPluginSelection({ path: id, text: sel.text, rect: sel.rect, block: null, blockText: sel.line, near: sel.near, page: sel.page }) : null), [sel, id]);
   useEffect(() => {
     publishSelection(plugSel);
     return () => publishSelection(null);
   }, [plugSel]);
   useEffect(() => onPluginAction(() => setSel(null)), []);
+  const look = useLookUp(plugSel, () => setSel(null));
 
   /** What `e` and `m` act on: the boxes drawn, then a text selection's. */
   const boxesNow = (): Box[] => [...st.current.pending, ...(st.current.sel?.boxes ?? [])];
@@ -3028,8 +3047,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
         { label: 'card', act: 'card', run: () => void cardOrClip().catch(console.error) },
         { label: '-' },
       ] : []),
-      { label: 'search the web', act: 'web', run: () => openWeb(lookupUrl('web', picked)) },
-      { label: 'search scholar', act: 'scholar', run: () => openWeb(lookupUrl('scholar', picked)) },
+      ...lookUpRows({ text: picked, path: id, context: plugSel?.context, rect: { right: at.left, ...at } }),
     ] : [];
     // a highlight under the pointer offers what a selection offers, its inks, and its end
     const hlId = highlightAt(marksRef.current, hit.page, hit.x, hit.y);
@@ -3037,7 +3055,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
     const hlRows: PopItem[] = hlId !== null && hl?.kind === 'highlight' ? rowsOf(hlId, hl) : [];
     const show = (first: PopItem[]) => {
       // over a highlight its own section and card stand for the selection's
-      const rest = hlRows.length ? selRows.filter((r) => r.act === 'web' || r.act === 'scholar') : selRows;
+      const rest = hlRows.length ? selRows.filter((r) => r.act === 'lookup' || r.act === 'web' || r.act === 'scholar') : selRows;
       const rows = [...first, ...(first.length && hlRows.length ? [{ label: '-' }] : []), ...hlRows, ...((first.length || hlRows.length) && rest.length ? [{ label: '-' }] : []), ...rest];
       if (rows.length) popMenu(at, rows, 'book-menu');
     };
@@ -3231,7 +3249,9 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
   const lookUnder = () => {
     const { text } = wordsUnder(st.current.pending);
     if (!text) { notify('no words under the box to look up'); return; }
-    lookUpHere(text);
+    if (!isLookable(text)) { notify('too many words to look up'); return; }
+    const box = [...(pagesRef.current?.querySelectorAll('.pbox.pending:not(.ghost)') ?? [])].pop()?.getBoundingClientRect();
+    openLookUp({ text, path: id, rect: box ?? { left: 8, right: 8, top: 80, bottom: 80 } });
     clearBoxes();
   };
   const doHighlight = () => {
@@ -3963,7 +3983,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
       for (const q of quads) byPage.set(q[0], [...(byPage.get(q[0]) ?? []), { x: q[1], y: q[2], w: q[3], h: q[4] }]);
       const boxes = [...byPage].sort((a, b) => a[0] - b[0]).map(([n, rs]) => boxAround(n, rs)).filter((b): b is Box => b !== null);
       const r = m.rect as number[];
-      setSel({ text, said: '', page: Number(m.page), rect: new DOMRect(r[0], r[1], r[2], r[3]), line: '', boxes, quads });
+      setSel({ text, said: '', page: Number(m.page), rect: new DOMRect(r[0], r[1], r[2], r[3]), line: '', near: 0, boxes, quads });
       if (viewRef.current) viewRef.current.dataset.selRect = r.map((v) => Math.round(v)).join(',');
       if (viewRef.current && quads[0]) viewRef.current.dataset.selQuad = quads[0].join(' ');
       return;
@@ -4387,6 +4407,7 @@ function Pages({ id, active, session, readOn, onLast, notesOpen, head }: Omit<Re
               <button type="button" className="cue-act" {...press(() => void cardOrClip().catch(console.error))}>
                 card <span className="kbd">m</span>
               </button>
+              {look && <button type="button" className="cue-act plug" {...press(look.run!)}>look up <span className="kbd">d</span></button>}
               {plugSel && <CueActions sel={plugSel} onRun={() => setSel(null)} />}
             </div>
           )}

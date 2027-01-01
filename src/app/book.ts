@@ -341,11 +341,6 @@ export function openWeb(url: string): void {
   openUrl(url).catch(() => { window.open(url, '_blank', 'noopener'); });
 }
 
-/** Words looked up on a device: the system's panel over the page, nothing opened elsewhere. */
-export function lookUpHere(text: string): void {
-  void import('@tauri-apps/api/core').then((m) => m.invoke('look_up', { text })).catch(console.error);
-}
-
 // ── what is left on the pages (milestone 77) ──
 // A PDF's marks (bookmarks, marks by a letter, highlights, portals), by its
 // SHA-256: read once from `.ilmi/marks/<sha256>.json` (`src/vault/marks.ts`)

@@ -474,6 +474,9 @@ describe('the pure pieces', () => {
     expect(contextOf(text, 'day! Does')).toBe('It works for a day! Does it last?');
     expect(contextOf('line one\nline two here\nline three', 'two')).toBe('line two here');
     expect(contextOf('قرأتُ الكتابَ أمس؟ نعم.', 'الكتابَ')).toBe('قرأتُ الكتابَ أمس؟');
+    // a word is not the start of another, and of two the one chosen
+    expect(contextOf('I dream sometimes. Some say some do.', 'some')).toBe('Some say some do.');
+    expect(contextOf('The wall is high. And the wall fell.', 'wall', 24)).toBe('And the wall fell.');
     expect(contextOf('elsewhere', 'missing')).toBe('missing');
     expect(contextOf('', 'word')).toBe('word');
     expect(contextOf('x', '  ')).toBe('');
